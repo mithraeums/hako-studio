@@ -107,6 +107,9 @@ def until(pat, secs=15):
         if m: return m
     return None
 pump(2.0)
+# 11-28 (the user): what was said at the desk before :remote on must reach a page too
+os.write(fd, b"said before remote\r")
+until(rb"said before remote[\s\S]*What next\?[\s\S]*worked for", 20)
 os.write(fd, b":remote on 8797\r")
 m = until(rb"(http://localhost:\d+/#link=[\w-]{43}\.[\w-]{22})(?![\w-])")
 res = []
@@ -149,6 +152,10 @@ with sync_playwright() as p:
     })()""")
     ck(kc, "page: reads the short link code and an older hako's hex one alike, and refuses a cut one")
     ck(until(rb"remote: linked") is not None, "desktop: linked, the account key arrived")
+    # 11-28 (the user): a chat that had been going at the desk showed nothing on a page's
+    # first look until something was sent from it. One turn at the desk before the page opens it.
+    os.write(fd, b"words from the desk\r")
+    ck(until(rb"words from the desk[\s\S]*Okay", 20) is not None, "desktop: a turn at the desk before the page looks")
 
     # a fresh device: nothing stored, the same synced passkey
     pg.goto(STUDIO + "/"); pg.wait_for_timeout(500)
@@ -176,6 +183,11 @@ with sync_playwright() as p:
     pg.wait_for_function("location.hash.startsWith('#remote=')", timeout=5000)
     pg.wait_for_timeout(2500)
     ck(until(rb"a device on your account connected") is not None, "desktop: the page's session arrives")
+    ck(pg.evaluate("(() => { const r = [...document.querySelectorAll('#log .turn.user')].find((e) => e.textContent.includes('words from the desk')); return !!r && r.getClientRects().length > 0 && !document.body.classList.contains('landing'); })()"),
+       "page: the first look at a chat shows what was said at the desk before it (%r)" % pg.inner_text('#log')[:160])
+    ck(pg.evaluate("""(() => { const r = [...document.querySelectorAll('#log .turn.user')].find((e) => e.textContent.includes('said before remote'));
+        const n = r && r.nextElementSibling; return !!r && r.getClientRects().length > 0 && !!n && n.classList.contains('model') && n.textContent.includes('Okay'); })()"""),
+       "page: and what was said before :remote on, the reply with it (%r)" % pg.inner_text('#log')[:200])
     pg.click('#btn-dir'); pg.wait_for_selector('.modal h2', timeout=10000); pg.wait_for_timeout(800)
     fh = pg.locator('.modal h2').inner_text()
     ck(fh.lower().startswith('files') and pg.locator('.modal button:has-text("open this folder")').count() == 0 and pg.locator('#mode-code.on').count() == 1
@@ -309,6 +321,7 @@ with sync_playwright() as p:
                 except OSError: return
     threading.Thread(target=reader2, daemon=True).start()
     time.sleep(2.0); os.write(fd2, b":remote on 8798\r"); time.sleep(3.0)
+    os.write(fd2, b"proj2 words at the desk\r"); time.sleep(4.0)
     CAR = "(typeof carriers === 'object' ? carriers : { size: 0, get: () => ({ ready: Symbol() }) })"   # an older page has none: its checks fail, not crash
     att = lambda sid: pg.evaluate("(document.querySelector('#project-list .sess[data-code=\"%s\"]') || { dataset: {} }).dataset.att || ''" % sid)
     def pick(name):      # the menu row by its folder name, as a tap on it
@@ -331,6 +344,8 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2500); pg.wait_for_load_state()
     B = pg.evaluate("REMOTE_ID")
     ck(pg.evaluate("window.__kept") == 1 and B and B != A, "switch: another session opens without a reload")
+    ck(pg.evaluate("(() => { const r = [...document.querySelectorAll('#log .turn.user')].find((e) => e.textContent.includes('proj2 words at the desk')); return !!r && r.getClientRects().length > 0 && !document.body.classList.contains('landing'); })()"),
+       "switch: a session's first open from the menu shows what was said at its desk, nothing sent (%r)" % pg.inner_text('#log')[:200])
     ck(pg.evaluate("state.dir").endswith("/proj2") and "hey from the relay" not in pg.inner_text('#log'),
        "switch: the page shows the other folder, not the first one's chat (%r)" % pg.evaluate("state.dir"))
     ck(pg.evaluate(CAR + ".size") == 2 and pg.evaluate(CAR + ".get(%r).ready === window.__readyA" % A),
@@ -472,6 +487,8 @@ with sync_playwright() as p:
         print("WK log:", wp.inner_text('#log')[-400:].replace("\n", " / "))
         print("WK state:", wp.evaluate("(async () => { try { await carriers.get(REMOTE_ID).ready; return 'ready'; } catch (e) { return 'err ' + e.message; } })()"))
         print("WK fetch:", wp.evaluate("(async () => { try { const r = await Promise.race([fetch('/api/state'), new Promise((_, j) => setTimeout(() => j(new Error('timeout 6s')), 6000))]); return r.status + ' ' + (await r.text()).slice(0, 80); } catch (e) { return 'err ' + e.message + ' ' + (e.stack || '').slice(0, 300); } })()"))
+    ck(wp.evaluate("(() => { const r = [...document.querySelectorAll('#log .turn.user')].find((e) => e.textContent.includes('words from the desk')); return !!r && r.getClientRects().length > 0 && !document.body.classList.contains('landing'); })()"),
+       "webkit: the first look at a chat shows what was said before, nothing sent yet (%r)" % wp.inner_text('#log')[:160])
     wp.fill('#input', 'SLOW from safari'); wp.click('#send'); wp.wait_for_timeout(2500)
     ck("SLOW from safari" in wp.inner_text('#log') and wp.inner_text('#send').strip() == 'stop',
        "webkit: the text shows at once and stop is offered")

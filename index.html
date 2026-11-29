@@ -751,6 +751,80 @@
 		body.kb.landing .greet svg { display: none; }
 		.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	}
+	/* header's right side: one group (a pill of its own on a phone) */
+	.hend { display: contents; }
+	/* A phone, the way apps feel there: the controls float over the chat as pills and the
+	   chat scrolls under them, the composer is a raised surface, the bar along the bottom
+	   is a pill of its own, and the menu pushes the page aside instead of covering it. */
+	@media (max-width: 720px) {
+		main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
+		header {
+			position: absolute; top: 0; left: 0; right: 0; z-index: 6; gap: .4rem; min-height: 0;
+			padding-bottom: 1.1rem; pointer-events: none;
+			background: linear-gradient(var(--bg) 45%, color-mix(in srgb, var(--bg) 70%, transparent) 72%, transparent);
+			-webkit-backdrop-filter: none; backdrop-filter: none;
+		}
+		header > * { pointer-events: auto; }
+		header .burger { width: 42px; height: 42px; border-radius: 50%; background: var(--panel); color: var(--bone); box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+		header .hmark { padding: 0 .35rem; }
+		header:has(.title:not(:empty)) .hmark { display: none; }
+		header .title:not(:empty) {
+			flex: 0 1 auto; padding: .55rem 1rem; border-radius: 21px; background: var(--panel);
+			box-shadow: 0 2px 10px rgba(0,0,0,.14); font-size: 15px;
+		}
+		header .hend {
+			display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 52%; height: 42px; padding: 0 .85rem;
+			border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14);
+		}
+		header .hend .meta { max-width: none; }
+		#log { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
+		body.app #log { padding-top: calc(env(safe-area-inset-top) + 26px + 64px); }
+		body.landing .hello { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
+
+		/* the composer: a filled, raised block, no outline; the model a chip, send a bigger circle */
+		.cbox { border-color: transparent; background: var(--panel-2); border-radius: 26px; box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 1px 3px rgba(0,0,0,.12); }
+		.cbox:focus-within { border-color: transparent; box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 0 0 1px var(--line-2); }
+		textarea { padding: .85rem 1.05rem .15rem; }
+		.crow { padding: .3rem .5rem .5rem; gap: .35rem; }
+		.attach { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line-2); font-size: 20px; }
+		.cmodel:not([hidden]) { height: 36px; border-radius: 18px; padding: 0 .85rem; border: 1px solid var(--line-2); color: var(--bone); }
+		#send { width: 40px; height: 40px; }
+
+		/* the bar along the bottom: a pill, off the edges, the open tab filled */
+		.tabbar {
+			margin: 0 max(.75rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
+			padding: .3rem; border: 0; border-radius: 30px; background: var(--panel);
+			box-shadow: 0 6px 24px rgba(0,0,0,.2), 0 0 0 1px var(--line);
+		}
+		.tabbar button { min-height: 52px; border-radius: 24px; }
+		.tabbar button.on, body.nav #tab-recents { background: var(--panel-2); }
+
+		/* the menu pushes the page aside, the page a card with a rounded edge */
+		aside { width: min(82vw, 320px); background: var(--bg); border-right: 0; }
+		body.nav aside { box-shadow: none; }
+		body.nav main { transform: translateX(min(82vw, 320px)); border-radius: 26px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line), -12px 0 40px rgba(0,0,0,.3); }
+		body.nav::after { left: min(82vw, 320px); background: rgba(4,4,2,.18); border-radius: 26px 0 0 26px; }
+		aside .shead { padding: .7rem .8rem .6rem 1rem; }
+		aside .wordmark svg { height: 22px; }
+		aside .rows { display: contents; }
+		aside .navrow, aside .sess { padding: .78rem .8rem; font-size: 15px; border-radius: 12px; gap: .85rem; }
+		aside .navrow svg.i { width: 21px; height: 21px; }
+		aside .navrow, aside .searchbox { margin: 0 .55rem; width: auto; }
+		aside .recents { padding: 0 .55rem .6rem; }
+		aside .recents .label { padding: 1rem .8rem .35rem; font-size: 11px; }
+		.sess[data-att]::after { font-size: 12px; }
+		.sess[data-att="ask"]::after, .sess[data-att="fresh"]::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); align-self: center; }
+		.sess[data-att="fresh"]::after { background: var(--dim); }
+		/* new: the one big button, at the foot over who is signed in */
+		aside #btn-new {
+			order: 2; justify-content: center; margin: .5rem .9rem .4rem; width: auto; padding: .85rem 1rem; border-radius: 26px;
+			background: var(--bone); color: var(--ink); font-size: 15px;
+		}
+		aside #btn-new svg.i { color: var(--ink); }
+		aside .acct { order: 3; border-top: 0; padding: .3rem .55rem .5rem; }
+		aside .recents { order: 1; }
+	}
+	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } }
 	@media (prefers-reduced-motion: reduce) {
 		aside, .cbox, form, .greet { transition: none !important; animation: none !important; }
 	}
@@ -790,11 +864,13 @@
 		<span class="wordmark hmark" id="hmark" role="img" aria-label="hako"></span>
 		<span class="title" id="title"></span>
 		<span class="spacer"></span>
+		<span class="hend">
 		<span class="presence" id="presence" hidden></span>
 		<button class="usage" id="usage" type="button" hidden></button>
 		<span class="ind" id="ind"></span>
 		<span class="dot" id="dot" aria-hidden="true">●</span>
 		<span class="meta" id="meta">connecting…</span>
+		</span>
 	</header>
 	<div class="stage" id="stage">
 		<div id="log" role="log"></div>
