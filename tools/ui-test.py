@@ -190,6 +190,15 @@ with sync_playwright() as p:
         ck(not errs, f"[{name}] page loads with no JS errors {errs[:2]}")
         ck(pg.locator('#tabbar').is_visible() == (name == "phone"), f"[{name}] the tab bar is a phone's only")
         ck(pg.locator('#cmodel').is_visible() == (name == "phone"), f"[{name}] the model sits in the box on a phone only (the pill row has it on a desk)")
+        # 11-28 (the user, after Claude's app): on a phone the controls float over the chat as
+        # pills, the bar along the bottom is a pill off the edges, the menu pushes the page aside
+        look = pg.evaluate("""(() => { const h = document.querySelector('header'), t = $('tabbar').getBoundingClientRect(), cs = getComputedStyle($('tabbar'));
+            const pad = parseFloat(getComputedStyle($('log')).paddingTop), hh = h.getBoundingClientRect().height;
+            document.body.classList.add('nav'); const tr = getComputedStyle(document.querySelector('main')).transform; document.body.classList.remove('nav');
+            return [getComputedStyle(h).position, pad + 1 >= hh - 20, parseFloat(cs.borderTopLeftRadius) >= 20 && t.left > 4, tr !== 'none']; })()""")
+        want = ['absolute', True, True, True] if name == "phone" else [look[0] if look[0] != 'absolute' else 'static', look[1], False, False]
+        ck(look == want, f"[{name}] " + ("the header floats over the chat (nothing hidden under it), the tab bar is a pill, the menu pushes the page %s" % look
+           if name == "phone" else "a desk keeps its header in the flow, no tab bar pill, no push %s" % look))
         ck(pg.evaluate("document.documentElement.scrollWidth") <= vp['width'], f"[{name}] no sideways scroll")
         # a touch screen reacts to taps, not hovers: every :hover rule is for pointers only
         loose = pg.evaluate("""(() => { const out = [];
@@ -216,7 +225,7 @@ with sync_playwright() as p:
             pg.evaluate("__vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))")
             pg.wait_for_timeout(200); shut = box()
             bar = pg.evaluate("Math.round($('tabbar').getBoundingClientRect().top)")
-            ck(shut[0] == 0 and shut[1] == 844 and abs(shut[2] - bar) <= 1 and bar >= 780,
+            ck(shut[0] == 0 and shut[1] == 844 and abs(shut[2] - bar) <= 1 and bar >= 750,
                f"[phone] closing it puts the composer back at the bottom, on the tab bar (body {shut[0]}-{shut[1]}, form ends {shut[2]}, bar at {bar})")
             # 10-28 on the iPhone: with the keyboard up, a swipe scrolled the DOCUMENT and the fixed
             # page stayed behind, the bar at the top with a keyboard's height of blank under it
@@ -236,8 +245,8 @@ with sync_playwright() as p:
             ck(moved == [True, False], f"[phone] with the keyboard up a swipe on the header cannot move the page, the chat still scrolls ({moved})")
             pg.evaluate("$('tall').remove(); __vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(150)
             # the menu is a drawer on a phone, and the header always carries the wordmark
-            ck(not pg.locator('aside').is_visible() and pg.locator('#burger').is_visible() and pg.locator('#hmark svg').is_visible(),
-               "[phone] the menu starts closed, the header shows the burger and the wordmark")
+            ck(not pg.locator('aside').is_visible() and pg.locator('#burger').is_visible() and (pg.locator('#hmark svg').is_visible() or pg.locator('#title').is_visible()),
+               "[phone] the menu starts closed, the header shows the burger and the wordmark (or the chat's title in its place)")
             pg.click('#burger'); pg.wait_for_timeout(350)
             ck(pg.locator('aside').is_visible() and pg.locator('#btn-new').is_visible(), "[phone] the burger opens the menu as a drawer")
             bg = pg.evaluate("getComputedStyle(document.querySelector('aside')).backgroundColor")
@@ -268,7 +277,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(100)
             wm = pg.evaluate("(() => { const s = document.querySelector('#hmark svg'); return s ? s.getBoundingClientRect().right : 0; })()")
             tl = pg.evaluate("document.getElementById('title').getBoundingClientRect().left")
-            ck(wm and wm <= tl + 0.5, f"[phone] a long session title never runs under the wordmark ({wm:.0f} <= {tl:.0f})")
+            ck(pg.locator('#hmark').is_hidden() or (wm and wm <= tl + 0.5), f"[phone] a long session title never runs under the wordmark ({wm:.0f} <= {tl:.0f})")
             # 11-04 on the iPhone: the keyboard came up over the profile sheet and its name field
             # sat under it: the sheet was laid out on the whole screen, not the visible box, and once
             # the page undoes iOS's scroll the box is back at the top (offset 0, 420 tall)
