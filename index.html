@@ -47,6 +47,7 @@
 		--ink:     #ece7da;
 		--mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 		--serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+		--sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;   /* the device's own, nothing fetched */
 		--sidebar: 268px;
 		--col: 768px;
 	}
@@ -759,9 +760,10 @@
 	@media (max-width: 720px) {
 		main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
 		header {
-			position: absolute; top: 0; left: 0; right: 0; z-index: 6; gap: .4rem; min-height: 0;
+			position: absolute; top: 0; left: 0; right: 0; z-index: 6; gap: .55rem; min-height: 0;
 			padding-bottom: 1.1rem; pointer-events: none;
-			background: linear-gradient(var(--bg) 45%, color-mix(in srgb, var(--bg) 70%, transparent) 72%, transparent);
+			/* solid behind the pills, so the chat never reads through between them, then a short fade */
+			background: linear-gradient(var(--bg) calc(100% - 1.5rem), color-mix(in srgb, var(--bg) 60%, transparent) calc(100% - .7rem), transparent);
 			-webkit-backdrop-filter: none; backdrop-filter: none;
 		}
 		header > * { pointer-events: auto; }
@@ -769,7 +771,7 @@
 		header .hmark { padding: 0 .35rem; }
 		header:has(.title:not(:empty)) .hmark { display: none; }
 		header .title:not(:empty) {
-			flex: 0 1 auto; padding: .55rem 1rem; border-radius: 21px; background: var(--panel);
+			flex: 0 1 auto; display: block; box-sizing: border-box; height: 42px; line-height: 42px; padding: 0 1.05rem; border-radius: 21px; background: var(--panel);
 			box-shadow: 0 2px 10px rgba(0,0,0,.14); font-size: 15px;
 		}
 		header .hend {
@@ -823,6 +825,20 @@
 		aside #btn-new svg.i { color: var(--ink); }
 		aside .acct { order: 3; border-top: 0; padding: .3rem .55rem .5rem; }
 		aside .recents { order: 1; }
+
+		/* the chat in the phone's own typeface: your lines in a bubble, replies plain;
+		   code, tools and notices keep the mono */
+		.turn, textarea, aside .navrow, aside .sess, .tabbar button { font-family: var(--sans); }
+		.turn { font-size: 16px; line-height: 1.45; }
+		.turn .who, .turn .md code, .turn .md pre { font-family: var(--mono); }
+		.turn .md code { font-size: .86em; }
+		.turn .md pre { font-size: 13px; }
+		.turn.user:not(.peer) { background: color-mix(in srgb, var(--bone) 11%, var(--bg)); border-radius: 20px 20px 6px 20px; padding: .55rem .95rem; max-width: 82%; }
+		.turn.user:not(.peer) > .who { display: none; }
+		/* the bar along the bottom, lighter */
+		.tabbar { padding: .22rem; box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
+		.tabbar button { min-height: 46px; gap: 2px; font-size: 10px; letter-spacing: .02em; }
+		.tabbar svg.i { width: 21px; height: 21px; }
 	}
 	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } }
 	@media (prefers-reduced-motion: reduce) {
@@ -5454,7 +5470,19 @@ document.addEventListener('keydown', (e) => {
 if (window.visualViewport) {
 	const vv = window.visualViewport;
 	document.body.classList.toggle('app', navigator.standalone === true);
-	const isOpen = () => vv.height < window.innerHeight - 80;
+	/* iOS 26 shrinks the window with the keyboard too, so the window alone never says it
+	   is up: the tallest box seen at this width, with a field taking keys, does. */
+	let tall = 0, tallW = 0;
+	const typing = () => {
+		const a = document.activeElement;
+		return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable
+			|| (a.tagName === 'INPUT' && !/^(button|checkbox|radio|range|file|submit|reset|color|image)$/.test(a.type)));
+	};
+	const isOpen = () => {
+		if (window.innerWidth !== tallW) { tallW = window.innerWidth; tall = 0; }   /* turned: start over */
+		tall = Math.max(tall, vv.height);
+		return vv.height < window.innerHeight - 80 || (typing() && vv.height < tall - 150);
+	};
 	/* How far a fixed layer really reaches: on iOS 26 the window can claim the whole
 	   screen while fixed layers stop short, which hid the composer once. */
 	const reach = () => {
@@ -5476,6 +5504,22 @@ if (window.visualViewport) {
 		document.body.classList.toggle('kb', open);
 		if (open && !landing) log.scrollTop = log.scrollHeight;
 	};
+	/* While the keyboard slides, iOS moves the visible box a frame at a time and tells the
+	   page late, so the page jumped: follow it every frame for a moment after a field
+	   takes or drops focus. */
+	let chaseTo = 0, chaseKey = '';
+	const chase = () => {
+		const k = vv.height + ',' + vv.offsetTop + ',' + window.scrollY;
+		if (k !== chaseKey) { chaseKey = k; sync(); }
+		if (performance.now() < chaseTo) requestAnimationFrame(chase);
+	};
+	const follow = () => {
+		const on = performance.now() < chaseTo;
+		chaseTo = performance.now() + 900;
+		if (!on) requestAnimationFrame(chase);
+	};
+	document.addEventListener('focusin', follow);
+	document.addEventListener('focusout', follow);
 	vv.addEventListener('resize', sync);
 	vv.addEventListener('scroll', pan);
 	window.addEventListener('resize', sync);
