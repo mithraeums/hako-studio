@@ -4,12 +4,19 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built nightly from hako-code `main`) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
-## [v0.2.3] - 2026-11-28
+## [v0.2.3] - 2026-11-30
 
 ### changed
 - a phone feels like an app: the menu button, the chat's title and the status float over the chat as pills, and the chat scrolls under them; the bar along the bottom is a pill off the edges with the open tab filled in
 - the composer on a phone is a raised, filled block with no outline; + and the model are chips, send a bigger circle
 - the menu on a phone pushes the page aside, the page a card with a rounded edge, instead of covering it; rows are taller, a chat waiting for you or finished since you looked wears a dot, and new is one big button at the foot
+- a chat on a phone reads like a messenger: messages and replies in the device's own sans (nothing fetched, no font files), code, tool output and notices stay monospace; your lines are bubbles, without the "you" label
+- the bar along the bottom on a phone is slimmer, its shadow lighter
+
+### fixed
+- iOS 26: the bar along the bottom and the pills stayed up over the keyboard (Safari now shrinks the window along with the keyboard, so it never looked open)
+- a phone: the composer jumped to the top of the screen for a moment as the keyboard opened (iOS moves the page late, after its last word to the page); for a moment after a tap on a field the page follows it frame by frame
+- a phone: the pills over the chat were of different heights and the chat showed between them; one height, solid behind them, a short fade below
 
 ## [v0.2.2] - 2026-11-24
 

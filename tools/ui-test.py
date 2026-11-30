@@ -227,6 +227,26 @@ with sync_playwright() as p:
             bar = pg.evaluate("Math.round($('tabbar').getBoundingClientRect().top)")
             ck(shut[0] == 0 and shut[1] == 844 and abs(shut[2] - bar) <= 1 and bar >= 750,
                f"[phone] closing it puts the composer back at the bottom, on the tab bar (body {shut[0]}-{shut[1]}, form ends {shut[2]}, bar at {bar})")
+            # 11-29 on the iPhone (iOS 26): the window shrank with the keyboard as well, so the page
+            # never saw it up: the tab bar and the pill row stayed over it, the composer pushed up
+            pg.evaluate("""(() => { window.__follow = true;
+                Object.defineProperty(window, 'innerHeight', { get: () => window.__follow ? __vv.height : 844, configurable: true });
+                $('input').focus(); __vv.height = 430; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize')); })()""")
+            pg.wait_for_timeout(200)
+            k26 = pg.evaluate("[document.body.classList.contains('kb'), !!$('tabbar').offsetParent, !!document.querySelector('.pills').offsetParent, Math.round($('form').getBoundingClientRect().bottom)]")
+            ck(k26[:3] == [True, False, False] and k26[3] <= 430,
+               f"[phone] iOS 26, the window shrinking with the keyboard too: the page still sees it up, tab bar and pills aside, composer on it {k26}")
+            pg.evaluate("$('input').blur(); __vv.height = 844; __vv.dispatchEvent(new Event('resize')); window.__follow = false")
+            pg.wait_for_timeout(200)
+            ck(not pg.evaluate("document.body.classList.contains('kb')") and pg.locator('#tabbar').is_visible(), "[phone] and puts them back when it goes down")
+            # 11-29 (the user's screen video): the page jumped while the keyboard slid, iOS telling it
+            # late: once a field takes focus the page follows the visible box every frame, unasked
+            pg.evaluate("$('input').focus(); __vv.height = 430; __vv.offsetTop = 120")    # no events: the way iOS lags
+            pg.wait_for_timeout(150)
+            ch = pg.evaluate("[document.body.classList.contains('kb'), getComputedStyle(document.documentElement).getPropertyValue('--vt').trim()]")
+            ck(ch == [True, '120px'], f"[phone] while the keyboard slides the page follows the visible box each frame, not only on iOS's late events {ch}")
+            pg.evaluate("$('input').blur(); __vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))")
+            pg.wait_for_timeout(200)
             # 10-28 on the iPhone: with the keyboard up, a swipe scrolled the DOCUMENT and the fixed
             # page stayed behind, the bar at the top with a keyboard's height of blank under it
             pg.evaluate("__vv.height = 420; __vv.offsetTop = 360; __vv.dispatchEvent(new Event('resize')); __vv.dispatchEvent(new Event('scroll'))")
@@ -278,6 +298,14 @@ with sync_playwright() as p:
             wm = pg.evaluate("(() => { const s = document.querySelector('#hmark svg'); return s ? s.getBoundingClientRect().right : 0; })()")
             tl = pg.evaluate("document.getElementById('title').getBoundingClientRect().left")
             ck(pg.locator('#hmark').is_hidden() or (wm and wm <= tl + 0.5), f"[phone] a long session title never runs under the wordmark ({wm:.0f} <= {tl:.0f})")
+            # 11-29 on the iPhone: the title pill sat shorter than the menu circle, its shadow on the
+            # circle's edge, and the chat read through between the pills
+            pg.evaluate("document.getElementById('title').textContent = 'garden'"); pg.wait_for_timeout(100)
+            pill = pg.evaluate("""(() => { const r = (id) => $(id).getBoundingClientRect(), b = r('burger'), t = r('title'), e = document.querySelector('header .hend').getBoundingClientRect();
+                const bg = getComputedStyle(document.querySelector('header')).backgroundImage;
+                return [Math.round(b.height), Math.round(t.height), Math.round(e.height), Math.round(t.left - b.right), /calc|\\d+(\\.\\d+)?px/.test(bg) && !/45%/.test(bg)]; })()""")
+            ck(pill[0] == pill[1] == pill[2] and pill[3] >= 8 and pill[4],
+               f"[phone] the header pills stand one height, apart, on a solid band (heights {pill[:3]}, gap {pill[3]}, solid {pill[4]})")
             # 11-04 on the iPhone: the keyboard came up over the profile sheet and its name field
             # sat under it: the sheet was laid out on the whole screen, not the visible box, and once
             # the page undoes iOS's scroll the box is back at the top (offset 0, 420 tall)
@@ -288,6 +316,17 @@ with sync_playwright() as p:
             ck(r and r[0] >= 0 and r[1] <= 420, f"[phone] with the keyboard up the profile name field is above it, in the visible box 0-420 ({r})")
             pg.evaluate("__vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))")
             pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+            # 11-29 (the user: light and sleek, like iMessage, Claude, Telegram; no fetched fonts):
+            # the chat in the phone's own sans, your lines a bubble with no label, code still mono
+            ty = pg.evaluate("""(() => { const u = add('turn user', 'you', 'what is in bed 2?'), m = document.createElement('div');
+                m.className = 'turn model'; m.innerHTML = '<div class="md"><p>bed 2 has <code>frost</code></p></div>'; $('log').appendChild(m);
+                const cs = getComputedStyle(u), tl = parseFloat(cs.borderTopLeftRadius), br = parseFloat(cs.borderBottomRightRadius);
+                const r = [cs.fontFamily.includes('system-ui'), tl >= 16 && br < tl, !u.querySelector('.who').offsetParent,
+                           getComputedStyle(m.querySelector('code')).fontFamily.includes('monospace')];
+                u.remove(); m.remove(); return r; })()""")
+            ck(ty == [True, True, True, True], f"[phone] the chat in the phone's own sans, your lines a bubble with no label, code still mono {ty}")
+            ck(not pg.evaluate("[...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.constructor.name === 'CSSFontFaceRule'))"),
+               "[phone] no font is fetched: no @font-face anywhere")
             ck(not errs, f"[phone] no JS errors {errs[:2]}")
             pg.close(); continue
         bg = lambda: pg.evaluate("getComputedStyle(document.body).backgroundColor")
