@@ -32,10 +32,22 @@ WASI_URL   ?= https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk
 CC_WASM    ?= $(WASI_DIR)/bin/clang
 SYSROOT    ?= $(WASI_DIR)/share/wasi-sysroot
 
-# -Os + --strip-all: 489 KB -> 201 KB (gzip 152 -> 86) for every phone that opens the page.
+# -Os + stripping: 489 KB -> 201 KB (gzip 152 -> 86) for every phone that opens the page.
 # The agent waits on the network in a tab, so -Os costs nothing anyone can see; the
 # stripped names section is only debug symbols (exports are kept by --export).
-CFLAGS_WASM = --target=wasm32-wasip1 --sysroot=$(SYSROOT) -Os -Wl,--strip-all \
+# wasm-opt runs as its own pinned step. clang runs whatever wasm-opt is on PATH
+# by itself, so a Mac with Homebrew's shipped 315 KB while CI (none on PATH)
+# shipped 368 KB, and the tests here ran a different file than the phones got.
+# --no-wasm-opt stops the PATH lookup; the pinned one below runs everywhere.
+# It strips too (names, producers, features) after it has read the features,
+# so the link keeps them: lld's --strip-all took the features it needs.
+BINARYEN_VER ?= 133
+BINARYEN_OS  := $(if $(filter Darwin,$(shell uname -s)),macos,linux)
+BINARYEN_DIR ?= $(HOME)/.hako/toolchains/binaryen-version_$(BINARYEN_VER)-$(WASI_ARCH)-$(BINARYEN_OS)
+BINARYEN_URL ?= https://github.com/WebAssembly/binaryen/releases/download/version_$(BINARYEN_VER)/binaryen-version_$(BINARYEN_VER)-$(WASI_ARCH)-$(BINARYEN_OS).tar.gz
+WASM_OPT     ?= $(BINARYEN_DIR)/bin/wasm-opt
+
+CFLAGS_WASM = --target=wasm32-wasip1 --sysroot=$(SYSROOT) -Os --no-wasm-opt \
               -D_WASI_EMULATED_GETPID -lwasi-emulated-getpid \
               -Wl,--export=main -Wl,--export=malloc -Wl,--export=free \
               -Wl,--allow-undefined \
@@ -73,11 +85,23 @@ toolchain:
 		rm -rf "$$tmp" && \
 		echo "installed $(WASI_DIR)"; \
 	fi
+	@if [ -x "$(WASM_OPT)" ]; then echo "binaryen present: $(BINARYEN_DIR)"; else \
+		tmp=$$(mktemp -d); \
+		echo "downloading binaryen $(BINARYEN_VER) (wasm-opt)…"; \
+		curl -fsSL "$(BINARYEN_URL)" -o "$$tmp/binaryen.tar.gz" && \
+		tar xzf "$$tmp/binaryen.tar.gz" -C "$$tmp" && \
+		mkdir -p "$$(dirname $(BINARYEN_DIR))" && \
+		mv "$$tmp"/binaryen-version_*/ "$(BINARYEN_DIR)" && \
+		rm -rf "$$tmp" && \
+		echo "installed $(BINARYEN_DIR)"; \
+	fi
 
 wasm: toolchain
 	@[ -x "$(CC_WASM)" ] || { echo "no wasm clang — run: make toolchain"; exit 1; }
 	@$(MAKE) --no-print-directory fetch
+	@[ -x "$(WASM_OPT)" ] || { echo "no wasm-opt — run: make toolchain"; exit 1; }
 	$(CC_WASM) $(CFLAGS_WASM) $(HAKO_SRC) -o hako.wasm
+	$(WASM_OPT) -Os --strip-debug --strip-producers --strip-target-features hako.wasm -o hako.wasm
 	@rm -f $(HAKO_SRC)          # a build input, not a resident: studio holds no agent source
 	@printf "hako.wasm: %s KB\n" "$$(( $$(wc -c < hako.wasm) / 1024 ))"
 

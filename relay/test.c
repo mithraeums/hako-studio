@@ -23,6 +23,7 @@
 #define DEV_STREAMS_T 8                          /* relay.c DEV_STREAMS */
 #define DEV_TOKENS_T 8                           /* relay.c DEV_TOKENS */
 static int port = 18791, fails, fixed_ip;
+static char xff_raw[64];                       /* when set, the X-Forwarded-For sent as it is */
 static unsigned ipn;
 static char dir[256], logp[300];
 static pid_t relay_pid;
@@ -88,8 +89,11 @@ static int http(const char *method, const char *path, const char *token, const c
 	/* as Caddy would forward it: a new client address per call, so the per-IP
 	   sign-in limit is tested on its own below */
 	unsigned ip = fixed_ip ? 1 : ++ipn;
-	int n = snprintf(head, sizeof head, "%s %s HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 10.%u.%u.%u\r\n"
-	                 "Content-Length: %zu\r\n%s%s%s\r\n", method, path, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255,
+	char xff[64];
+	if (xff_raw[0]) snprintf(xff, sizeof xff, "%s", xff_raw);
+	else snprintf(xff, sizeof xff, "10.%u.%u.%u", (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+	int n = snprintf(head, sizeof head, "%s %s HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: %s\r\n"
+	                 "Content-Length: %zu\r\n%s%s%s\r\n", method, path, xff,
 	                 bl, token ? "Authorization: Bearer " : "", token ? token : "", token ? "\r\n" : "");
 	if (write(fd, head, (size_t)n) != n || (bl && write(fd, body, bl) != (ssize_t)bl)) { close(fd); return -1; }
 	static char buf[65536];
@@ -531,7 +535,8 @@ int main(int argc, char **argv) {
 		ck(dev_sign_in(&A) == 0 && gh_sign_in(&A, "good", 0, "-", NULL, 0) == 409, "github: a device in another account is refused");
 		ck(dev_sign_in(&G) == 0 && !strcmp(G.acct, acct3), "github: sign-in names the account");
 		char cmd[400];
-		snprintf(cmd, sizeof cmd, "grep -qE '4242|gho_|octo|sekret' %s/store", dir);
+		/* the id as a whole number: 4242 turns up by chance inside the store's hex */
+		snprintf(cmd, sizeof cmd, "grep -qE '(^|[^0-9a-f])4242([^0-9a-f]|$)|gho_|octo|sekret' %s/store", dir);
 		ck(system(cmd) != 0, "the store holds no github id, login or token");
 
 		/* Google: the same steps, its own flavor */
@@ -555,7 +560,7 @@ int main(int argc, char **argv) {
 		ck(sso_sign_in("google", &H, "4/good", 0, "-", out, sizeof out) == 200 && !strncmp(out, acct3, 16) && strstr(out, " old"),
 		   "google: then signs a new device in to that account");
 		ck(http("POST", "/v1/gitlab/start", H.token, "", NULL, 0) == 404, "an unknown provider is not a route");
-		snprintf(cmd, sizeof cmd, "grep -qE '110169|ya29|GOCSPX' %s/store", dir);
+		snprintf(cmd, sizeof cmd, "grep -qE '110169484474386276334|ya29|GOCSPX' %s/store", dir);
 		ck(system(cmd) != 0, "the store holds no google id, token or secret");
 	}
 
@@ -672,6 +677,34 @@ int main(int argc, char **argv) {
 		for (int i = 0; i < 35; i++) limited |= http("POST", "/v1/auth/challenge", NULL, A.pubh, NULL, 0) == 429;
 		fixed_ip = 0;
 		ck(limited, "one address is limited to 30 sign-ins a minute");
+		limited = 0;
+		for (int i = 0; i < 35; i++) {          /* a new address each try, all in one IPv6 /64 */
+			snprintf(xff_raw, sizeof xff_raw, "2001:db8:7:9:%x::%x", i * 7 + 1, i + 3);
+			limited |= http("POST", "/v1/auth/challenge", NULL, A.pubh, NULL, 0) == 429;
+		}
+		ck(limited, "an IPv6 /64 counts as one address");
+		limited = 0;
+		for (int i = 0; i < 35; i++) {          /* IPv4 written the IPv6 way stays per address */
+			snprintf(xff_raw, sizeof xff_raw, "::ffff:10.77.%d.%d", i / 200, i % 200 + 1);
+			limited |= http("POST", "/v1/auth/challenge", NULL, A.pubh, NULL, 0) == 429;
+		}
+		xff_raw[0] = '\0';
+		ck(!limited, "and an IPv4-mapped address is not lumped in with the rest");
+	}
+
+	/* one account cannot fill the passkey table for everyone */
+	{
+		int ok = 0, full = 0;
+		ck(dev_sign_in(&A) == 0 && !strcmp(A.acct, acct1), "passkey cap: a device on the account");
+		for (int i = 0; i < 20 && !full; i++) {
+			Passkey x;
+			pk_new(&x);
+			int c = pk_register(&A, &x, "-", origin, 0x45, out, sizeof out);
+			if (c == 200) ok++;
+			else full = c == 507;
+			EVP_PKEY_free(x.k);
+		}
+		ck(full && ok < 20, "an account stops at 16 passkeys (507)");
 	}
 
 	/* the store survives a restart */

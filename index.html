@@ -1403,7 +1403,7 @@ async function codeSessions() {
 		const name = n > 0 ? new TextDecoder().decode(hk.out(n)) : '';
 		if (online !== '1' || !name.startsWith('code:')) continue;
 		const [host, dir] = name.slice(5).split('\t');
-		const base = (dir || '').split('/').filter(Boolean).pop() || host;
+		const base = (dir || '').split(/[\\/]/).filter(Boolean).pop() || host;   /* a Windows folder is C:\x\proj */
 		const tags = !streams || streams === '-' ? ['.'] : streams.split(',');
 		tags.forEach((t, k) => out.push({ id: t === '.' ? id : id + '/' + t, device: id, host: host || 'computer', dir: dir || '',
 			name: tags.length > 1 ? base + ' \u00b7 ' + (k + 1) : base }));
@@ -1534,6 +1534,8 @@ function makeCarrier(id, slot) {
 	c.frame = (f) => {
 		if (closed) return;
 		if (f[0] === 1 && hsWait) { const w = hsWait; hsWait = null; w(f.subarray(1)); return; }
+		/* the computer has no session for us (its link reconnected): start over */
+		if (f[0] === 5 && f.length === 1) { c.lost(); return; }
 		if (f[0] !== 2) return;
 		const n = S('hkw_open', f.subarray(1), f.length - 1);
 		if (n < 5) return;
@@ -2838,7 +2840,7 @@ const closeNav = () => document.body.classList.remove('nav');
 function clearLog() { stopThinking(); log.textContent = ''; follow = true; askBoxes.clear(); live = null; work = null; voice.stop(); setLanding(true); }
 /* The reply as it streams. The finished message replaces it; a tool call or the
    turn's end drops what is left (a withdrawn tool block, never the answer). */
-let live = null;
+let live = null, liveBy = '';              /* who the last reply was from: a live one wears the same name */
 function dropLive() { if (live) { live.remove(); live = null; } }
 function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 40; }
 /* Following the chat is the reader's choice, made by scrolling, not a guess at each
@@ -4568,7 +4570,12 @@ const esMessage = (ev) => {
 			break;
 		case 'delta': {
 			const stick = atBottom();
-			if (!live) live = add('turn model live', 'hako', '');
+			if (!live) {                                   /* named as the finished reply will be, not "hako" until then */
+				const by = agentsNow.me || liveBy || 'hako';
+				live = add('turn model live', by, '');
+				const w = live.querySelector('.who');
+				if (w) w.prepend(avatar(by));
+			}
 			live.appendChild(document.createTextNode(m.text || ''));
 			if (stick) log.scrollTop = log.scrollHeight;
 			break;
@@ -4599,6 +4606,7 @@ const esMessage = (ev) => {
 				if (quietReply(m.text)) break;
 				add('turn system', '', m.text || '');
 			} else {
+				if (m.by) liveBy = m.by;
 				const el = addModel(m.text || '', m.by);
 				addSay(el, m.text || '');
 				if (voice.on() && !replaying) voice.speak(m.text || '', el.querySelector('.say'));
@@ -5062,6 +5070,8 @@ function quietReply(text) {
    device (localService): the text never leaves it. Code blocks are skipped. */
 const voice = {
 	ok: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined',
+	/* asked for at load, so the list is there by the first tap */
+	prime() { if (this.ok) try { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', () => {}); } catch (e) {} },
 	btn: null,
 	on() { return this.ok && (!!settings.voice || state.voice === 1); },
 	async voices() {
@@ -5100,24 +5110,33 @@ const voice = {
 		}
 		return out.filter(Boolean);
 	},
-	async speak(raw, btn) {
+	/* iOS speaks only from inside the tap: an await before speak() (the voice list
+	   loading) left it queued and silent until a second tap. So speak at once when
+	   the voices are known (they are asked for at load), and cancel only what is
+	   playing: WebKit can drop an utterance spoken right after a cancel. */
+	speak(raw, btn) {
 		if (!this.ok) return;
-		this.stop();
+		if (speechSynthesis.speaking || speechSynthesis.pending) this.stop(); else this.done();
 		const parts = this.chunks(this.text(raw));
 		if (!parts.length) return;
 		this.mark(btn);
-		const vs = await this.voices();
-		if (this.btn !== (btn || null)) return;           /* stopped while the voices loaded */
-		const v = this.pick(vs);
-		if (!v && vs.length) { this.done(); flashStatus('no on-device voice in this browser'); return; }
-		const rate = state.voice_rate ? Math.min(2, Math.max(.5, state.voice_rate / 180)) : 1;
-		parts.forEach((p, i) => {
-			const u = new SpeechSynthesisUtterance(p);
-			if (v) { u.voice = v; u.lang = v.lang; }
-			u.rate = rate;
-			if (i === parts.length - 1) u.onend = u.onerror = () => { if (this.btn === (btn || null)) this.done(); };
-			speechSynthesis.speak(u);
-		});
+		const go = (vs) => {
+			if (this.btn !== (btn || null)) return;           /* stopped while the voices loaded */
+			const v = this.pick(vs);
+			if (!v && vs.length) { this.done(); flashStatus('no on-device voice in this browser'); return; }
+			const rate = state.voice_rate ? Math.min(2, Math.max(.5, state.voice_rate / 180)) : 1;
+			parts.forEach((p, i) => {
+				const u = new SpeechSynthesisUtterance(p);
+				if (v) { u.voice = v; u.lang = v.lang; }
+				u.rate = rate;
+				if (i === parts.length - 1) u.onend = u.onerror = () => { if (this.btn === (btn || null)) this.done(); };
+				speechSynthesis.speak(u);
+			});
+			try { speechSynthesis.resume(); } catch (e) {}      /* Safari can sit paused after a page sleeps */
+		};
+		const now = speechSynthesis.getVoices() || [];
+		if (now.length) go(now);
+		else this.voices().then(go);
 	},
 	mark(btn) {
 		this.btn = btn || null;
@@ -5134,6 +5153,7 @@ const voice = {
 		if (b) { b.classList.remove('on'); b.innerHTML = ICO.speak; b.title = 'read aloud'; }
 	},
 };
+voice.prime();
 function addSay(el, text) {
 	if (!voice.ok || !el || !el.querySelector) return;
 	const who = el.querySelector('.who');
