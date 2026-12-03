@@ -65,7 +65,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define RELAY_VERSION "0.0.2"
+#define RELAY_VERSION "0.0.3"
 #define MAX_DEV    4096
 #define MAX_CHAL   512
 #define MAX_IP     1024
@@ -84,6 +84,7 @@
 #define MAX_BIND   2048
 #define MAX_SPENT  4096
 #define DEV_PER_ACCT 32
+#define CRED_PER_ACCT 16                       /* passkeys: one account cannot fill the table for everyone */
 #define DEV_STREAMS 8
 #define DEV_TOKENS 8
 #define TAG_MAX    12                           /* [0-9a-z], random per window or session */
@@ -704,12 +705,21 @@ static int dev_spend(Dev *d, size_t n) {
 
 static int ip_allow(const char *ip) {
 	time_t now = time(NULL);
+	char key[46];
+	unsigned char a6[16];
+	/* One IPv6 connection holds a whole /64, so a new address per try would
+	   dodge the limit: count the block. An IPv4-mapped address stays itself. */
+	if (strchr(ip, ':') && inet_pton(AF_INET6, ip, a6) == 1
+	    && memcmp(a6, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12)) {
+		for (int i = 0; i < 8; i++) snprintf(key + 2 * i, 3, "%02x", a6[i]);
+		strcpy(key + 16, "/64");
+	} else snprintf(key, sizeof key, "%s", ip);
 	unsigned h = 5381;
-	for (const char *p = ip; *p; p++) h = h * 33 + (unsigned char)*p;
+	for (const char *p = key; *p; p++) h = h * 33 + (unsigned char)*p;
 	pthread_mutex_lock(&dlock);
 	IpSlot *s = &ips[h % MAX_IP];
-	if (strcmp(s->ip, ip) || now - s->start >= 60) {
-		snprintf(s->ip, sizeof s->ip, "%s", ip);
+	if (strcmp(s->ip, key) || now - s->start >= 60) {
+		snprintf(s->ip, sizeof s->ip, "%s", key);
 		s->n = 0;
 		s->start = now;
 	}
@@ -1058,10 +1068,13 @@ static void route_pk_register(int fd, Body *b, Dev *d, const char *ip) {
 	const char *err = NULL;
 	pthread_mutex_lock(&slock);
 	Cred *spare = NULL;
+	int mine = 0;
 	for (int i = 0; i < MAX_CRED && !err; i++) {
 		if (creds[i].used && !strcmp(creds[i].cred, f[1])) err = "409 Conflict";
+		else if (creds[i].used && acct[0] && !strcmp(creds[i].acct, acct)) mine++;
 		else if (!creds[i].used && !spare) spare = &creds[i];
 	}
+	if (!err && mine >= CRED_PER_ACCT) err = "507 Insufficient Storage";
 	if (!err && !spare) err = "503 Service Unavailable";
 	if (!err && !acct[0]) {
 		Acct *a = strcmp(f[0], "-") && invite_take(f[0]) ? acct_new() : NULL;

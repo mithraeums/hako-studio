@@ -237,6 +237,18 @@ with sync_playwright() as p:
        "page: the turn ends here too, no thinking left after it (%d, %r)" % (pg.locator('.thinking').count(), pg.inner_text('#send').strip()))
     ck("?t=" not in pg.inner_text('#log') and "#link=" not in pg.inner_text('#log'),
        "page: the desktop's token and link lines never reach a device")
+    # 12-01 on the iPhone: a reply still streaming said HAKO, then its hako's name (SHO) once done
+    pg.wait_for_timeout(500)
+    pg.fill('#input', 'DRIP please'); pg.click('#send')
+    try:
+        pg.wait_for_selector('.turn.model.live', timeout=20000)
+        lw = pg.evaluate("(() => { const w = document.querySelector('.turn.model.live .who'); return w ? w.textContent.trim() : ''; })()")
+        pg.wait_for_function("!document.querySelector('.turn.model.live') && !document.querySelector('.thinking')", timeout=30000)
+        pg.wait_for_timeout(500)
+        fw = pg.evaluate("(() => { const m = [...document.querySelectorAll('.turn.model .who')].pop(); return m ? m.textContent.trim() : ''; })()")
+        ck(bool(lw) and lw == fw, "page: a reply streaming in wears the name it ends with (%r then %r)" % (lw, fw))
+    except Exception as e:
+        ck(False, "page: a reply streaming in wears the name it ends with (%s)" % str(e)[:60])
     pg.wait_for_timeout(800)
     pg.fill('#input', 'TOOL please'); pg.click('#send')
     try:
@@ -669,14 +681,26 @@ with sync_playwright() as p:
     ck(":remote on" in pg.locator('.modal').inner_text(), "page: add a device says to run :remote on in the folder")
     pg.locator('.modal button:has-text("close")').click()
     # the computer's upload dies while its download lives (the relay still lists it online):
-    # hako must notice on the next keepalive and reconnect, or every reply vanishes
+    # hako must notice on the next keepalive and reconnect, or every reply vanishes.
+    # The page holds a live session, mid-turn: hako's reconnect drops every session and the
+    # page was not told, so it kept sealing for one hako no longer had (1 run in 3, when its
+    # session predated the reconnect), or stayed "working" with the turn's "done" lost and
+    # queued every new line. Now hako asks it to handshake again (HR_AGAIN) once linked.
+    pg.locator('#project-list button:has-text("proj")').click(); pg.wait_for_timeout(3000)
+    ck('#remote=' in pg.url, "page: a session in the list opens it")
+    turns = pg.locator('.turn.model').count()
+    pg.fill('#input', 'hey before the upload died'); pg.click('#send')
+    try: pg.wait_for_function("document.querySelectorAll('.turn.model').length > %d" % turns, timeout=20000)
+    except Exception: pass
     ups = subprocess.run(["pgrep", "-P", str(pid), "-f", "/v1/up"], capture_output=True, text=True).stdout.split()
     told = seen.count(b"a device on your account connected")
     for u in ups: os.kill(int(u), signal.SIGKILL)
-    pg.wait_for_timeout(32000)
-    pg.locator('#project-list button:has-text("proj")').click(); pg.wait_for_timeout(3000)
-    ck('#remote=' in pg.url, "page: a session in the list opens it")
-    ups2 = subprocess.run(["pgrep", "-P", str(pid), "-f", "/v1/up"], capture_output=True, text=True).stdout.split()
+    ups2 = []
+    for _ in range(120):                       # the relay's keepalive comes every 25 s
+        ups2 = subprocess.run(["pgrep", "-P", str(pid), "-f", "/v1/up"], capture_output=True, text=True).stdout.split()
+        if ups2 and ups2 != ups: break
+        pg.wait_for_timeout(500)
+    pg.wait_for_timeout(1500)
     turns = pg.locator('.turn.model').count()
     pg.fill('#input', 'hey after the upload died'); pg.click('#send')
     try:
@@ -754,7 +778,8 @@ with sync_playwright() as p:
 
 store = open(W + "/relay/store").read() if os.path.exists(W + "/relay/store") else ""
 ck(store.count("\nb ") + store.startswith("b ") >= 2 and "hey from" not in store, "relay: stores keys and bindings, no content")
-ck(store.count("\nl ") + store.startswith("l ") == 3 and not re.search("4242|5151|octo|kat |110169|ya29|GOCSPX", store), "relay: GitHub and Google are one keyed hash each, no id, name or token")
+# whole ids only: a random hex hash in the store holds "4242" now and then (a flake, 12-01)
+ck(store.count("\nl ") + store.startswith("l ") == 3 and not re.search(r"\b(4242|5151|110169)\b|octo|kat |ya29|GOCSPX", store), "relay: GitHub and Google are one keyed hash each, no id, name or token")
 print("\n".join(res))
 bad = [r for r in res if r.startswith("FAIL")]
 if bad:

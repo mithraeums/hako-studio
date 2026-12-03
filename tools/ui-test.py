@@ -404,6 +404,26 @@ with sync_playwright() as p:
             on = pg.locator('.turn.model .say.on').count()
             say.click(); pg.wait_for_timeout(200)
             ck(on == 1 and pg.locator('.turn.model .say.on').count() == 0, "each reply has a read-aloud button; a second tap stops it")
+            # iOS speaks only from inside the tap: an await before speak() (the voice
+            # list) left it silent until a second tap (12-01, the user's phone)
+            sync = pg.evaluate("""(() => {
+                const calls = [], keep = [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance];
+                speechSynthesis.speak = (u) => calls.push(u.text);
+                speechSynthesis.getVoices = () => [{ name: 'here', lang: navigator.language || 'en-US', localService: true, default: true }];
+                window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+                const b = document.querySelector('.turn.model .say');
+                b.click(); const n = calls.length; b.click();
+                [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance] = keep;
+                return n;
+            })()""")
+            ck(sync > 0, f"read aloud starts speaking inside the tap, not after a wait ({sync})")
+        # a reply still streaming wore "hako", then its hako's name once done (12-01)
+        idle(pg); pg.fill('#input', 'DRIP please'); pg.click('#send')
+        pg.wait_for_selector('.turn.model.live', timeout=20000)
+        lw = pg.evaluate("(() => { const w = document.querySelector('.turn.model.live .who'); return w ? w.textContent.trim() : ''; })()")
+        pg.wait_for_function("!document.querySelector('.turn.model.live')", timeout=30000); pg.wait_for_timeout(500)
+        fw = pg.evaluate("(() => { const m = [...document.querySelectorAll('.turn.model .who')].pop(); return m ? m.textContent.trim() : ''; })()")
+        ck(lw and lw == fw, f"a reply streaming in wears the name it ends with ({lw!r} then {fw!r})")
         ck(pg.locator('#pills .pill').count() == 3 and "hako-sho" in pg.inner_text('#pills') and "ask" in pg.inner_text('#pills'),
            f"under the composer: folder, model and mode ({pg.inner_text('#pills')!r})")
         pg.wait_for_timeout(800)

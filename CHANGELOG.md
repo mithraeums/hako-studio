@@ -4,6 +4,22 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built nightly from hako-code `main`) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
+## [v0.2.4] - 2026-12-03
+
+### changed
+- the page's wasm is built the same way everywhere (binaryen pinned, `make toolchain` fetches it): 315 KB, 137 KB over the wire; the hosted page had shipped a larger one (368 KB) than the one tested
+- `hako --serve` carries the page gzipped (`tools/embed.sh`) and sends it as it is
+
+### fixed
+- a code session whose computer's link to the relay dropped and came back went quiet, and a turn running then never ended on the page; the computer says so once it is back, and the page connects again and picks up the stream, the turn's end included
+- a code session on a Windows computer was listed by its whole path (`C:\…\proj`); by its folder now, like the rest
+- read aloud on an iPhone sat silent after a tap, until stop and play again; it speaks at the first tap now (iOS starts speech only from inside the tap, and the page waited for its voice list first)
+- a reply still streaming in was labeled hako, then took its hako's name once finished; it wears that name from the first word
+
+### security
+- relay (v0.0.3): one account could add passkeys without end and fill the table every account shares, so nobody else could make one; an account stops at 16 now
+- relay (v0.0.3): the sign-in limit per address counted each IPv6 address on its own, and one IPv6 connection holds a whole /64 of them; a /64 counts as one address now
+
 ## [v0.2.3] - 2026-11-30
 
 ### changed
