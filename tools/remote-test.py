@@ -388,6 +388,8 @@ with sync_playwright() as p:
     ck(pg.evaluate("window.__kept") == 1 and pg.evaluate("REMOTE_ID") == "" and pg.evaluate("location.hash") == ""
        and pg.evaluate(CAR + ".size") == 2 and pg.evaluate("typeof localApi !== 'undefined' && !!localApi"),
        "switch: chat is this browser's own, no reload, both code sessions still open")
+    ck(pg.locator('#projects').is_hidden(), "switch: chat lists this browser's chats, the code sessions only under code")
+    pg.evaluate("window.hakoAccount.show(true)"); pg.wait_for_timeout(800)      # code, as a tap on it
     pick("proj"); pg.wait_for_timeout(2500); pg.wait_for_load_state()
     ck(pg.evaluate("REMOTE_ID") == A and "hey from the relay" in pg.inner_text('#log') and pg.evaluate(CAR + ".get(REMOTE_ID).ready === window.__readyA"),
        "switch: and from chat back to the first, its chat replayed, the same connection")
@@ -397,6 +399,65 @@ with sync_playwright() as p:
     except Exception: pass
     ck(pg.locator('.turn.model').count() > n0 and until(rb"still there after all that", 3) is not None,
        "switch: and a turn there still works, both ways")
+    # 12-04, snappy: a page that opens on its own chat connects the code session shown
+    # last before it is tapped (the stream, the handshake), so the tap waits for its chat only
+    pg.goto(STUDIO + "/"); pg.wait_for_timeout(500)
+    if pg.locator('.modal').count(): pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    warm = False
+    for _ in range(40):
+        warm = pg.evaluate("(async () => { const c = typeof carriers === 'object' && carriers.get(%r); if (!c) return false; try { await Promise.race([c.ready, new Promise((_, n) => setTimeout(n, 50))]); return true; } catch (e) { return false; } })()" % A)
+        if warm: break
+        pg.wait_for_timeout(200)
+    ck(warm and pg.evaluate("REMOTE_ID") == "", "warm: opened on its own chat, the last code session is connected before a tap")
+    # 12-04 (the app): a provider switch sends hako's state, its default theme with it, and
+    # this browser's own chat took it over the page's theme
+    th = pg.evaluate("""(() => { const was = settings.theme_picked; settings.theme_picked = false; state.theme = 'terminal';
+        const t = effectiveTheme()[0]; settings.theme_picked = was; state.theme = ''; return [REMOTE_ID, t, settings.theme]; })()""")
+    ck(th[0] == "" and th[1] == th[2] and th[1] != "terminal", "theme: this browser's own chat keeps the page's theme when hako's state names its own (%r)" % (th,))
+    pg.evaluate("window.hakoAccount.show(true)"); pg.wait_for_timeout(800)      # code, as a tap on it
+    pick("proj"); pg.wait_for_timeout(300)
+    ck("still there after all that" in pg.inner_text('#log'), "warm: and a tap on it shows its chat at once")
+    # 12-03, the hako app: its link opened while it was in the background, the relay said
+    # "offline" on a stream the page never read, and the page said linked. Now it listens,
+    # and while the far side is offline it sends the key again until it comes online
+    lk = pg.evaluate("""(async () => {
+        const back = location.href;      /* linkComputer clears the address bar; the steps after read it */
+        const s = hk.random(32), pub = pubOf(s), secHex = hex(cat(hk.random(16), new Uint8Array(16)));
+        let waited = false, err = '';
+        try { await linkComputer(hex(pub), secHex, () => { waited = true; }, 3500); } catch (e) { err = e.message; }
+        const first = [waited, err];
+        const me = await relay.prove(s, pub), got = [];
+        setTimeout(async () => {
+            const r = await fetch(RELAY_URL + '/v1/down?s=zz', { headers: { Authorization: 'Bearer ' + me.tok } });
+            const rd = r.body.getReader(), dec = new TextDecoder();
+            for (;;) { const v = await rd.read(); if (v.done) break; got.push(dec.decode(v.value)); }
+        }, 3000);
+        waited = false; let err2 = '';
+        try { await linkComputer(hex(pub), secHex, () => { waited = true; }, 20000); } catch (e) { err2 = e.message; }
+        await new Promise((r) => setTimeout(r, 400));
+        history.replaceState(null, '', back);
+        return { first, waited, err2, heard: got.join('').split('\\n').filter((l) => l.includes(' ')).length };
+    })()""")
+    ck(lk["first"][0] and "never came online" in lk["first"][1], "link: nobody listening, the page says it waits, then that it never came online (%r)" % (lk["first"],))
+    ck(lk["waited"] and not lk["err2"] and lk["heard"] >= 1, "link: and when the far side comes online meanwhile, the key reaches it (%r)" % (lk,))
+    # 12-04, snappy: a phone back in front, its stream dead without an error (the OS closed
+    # it in its sleep): one that heard nothing for longer than the relay's ping is opened
+    # again right away, not 40 s on with a reply lost meanwhile
+    sl = pg.evaluate("""(async () => {
+        let n = 0; const d = mux.drop.bind(mux); mux.drop = () => { n++; d(); };
+        let hid = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
+        document.dispatchEvent(new Event('visibilitychange'));
+        hiddenAt = Date.now() - 10000; mux.heard = Date.now() - 30000;
+        hid = false; document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise((r) => setTimeout(r, 1800));
+        const dropped = n;
+        await new Promise((r) => setTimeout(r, 3000));
+        delete document.hidden; mux.drop = d;
+        let ready = false;
+        try { await Promise.race([carriers.get(REMOTE_ID).ready, new Promise((_, j) => setTimeout(j, 5000))]); ready = true; } catch (e) {}
+        return [dropped, !!mux.reader, ready];
+    })()""")
+    ck(sl == [1, True, True], "sleep: back in front with a silent stream, it is opened again at once and the session reconnects (%r)" % (sl,))
     # a second hako joins the shared folder's chat: the page lists both, @ completes the
     # other, and a line for it is answered there and shows here
     pid3, fd3 = pty.fork()
@@ -456,7 +517,9 @@ with sync_playwright() as p:
     # device to the account, which leaves it signed in without K (as an email or
     # SSO sign-in would); :remote pair's code hands it K
     K = pg.evaluate("(async () => hex(await kvGet('k')))()")
-    wb = p.webkit.launch(); wp = wb.new_context(viewport={'width': 390, 'height': 844}).new_page()
+    # a profile on disk, as Safari's is: an in-memory one refuses the page its storage
+    # (OPFS, UnknownError) on a box short of memory, which failed every check below (12-04)
+    wb = p.webkit.launch_persistent_context(W + "/webkit", viewport={'width': 390, 'height': 844}); wp = wb.new_page()
     werrs = []; wp.on('pageerror', lambda e: werrs.append(str(e)))
     wlog = []
     if os.environ.get("DEBUG"):
@@ -667,10 +730,10 @@ with sync_playwright() as p:
     }""")
     ck(wm[:5] == [True, False, False, "pinned", True], "chat: the browser's own chats take a pin (and refuse a missing chat or an odd mark) %s" % wm)
     pg.wait_for_timeout(1500)
-    ck(pg.locator('#projects').is_visible() and pg.locator('#here').is_visible()
-       and pg.locator('#project-list .sess.k-code:has-text("proj")').count() == 1
+    # 12-04 (the user): "leave the code chats in the code pane so it's just regular chats there"
+    ck(pg.locator('#projects').is_hidden() and pg.locator('#here').is_visible()
        and pg.locator('#sessions .sess.k-code').count() == 0,
-       "page: signed in, chat lists the code sessions (marked code) and this browser's chats together")
+       "page: signed in, chat lists this browser's chats only, the code sessions are under code")
     pg.click('#mode-code'); pg.wait_for_timeout(3000)
     ck(pg.locator('#here').is_hidden() and pg.locator('#project-list .sess.k-code').count() == 1, "page: code lists code sessions only")
     ck('#remote=' not in pg.url and pg.locator('.modal').count() == 0 and "proj" in pg.inner_text('#project-list')

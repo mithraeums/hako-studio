@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""The page's chats in the browser build (the app's mode: hako.wasm in the page), in
+Chromium, against a fake OpenAI-style model: no network, no account.
+
+A new chat is a new chat (12-05, the app: the next line went on in the old one), a
+reload shows the chat that was open (the page came up empty over a chat that went
+on), a chat opened from the list is the one a reload finds, another folder keeps its
+own, the list of every folder's chats has them all and opens one in its folder, and
+?chat= (the app's way in) opens that chat.
+
+Then the desktop page, against a real `hako --serve` and the fake engine (when
+../hako-code/hako is built): a chat hako picked back up at its start is drawn, in
+order with what follows, after a reload too, and every folder's chats open there.
+
+Needs python3 + playwright (pip install playwright && playwright install chromium)
+and a built site: make chats-test does both. Usage: python3 tools/chats-test.py [dist]"""
+import os, json, subprocess, sys, tempfile, threading, time, http.server
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sys.exit("pip install playwright && playwright install chromium")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DIST = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "dist-chats"))
+SP, FP = 18897, 18898
+asked = []
+
+class Model(http.server.BaseHTTPRequestHandler):
+    """the provider: says "noted" to everything, and keeps what it was sent"""
+    def log_message(self, *a): pass
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+    def do_OPTIONS(self):
+        self.send_response(204); self.cors(); self.end_headers()
+    def do_GET(self):
+        self.send_response(200); self.cors(); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(b'{"data":[{"id":"fake"}]}')
+    def do_POST(self):
+        asked.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+        self.send_response(200); self.cors(); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        self.wfile.write(b'data: {"choices":[{"delta":{"content":"noted"}}]}\n\ndata: [DONE]\n\n')
+
+if not os.path.exists(os.path.join(DIST, "hako.wasm")): sys.exit("no site at " + DIST + " (make chats-test builds one)")
+model = http.server.ThreadingHTTPServer(("127.0.0.1", FP), Model)
+threading.Thread(target=model.serve_forever, daemon=True).start()
+static = subprocess.Popen([sys.executable, os.path.join(HERE, "serve-static.py"), DIST, str(SP)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.8)
+U = "http://127.0.0.1:%d" % SP
+RC = "ai_provider=custom\nai_endpoint=http://127.0.0.1:%d/v1/chat/completions\nai_api_key=sk-FAKE-chats-test\nai_model=fake\n" % FP
+res, errors = [], []
+def ck(c, what): res.append(("ok   " if c else "FAIL ") + what)
+
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_context(viewport={"width": 1200, "height": 820}).new_page()
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        # a returning visitor's store: a key for the fake model, the first-visit notice read
+        pg.goto(U + "/favicon.ico")
+        pg.evaluate("""async (rc) => {
+            const root = await navigator.storage.getDirectory();
+            const d = await root.getDirectoryHandle('hako', { create: true });
+            const f = await d.getFileHandle('.hakorc', { create: true });
+            const w = await f.createWritable(); await w.write(rc); await w.close();
+            localStorage.setItem('hako.studio.settings', JSON.stringify({ browser_notice: true }));
+        }""", RC)
+        def boot(url="/index.html"):
+            pg.goto(U + url)
+            pg.wait_for_function("() => typeof state === 'object' && caps.has && caps.has('wasm')", timeout=20000)
+            pg.wait_for_timeout(2000)
+        def say(text):
+            n = pg.locator('#log .turn.model').count()
+            pg.fill('#input', text); pg.keyboard.press('Enter')
+            pg.wait_for_function("(n) => document.querySelectorAll('#log .turn.model').length > n", arg=n, timeout=20000)
+            pg.wait_for_timeout(600)
+        users = lambda: pg.eval_on_selector_all('#log .turn.user', "els => els.map(e => e.textContent)")
+        has = lambda t: any(t in u for u in users())
+
+        boot()
+        say("the first chat")
+        ck(has("the first chat"), "a line and its reply")
+        pg.click('#btn-new'); pg.wait_for_timeout(1500)
+        ck(not users(), "new chat: an empty chat")
+        say("the second chat")
+        ck(has("the second chat") and not has("the first chat"), "the new chat shows its own line alone")
+        ck("the first chat" not in asked[-1], "the model is not sent the old chat with the new one")
+        pg.wait_for_timeout(800)
+        rows = pg.eval_on_selector_all('#sessions .sess .nm', "els => els.map(e => e.textContent)")
+        ck(len(rows) == 2, "the menu lists both chats: %s" % rows)
+
+        boot()
+        ck(has("the second chat") and not has("the first chat"), "a reload shows the chat that was open: %s" % users())
+        pg.locator('#sessions .sess', has_text="the first chat").first.click(); pg.wait_for_timeout(2000)
+        ck(has("the first chat") and not has("the second chat"), "a chat from the list is shown")
+        boot()
+        ck(has("the first chat") and not has("the second chat"), "and a reload comes back to it: %s" % users())
+        say("more in the first")
+        ck(has("more in the first") and has("the first chat"), "it goes on where it was")
+
+        # another folder, as the folder picker opens one, then every folder's chats
+        pg.evaluate("() => post('/api/open', '/workspace/other-place')"); pg.wait_for_timeout(2000)
+        ck(not users(), "another folder with no chats yet: an empty chat")
+        say("a chat elsewhere")
+        ck(has("a chat elsewhere"), "its first line stays on screen")
+        pg.wait_for_timeout(800)
+        allbtn = pg.locator('#btn-all')
+        ck(allbtn.is_visible() and "every folder" in (allbtn.text_content() or ""), "the menu offers every folder's chats")
+        allbtn.click(); pg.wait_for_timeout(1500)
+        labels = pg.eval_on_selector_all('.modal .grouplabel', "els => els.map(e => e.textContent)")
+        ck(labels[:2] == ["other-place · here", "workspace"], "every folder, this one first: %s" % labels)
+        names = pg.eval_on_selector_all('.modal .sess .nm', "els => els.map(e => e.textContent)")
+        ck(set(names) >= {"a chat elsewhere", "the first chat", "the second chat"}, "with every chat: %s" % names)
+        pg.locator('.modal .sess', has_text="the second chat").first.click(); pg.wait_for_timeout(3000)
+        ck(has("the second chat") and not has("a chat elsewhere"), "a chat in another folder opens there: %s" % users())
+        ck(pg.evaluate("() => state.dir") == "/workspace", "and the page is in that folder")
+
+        # the app loads the page in a folder with ?chat= (a chat from every folder's list)
+        ids = dict((t, i) for i, t in pg.evaluate("() => sessionList.map(s => [s.id, s.title])"))
+        boot("/index.html?load=3&chat=" + ids.get("the first chat", "0"))
+        ck(has("the first chat") and not has("the second chat"), "?chat= opens that chat: %s" % users())
+        ck("chat=" not in pg.url and "load=3" in pg.url, "and leaves the address without it")
+        boot()
+        ck(has("the first chat"), "a reload after it stays in that chat")
+        b.close()
+except Exception as e:
+    ck(False, "the run stopped: " + str(e).split("\n")[0])
+finally:
+    static.kill(); model.shutdown()
+
+# the desktop page: hako --serve itself, a chat it picked back up, every folder
+R = os.path.realpath(os.path.join(HERE, "..", ".."))
+HAKO, FAKE = os.environ.get("HAKO_BIN") or R + "/hako-code/hako", R + "/hako-code/tools/tty/fakehakm.py"
+WEB = os.environ.get("CHATS_WEB") or os.path.join(HERE, "..")      # another page (an older one, say)
+if os.path.exists(HAKO) and os.path.exists(FAKE):
+    W = os.path.realpath(tempfile.mkdtemp(prefix="chats-"))
+    HOME, PROJ, OTHER = W + "/home", W + "/proj", W + "/other-place"
+    for d in (HOME + "/.hako/models/hako-sho", PROJ, OTHER): os.makedirs(d)
+    open(HOME + "/.hako/models/hako-sho/hako-sho.mlf2", "w").write("fake")
+    open(HOME + "/.hakorc", "w").write("ai_provider=mithraeum\nai_model=hako-sho\nshow_splash=0\nai_auto_approve=0\n")
+    now = int(time.time())
+    def project(folder, sid, rows, state=True):
+        pd = HOME + "/.hako/projects/" + folder.replace("/", "-")
+        os.makedirs(pd + "/sessions")
+        open(pd + "/trust", "w").write("granted=%d\n" % now)
+        open(pd + "/sessions/%s.jsonl" % sid, "w").write("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
+        if state: open(pd + "/state", "w").write("ai_provider=mithraeum\nai_model=hako-sho\nsession_id=%s\nsession_started=%d\nsession_last_used=%d\nsession_turn_count=1\n" % (sid, now - 600, now - 60))
+    project(PROJ, "%08x0001" % (now - 600), [{"ts": now - 5 * 3600, "role": "user", "content": "an earlier question"}, {"ts": now - 5 * 3600 + 20, "role": "assistant", "content": "an earlier answer"}])
+    project(OTHER, "%08x0002" % (now - 900), [{"role": "user", "content": "a chat elsewhere"}, {"role": "assistant", "content": "noted elsewhere"}], state=False)
+    DP = 18799
+    srv = subprocess.Popen([HAKO, "--serve", "--web", WEB, "--port", str(DP), "--dir", PROJ],
+                           env=dict(os.environ, HOME=HOME, HAKO_HAKM=FAKE, HAKO_UPDATE_CHECK="0"), stdin=subprocess.DEVNULL,
+                           stdout=open(W + "/serve.out", "w"), stderr=subprocess.STDOUT)
+    time.sleep(1.5)
+    D = "http://127.0.0.1:%d/" % DP
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_context(viewport={"width": 1200, "height": 820}).new_page()
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            texts = lambda: pg.eval_on_selector_all('#log .turn.user, #log .turn.model', "els => els.map(e => e.innerText)")
+            pg.goto(D); pg.wait_for_timeout(3000)
+            t = texts()
+            ck(any("an earlier question" in x for x in t) and any("an earlier answer" in x for x in t),
+               "[desktop] the chat hako picked back up at its start is on the page: %s" % t)
+            n = pg.locator('#log .turn.model').count()
+            pg.fill('#input', 'a new line'); pg.keyboard.press('Enter')
+            pg.wait_for_function("(n) => document.querySelectorAll('#log .turn.model').length > n", arg=n, timeout=20000)
+            pg.wait_for_timeout(800)
+            t = texts()
+            at = lambda k: next((i for i, x in enumerate(t) if k in x), -1)
+            ck(0 <= at("an earlier question") < at("a new line"), "[desktop] a new line goes on after it, in order: %s" % t)
+            # five hours after the chat's last line: the time above the new one, and none
+            # between two lines said twenty seconds apart (12-06)
+            order = pg.eval_on_selector_all('#log > *', "els => els.map(e => e.classList.contains('time') ? 'TIME' : e.innerText.slice(0, 40))")
+            ti = [i for i, x in enumerate(order) if x == 'TIME']
+            nl = next((i for i, x in enumerate(order) if 'a new line' in x), -1)
+            ck(len(ti) == 1 and ti[0] == nl - 1, "[desktop] a line after five quiet hours has the time above it: %s" % order)
+            pg.reload(); pg.wait_for_timeout(3000)
+            t = texts()
+            ck(0 <= at("an earlier question") < at("an earlier answer") < at("a new line") and sum("an earlier question" in x for x in t) == 1,
+               "[desktop] after a reload, the earlier rows once, then the new line: %s" % t)
+            # a second chat, its reply done, then the first opened from the list, then a reload:
+            # the first whole (a page reconnecting replayed only what came after it was opened)
+            idle = lambda: pg.wait_for_function("() => !busy", timeout=30000)
+            listed = lambda: pg.eval_on_selector_all("#sessions .sess .nm", "els => els.map(e => e.textContent)")
+            pg.click('#btn-new'); pg.wait_for_timeout(1200)
+            pg.fill('#input', 'a second chat'); pg.keyboard.press('Enter')
+            pg.wait_for_timeout(500); idle(); pg.wait_for_timeout(500)
+            pg.locator('#sessions .sess', has_text="an earlier question").first.click(); pg.wait_for_timeout(2500)
+            t = texts()
+            ck(0 <= at("an earlier question") < at("a new line") and at("a second chat") < 0, "[desktop] the first chat opened from the list: %s (list %s)" % (t, listed()))
+            pg.reload(); pg.wait_for_timeout(3000)
+            t = texts()
+            ck(0 <= at("an earlier question") < at("a new line") and at("a second chat") < 0 and sum("an earlier question" in x for x in t) == 1,
+               "[desktop] and a reload shows it whole, once: %s" % t)
+            # another chat opened while a reply is still coming: that reply's end must not take
+            # the page back and clear the chat opened (12-05: the page went blank)
+            pg.fill('#input', 'one more'); pg.keyboard.press('Enter')
+            pg.wait_for_function("() => busy", timeout=10000)
+            pg.locator('#sessions .sess', has_text="a second chat").first.click()
+            pg.wait_for_timeout(1000); idle(); pg.wait_for_timeout(2500)
+            t = texts()
+            ck(at("a second chat") >= 0 and at("an earlier question") < 0, "[desktop] a chat opened while a reply was still coming stays on the page: %s" % t)
+            ck(pg.evaluate("() => state.session") == pg.evaluate("() => (sessionList.find((s) => s.title === 'a second chat') || {}).id"), "[desktop] and is the chat open")
+            allbtn = pg.locator('#btn-all')
+            ck(allbtn.is_visible() and "every folder" in (allbtn.text_content() or ""), "[desktop] the menu offers every folder's chats")
+            allbtn.click(); pg.wait_for_timeout(1500)
+            labels = pg.eval_on_selector_all('.modal .grouplabel', "els => els.map(e => e.textContent)")
+            ck(labels[:2] == ["proj \u00b7 here", "other-place"], "[desktop] every folder, this one first: %s" % labels)
+            pg.locator('.modal .sess', has_text="a chat elsewhere").first.click(); pg.wait_for_timeout(3000)
+            t = texts()
+            ck(any("a chat elsewhere" in x for x in t) and not any("an earlier question" in x for x in t),
+               "[desktop] a chat in another folder opens there: %s" % t)
+            ck(pg.evaluate("() => state.dir") == OTHER, "[desktop] and hako is in that folder: %r" % pg.evaluate("() => state.dir"))
+            pg.reload(); pg.wait_for_timeout(3000)
+            ck(any("a chat elsewhere" in x for x in texts()), "[desktop] and a reload there shows it")
+            b.close()
+    except Exception as e:
+        ck(False, "[desktop] the run stopped: " + str(e).split("\n")[0])
+    finally:
+        srv.kill()
+else:
+    print("(desktop part skipped: no built ../hako-code/hako)")
+ck(not errors, "no page errors: %s" % errors[:3])
+print("\n".join(res))
+ok = all(r.startswith("ok") for r in res)
+print("chats-test: " + ("ok" if ok else "FAIL"))
+sys.exit(0 if ok else 1)

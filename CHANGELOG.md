@@ -4,6 +4,35 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built nightly from hako-code `main`) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
+## [v0.2.5] - 2026-12-06
+
+### added
+- a line said after half an hour or more of quiet has the time above it, as chat apps do; a chat opened later keeps its times
+- view all lists every folder's chats, the folder you are in first, in this browser, the app and on a computer (hako v0.4.7); a tap on one opens it in its folder
+
+### changed
+- chat lists this browser's chats only; the code sessions are under code
+- what you send shows the moment you send it, faint until hako has it; in a code session it waited a round trip to the computer
+- the model and provider pickers open at once on the list they showed last, and refresh in place
+- going back to a session shows its chat as you left it at once, while it catches up out of sight
+- a page that opens on its own chat connects the code session you used last in the background, so a tap on it shows its chat in a fraction of a second (it took about a second and a half over a phone's connection)
+- a provider switch is done the moment hako says so, not at the next check
+- back in front after the phone slept, a connection that died without a word reconnects at once, not 40 seconds later
+
+### fixed
+- this browser's own chat (and the app's): new chat went on in the old chat. The page only forgot which chat was open, and hako, started fresh for the next line, picked its folder's last chat back up, so the model was sent the old conversation with the new line and the list never grew a second chat. A new chat and a chat opened from the list are now hako's own `:session new` and `:resume`, so the next line, and a reload, go where you are
+- a reload or a folder opened came up empty while hako went on in that folder's last chat, in this browser, the app, on a computer and in a code session; that chat is shown now (on a computer and in code sessions with hako v0.4.7)
+- a chat opened from the list while a reply was still coming went blank when that reply ended; it stays now
+- on a computer and in code sessions, a reconnect after opening a chat from the list (a phone back from sleep) showed only what came after; with hako v0.4.7 the chat is drawn whole, and a chat opened from the list no longer shows a `:resume` line
+- a folder named hako, opened in the app or a browser, would have taken in the agent's own home (its key and its chats); it is mounted beside it now
+- code sessions: a message sent as the phone's network dropped could be lost without a trace, its line and its "send failed" both gone when the chat redrew. A request the connection lost is asked again once it is back, and hako (v0.4.7) runs it once, so nothing goes in twice either. Checked with the connection cut every one to four seconds on both sides: every message arrived, once
+- code sessions: an upload that did not reach the relay was dropped, and the computer then ignored everything this page sent until the next reconnect; it goes again now
+- code sessions: on a network that kept dropping, reconnecting waited up to 15 seconds between tries, a minute and more after the computer was back; at most 4 seconds now, and at once when the computer says it is back or the phone's network returns
+- linking an app or a computer that was not listening right then (an app in the background) said linked while the key went nowhere; the page now says it is waiting and keeps sending for a few minutes, so the app gets it when it comes back
+- scrolled up once (to read a reply as it came), the chat stopped following for good, and every turn after it was a scroll down by hand. Sending from the page takes you to the bottom and follows again; a turn asked elsewhere (the desk, in a code session) still leaves you where you are
+- a chat opened from the list read as another app, its steps as plain arrows and an "end of saved history" line, and every reply wore the provider on now; it is drawn the way it ran, steps that fold and open included, and each reply wears the logo and name of the provider and model that wrote it
+- switching providers in this browser's own chat swapped the theme for hako's default
+
 ## [v0.2.4] - 2026-12-03
 
 ### changed

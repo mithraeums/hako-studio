@@ -53,7 +53,7 @@ CFLAGS_WASM = --target=wasm32-wasip1 --sysroot=$(SYSROOT) -Os --no-wasm-opt \
               -Wl,--allow-undefined \
               -Wl,-z,stack-size=4194304 -Wl,--stack-first
 
-.PHONY: all fetch toolchain wasm site serve serve-tls docker check embed build dev clean distclean ui-test remote-test test
+.PHONY: all fetch toolchain wasm site serve serve-tls docker check embed build dev clean distclean ui-test remote-test chaos-test chats-test test
 
 all: site
 
@@ -179,7 +179,7 @@ check:
 		node tools/smoke.js index.html || fail=1; \
 		node tools/glue-test.js || fail=1; \
 		node tools/history-test.js >/dev/null 2>&1 || echo "(history test skipped — no stored sessions)"; \
-		if [ -f hako.wasm ] || [ -f $(DIST)/hako.wasm ]; then node tools/session-test.js || fail=1; node tools/image-test.js || fail=1; \
+		if [ -f hako.wasm ] || [ -f $(DIST)/hako.wasm ]; then node tools/session-test.js || fail=1; node tools/worker-test.js || fail=1; node tools/image-test.js || fail=1; \
 		else echo "(session test skipped — no wasm built)"; fi; \
 	else echo "(smoke skipped — no node)"; fi; \
 	if [ -f "$(AGENT_DIR)/hako_web.h" ]; then \
@@ -204,10 +204,25 @@ test: check
 	@if python3 -c 'import playwright' 2>/dev/null && [ -x ../hako-code/hako ]; then \
 		$(MAKE) --no-print-directory ui-test; \
 	else echo "ui-test: skipped (needs playwright and a built ../hako-code/hako)"; fi
+	@if python3 -c 'import playwright' 2>/dev/null; then $(MAKE) --no-print-directory chats-test; \
+	else echo "chats-test: skipped (needs playwright)"; fi
 
 # Browser test against a built ../hako-code/hako and its fake engine (needs playwright)
 ui-test:
 	python3 tools/ui-test.py
+
+# The page's chats in the browser build (the app's mode), in Chromium against a fake
+# model: a new chat, a reload, a chat from the list, every folder's chats (playwright)
+chats-test:
+	@$(MAKE) --no-print-directory site DIST=dist-chats
+	python3 tools/chats-test.py dist-chats
+
+# Code sessions while both sides keep losing their connections (tools/chaosproxy.py
+# cuts them every 1-4 s): every line arrives once and is answered. N=, LO=, HI=, SEED=.
+chaos-test:
+	@$(MAKE) --no-print-directory -C relay relay
+	@$(MAKE) --no-print-directory site RELAY_URL=http://127.0.0.1:18890 DIST=dist-chaos
+	python3 tools/chaos-test.py
 
 # The relay end to end: a virtual passkey links a real `hako` (:remote on in a
 # pty) through a real relay, then a fresh browser signs in and drives a turn.

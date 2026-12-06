@@ -69,6 +69,47 @@ with sync_playwright() as p:
     pg.evaluate("$('log').scrollTop = 100"); pg.wait_for_timeout(100)
     pg.evaluate(feed, 1); pg.wait_for_timeout(100)
     ck(pg.evaluate("$('log').scrollTop") < 400, "scrolled up to read, a new reply leaves the reader where they are")
+    # 12-04, the hako app: scrolled up once (to read a reply as it came), the chat never
+    # followed again, so every turn after it was a scroll down by hand
+    pg.evaluate("$('log').scrollTop = 100"); pg.wait_for_timeout(100)
+    pg.route('**/api/prompt', lambda r: r.fulfill(status=200, content_type='application/json', body='{"ok":true}'))   # the page's send, not the server's turn
+    pg.fill('#input', 'next question'); pg.evaluate("$('input').form.requestSubmit()"); pg.wait_for_timeout(100)
+    pg.unroute('**/api/prompt')
+    ck(gap() < 40, "a question asked here while scrolled up takes the reader back down (%d px)" % gap())
+    pg.evaluate(feed.replace("question ' + i", "more ' + i"), 1); pg.wait_for_timeout(100)
+    ck(gap() < 40, "and the turns after it follow again (%d px)" % gap())
+    # 12-04, snappy: over the relay the agent's echo of a sent line is a round trip away,
+    # and the line waited for it. Drawn at once, faint; the echo confirms it, no second copy
+    slow = lambda part, ms: pg.evaluate("""([part, ms]) => { const f = window.__fetch || (window.__fetch = window.fetch);
+        window.fetch = (u, o) => String(u).includes(part) ? new Promise((r) => setTimeout(() => r(f(u, o)), ms)) : f(u, o); }""", [part, ms])
+    fast = lambda: pg.evaluate("() => { if (window.__fetch) window.fetch = window.__fetch; }")
+    pg.route('**/api/prompt', lambda r: r.fulfill(status=200, content_type='application/json', body='{"ok":true}'))
+    slow('/api/prompt', 800)
+    pg.fill('#input', 'said at once'); pg.evaluate("$('input').form.requestSubmit()"); pg.wait_for_timeout(120)
+    sent = pg.evaluate("[...document.querySelectorAll('#log .turn.user')].filter(e => e.textContent.includes('said at once')).map(e => e.className)")
+    ck(sent == ['turn user sending'], "a line sent shows at once, faint, before the agent answers (%r)" % sent)
+    pg.wait_for_timeout(900); fast(); pg.unroute('**/api/prompt')
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'message', role: 'user', text: 'said at once' }) })"); pg.wait_for_timeout(100)
+    sent = pg.evaluate("[...document.querySelectorAll('#log .turn.user')].filter(e => e.textContent.includes('said at once')).map(e => e.className)")
+    ck(sent == ['turn user'], "and its echo confirms it, no second copy (%r)" % sent)
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })")
+    # the pickers open on the list they last showed, then refresh: "loading…" was the wait
+    pg.evaluate("openModelPicker()"); pg.wait_for_function("document.querySelector('.modal') && !document.querySelector('.modal').textContent.includes('loading')", timeout=10000)
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    slow('/api/models', 1500)
+    pg.evaluate("() => { openModelPicker(); }"); pg.wait_for_timeout(150)     # not awaited: the look is while it fetches
+    mtext = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
+    ck('loading' not in mtext and 'hako-sho' in mtext, "the model picker opens on its last list at once (%r)" % mtext[:60])
+    pg.wait_for_timeout(1700); fast()
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    pg.evaluate("openProviderPicker()"); pg.wait_for_function("document.querySelector('.modal') && !document.querySelector('.modal').textContent.includes('loading')", timeout=10000)
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    slow('/api/providers', 1500)
+    pg.evaluate("() => { openProviderPicker(); }"); pg.wait_for_timeout(150)
+    ptext = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
+    ck('loading' not in ptext and 'mithraeum' in ptext, "and so does the provider picker (%r)" % ptext[:60])
+    pg.wait_for_timeout(1700); fast()
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
     pg.evaluate("clearLog()"); pg.evaluate(feed, 11); pg.wait_for_timeout(100)
     ck(gap() < 40, "a reconnect (the chat cleared and replayed) rebuilds it at its end, not its top (%d px)" % gap())
     # 11-23: the plan's usage as a ring (Claude's): the fullest window leads, a tap lists them all
@@ -439,6 +480,20 @@ with sync_playwright() as p:
            "a reply's markdown renders: the list is a list, `code` is code, no stray backticks")
         pg.wait_for_timeout(1000)
         idle(pg)
+        # 12-04 (the app): a chat opened from the list read as another app (arrows, an "end of
+        # saved history" line), and every reply in it wore the provider on now
+        pg.evaluate("() => { resumeSession(state.session); }"); pg.wait_for_timeout(2500)
+        hv = pg.evaluate("""(() => ({ work: document.querySelectorAll('#log .work').length,
+            endline: document.querySelector('#log').textContent.includes('end of saved history'),
+            marks: [...document.querySelectorAll('#log .turn.model .who .av')].map((v) => v.dataset.provider || '') }))()""")
+        ck(hv['work'] >= 1 and not hv['endline'], "a chat opened from the list is drawn as it ran: its steps fold and open, no end-of-history line (%r)" % hv)
+        ck(hv['marks'] and all(m == 'mithraeum' for m in hv['marks']), "and each reply wears the provider that wrote it (%r)" % hv['marks'])
+        pm = pg.evaluate("""(() => { esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'from claude', provider: 'anthropic', model: 'claude-haiku-5-5' }) });
+            const v = [...document.querySelectorAll('#log .turn.model .who .av')].pop(); return [v.dataset.mark || '', v.parentNode.textContent.trim()]; })()""")
+        ck(pm[0] == 'anthropic' and pm[1].lower().startswith('claude'), "a reply from another provider wears its mark and name, not the current one's (%r)" % pm)
+        lg = pg.evaluate("""(() => { const v = avatar('gpt'); return v.dataset.mark || ''; })()""")
+        ck(lg == 'openai', "a reply logged before replies said their provider takes its mark from its name (%r)" % lg)
+        pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })"); idle(pg)
         upl = W + "/up.txt"; open(upl, "w").write("uploaded\n")
         with pg.expect_file_chooser() as fc: pg.click('#attach')
         fc.value.set_files(upl)
