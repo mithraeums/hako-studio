@@ -3,6 +3,8 @@ hako.c
 hako.wasm
 dist/
 dist-remote/
+dist-chaos/
+dist-chats/
 
 # Screen recordings and the stills cut from them. Kept local like the other
 # repos keep their vhs/ — the published assets live in the website repo, at

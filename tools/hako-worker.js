@@ -66,8 +66,32 @@ const INBOX = '/hako/.hako/inbox';
 
 let workDir = WORKSPACE;
 
+/* hako's name for a folder: its state directory, ~/.hako/projects/<this> */
+const projectKey = (dir) => dir.replace(/\//g, '-');
+const PROJECTS = '/hako/.hako/projects';
+
 function projectDir() {
-	return '/hako/.hako/projects/' + workDir.replace(/\//g, '-');
+	return PROJECTS + '/' + projectKey(workDir);
+}
+
+/* Where each folder is, by hako's name for it, for the list of every folder's chats:
+   the name turns each / into -, so a path cannot be read back from it (/a/b-c and
+   /a-b/c look alike). Studio's own note, beside hako's state. */
+const FOLDERS = '/hako/.hako/studio-folders';
+function folderPaths() {
+	const out = new Map(), had = storage.read(FOLDERS);
+	for (const l of (typeof had === 'string' ? had : '').split('\n')) {
+		const t = l.indexOf('\t');
+		if (t > 0) out.set(l.slice(0, t), l.slice(t + 1));
+	}
+	return out;
+}
+function noteFolder() {
+	const key = projectKey(workDir);
+	if (folderPaths().has(key)) return;
+	const had = storage.read(FOLDERS);
+	storage.mkdirp('/hako/.hako');
+	storage.write(FOLDERS, (typeof had === 'string' ? had : '') + key + '\t' + workDir + '\n', false);
 }
 
 async function mountFolder(handle) {
@@ -79,6 +103,11 @@ async function mountFolder(handle) {
 		workDir = handle ? '/' + handle.name : WORKSPACE;
 		if (!handle) device.mkdirp(WORKSPACE);
 	}
+	/* The agent's own home is /hako (its key, its chats): a folder named hako mounted
+	   there would have taken them in, and a shell that names no folder ("/") would
+	   have taken everything. The first goes beside it; the second is no folder. */
+	if (workDir === '/hako') workDir = '/hako-folder';
+	if (!workDir || workDir === '/') { folder = null; workDir = WORKSPACE; device.mkdirp(WORKSPACE); }
 	storage = mountedStorage(device, folder, folder ? workDir : null);
 	sessionId = null;
 	return workDir;
@@ -88,13 +117,16 @@ let sessionId = null;
 let agentVersion = '';
 
 // Run the agent once with a scripted stdin, streaming its stdout back as it goes.
-function runTurn(lines, onLine) {
+// silent: a run the page asked for as bookkeeping (a chat opened or begun), its
+// output kept from the page entirely.
+function runTurn(lines, onLine, silent) {
+	noteFolder();
 	let quiet = false;      /* the resume is bookkeeping, not conversation */
 	if (sessionId) {
 		lines = [JSON.stringify({ type: 'slash', cmd: ':resume ' + sessionId }), ...lines];
 		quiet = true;
 	}
-	const filter = (fd, line) => {
+	const filter = silent ? () => {} : (fd, line) => {
 		if (!quiet) return onLine(fd, line);
 		if (fd === 1 && line.indexOf('"type":"done"') >= 0) quiet = false;
 		if (fd !== 1) onLine(fd, line);
@@ -120,6 +152,11 @@ function runTurn(lines, onLine) {
 				}
 				const m = line.match(/"session":"([^"]*)"/);
 				if (!sessionId && m && m[1]) { sessionId = m[1]; self.postMessage({ type: 'session', id: sessionId }); }
+			}
+			if (fd === 1 && line.indexOf('"type":"done"') >= 0) {
+				/* the chat a run ends in is the one the next run resumes: :session new moves it */
+				const d = line.match(/"session":"([^"]*)"/);
+				if (d && d[1] && d[1] !== sessionId) { sessionId = d[1]; self.postMessage({ type: 'session', id: sessionId }); }
 			}
 			filter(fd, line);
 		},
@@ -177,6 +214,33 @@ function runTurn(lines, onLine) {
 	} catch (e) {
 		if (!(e instanceof HakoExit)) throw e;
 	}
+}
+
+/* One chat as a list shows it: its name (the one given, else its first line), when it
+   began, how many rows. null for one with nothing said in it: every page load used to
+   open one, and the open one has none until its first line. */
+function chatOf(p) {
+	const id = p.split('/').pop().replace(/\.jsonl$/, '');
+	const body = storage.read(p) || '';
+	const sidecar = storage.read(p.replace(/\.jsonl$/, '.title'));
+	let title = sidecar ? sidecar.trim() : '', turns = 0;
+	for (const line of (typeof body === 'string' ? body : '').split('\n')) {
+		if (!line.trim()) continue;
+		turns++;
+		if (!title) {
+			try {
+				const m = JSON.parse(line);
+				if (m.role === 'user' && m.content) title = m.content.slice(0, 80);
+			} catch (e) { /* skip */ }
+		}
+	}
+	if (!title) return null;
+	/* last written, as hako on a computer lists them (the mirror keeps it); else when
+	   it began, which the id starts with in hex */
+	const born = parseInt(id.slice(0, 8), 16);
+	const mark = (storage.read(p.replace(/\.jsonl$/, '.mark')) || '').trim();
+	return { id, title, mtime: (storage.mtime && storage.mtime(p)) || (born > 1e9 ? born : 0), turns, path: p,
+	         ...(mark === 'pinned' || mark === 'archived' ? { mark } : {}) };
 }
 
 /* Credentials in the browser build live where the agent already looks for them:
@@ -320,8 +384,14 @@ self.onmessage = async (ev) => {
 			return;
 		}
 		if (msg.type === 'session-use') {
-			sessionId = msg.session || null;
-			self.postMessage({ type: 'sessions', id: msg.id, sessions: [] });
+			/* hako's own :resume or :session new, run now with nothing shown: its state
+			   then names this chat, and every later run (a reload too) starts in it.
+			   Forgetting the id here alone left the state on the old chat, which each
+			   fresh instance resumed: a new chat went on in the old one (12-05, the app) */
+			if (msg.session) { sessionId = msg.session; runTurn([], null, true); }
+			else runTurn([JSON.stringify({ type: 'slash', cmd: ':session new' })], null, true);
+			await storage.flush();
+			self.postMessage({ type: 'sessions', id: msg.id, sessions: [], session: sessionId || '' });
 			return;
 		}
 		if (msg.type === 'session-delete') {
@@ -361,32 +431,31 @@ self.onmessage = async (ev) => {
 		}
 		if (msg.type === 'sessions') {
 			/* ~/.hako/projects/<enc>/sessions/<id>.jsonl, scoped to this folder. */
-			const paths = storage.list(projectDir());
 			const out = [];
-			for (const p of paths) {
-				if (!p.endsWith('.jsonl')) continue;
-				const id = p.split('/').pop().replace(/\.jsonl$/, '');
-				const body = storage.read(p) || '';
-				const sidecar = storage.read(p.replace(/\.jsonl$/, '.title'));
-				let title = sidecar ? sidecar.trim() : '', turns = 0;
-				for (const line of body.split('\n')) {
-					if (!line.trim()) continue;
-					turns++;
-					if (!title) {
-						try {
-							const m = JSON.parse(line);
-							if (m.role === 'user' && m.content) title = m.content.slice(0, 80);
-						} catch (e) { /* skip */ }
-					}
-				}
-				/* OPFS keeps no mtime; the id starts with its creation time in hex. */
-				const born = parseInt(id.slice(0, 8), 16);
-				if (!title) continue;   /* every page load opens one; one with no prompt in it is noise, the open one too */
-				const mark = (storage.read(p.replace(/\.jsonl$/, '.mark')) || '').trim();
-				out.push({ id, title, mtime: born > 1e9 ? born : 0, turns, path: p,
-				           ...(mark === 'pinned' || mark === 'archived' ? { mark } : {}) });
+			for (const p of storage.list(projectDir())) {
+				const c = p.endsWith('.jsonl') && chatOf(p);
+				if (c) out.push(c);
 			}
 			self.postMessage({ type: 'sessions', id: msg.id, sessions: out });
+			return;
+		}
+		if (msg.type === 'sessions-all') {
+			/* Every folder's chats, newest folder first (this one first of all), for the
+			   page's list of them all: the app works in many folders, each with its own */
+			const paths = folderPaths(), here = projectKey(workDir), by = new Map();
+			for (const p of storage.list(PROJECTS)) {
+				const m = p.slice(PROJECTS.length + 1).match(/^([^/]+)\/sessions\/[^/]+\.jsonl$/);
+				const c = m && chatOf(p);
+				if (!c) continue;
+				if (!by.has(m[1])) by.set(m[1], []);
+				by.get(m[1]).push(c);
+			}
+			const folders = [...by].map(([key, chats]) => {
+				const dir = paths.get(key) || '/' + key.slice(1);
+				chats.sort((a, b) => b.mtime - a.mtime);
+				return { dir, name: dir.split('/').filter(Boolean).pop() || dir, here: key === here, chats };
+			}).sort((a, b) => (b.here - a.here) || (b.chats[0].mtime - a.chats[0].mtime));
+			self.postMessage({ type: 'sessions', id: msg.id, dir: workDir, folders });
 			return;
 		}
 		if (msg.type === 'history') {

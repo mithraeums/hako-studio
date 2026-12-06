@@ -398,6 +398,7 @@
 	@keyframes blink { 50% { opacity: 0; } }
 	#log > .turn, #log > .work, #log > .ask, #log > .tool, #log > .thinking, .queued .chip, .tray .chip { animation: rise .24s cubic-bezier(.2, .7, .3, 1) both; }
 	#log.still > * { animation: none; }
+	#log .turn.time { text-align: center; color: var(--dim); font-size: 11px; letter-spacing: .02em; margin: 1rem 0 .3rem; }
 	#log.swap { animation: fadein .28s ease-out; }
 	.turn.live::after { content: '\258f'; margin-left: 1px; color: var(--gold-dim); animation: blink 1.05s steps(1) infinite; }
 	.scrim { animation: fadein .16s ease-out; }
@@ -835,6 +836,8 @@
 		.turn .md pre { font-size: 13px; }
 		.turn.user:not(.peer) { background: color-mix(in srgb, var(--bone) 11%, var(--bg)); border-radius: 20px 20px 6px 20px; padding: .55rem .95rem; max-width: 82%; }
 		.turn.user:not(.peer) > .who { display: none; }
+		.turn.user.sending { opacity: .62; }                  /* drawn when sent, the agent's echo not in yet */
+		.turn.user { transition: opacity .2s; }
 		/* the bar along the bottom, lighter */
 		.tabbar { padding: .22rem; box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
 		.tabbar button { min-height: 46px; gap: 2px; font-size: 10px; letter-spacing: .02em; }
@@ -1113,9 +1116,13 @@ const relay = {
 		const [tok, id, acct] = p.text.split(' ');
 		return { tok, id, acct: acct === '-' ? '' : acct };
 	},
-	/* This window's stream: frames to "<id>/<tag>" come here, and frames to the device */
-	down(signal) {
-		return fetch(RELAY_URL + '/v1/down?s=' + this.tag, { headers: { Authorization: 'Bearer ' + this.token }, signal });
+	/* This window's stream: frames to "<id>/<tag>" come here, and frames to the device.
+	   A one-off listener (a link or pair code) takes its own tag beside it: a second
+	   stream on the window's tag would replace the one the code sessions use. Tag ''
+	   is the untagged stream, where the relay's "offline" for a plain send arrives. */
+	down(signal, tag) {
+		const s = tag === undefined ? this.tag : tag;
+		return fetch(RELAY_URL + '/v1/down' + (s ? '?s=' + s : ''), { headers: { Authorization: 'Bearer ' + this.token }, signal });
 	},
 	/* A peer addressed by its stream is new enough to read ours, so frames say which
 	   window they are from. An old hako reads a bare id only, and its answer to one
@@ -1296,7 +1303,7 @@ async function inviteFinish(invite) {
    (a 4 frame) with K and the account id sealed under the code's secret, as
    :remote pair does on a computer. Resolves with that device's id; one use. */
 async function pairHost(secret, K, signal) {
-	const r = await relay.down(signal);
+	const r = await relay.down(signal, relay.tag + 'k');
 	if (!r.ok) throw new Error('can\u2019t connect right now');
 	const rd = r.body.getReader(), dec = new TextDecoder();
 	let buf = '';
@@ -1331,7 +1338,7 @@ function qrSvg(text) {
 /* The link page (#link=<computer pub>.<secret>): bind that computer to this
    account, then send it K sealed under the secret from this URL's fragment,
    which no server ever saw. */
-async function linkComputer(pubHex, secretHex) {
+async function linkComputer(pubHex, secretHex, waiting, ms = 180000) {
 	const K = await kvGet('k');
 	if (!K) throw new Error('this browser does not hold your account key yet. add it from a device that has it (account, add a device), or use your passkey, then open this link again');
 	const b = await relay.req('POST', '/v1/bind', pubHex);
@@ -1339,8 +1346,44 @@ async function linkComputer(pubHex, secretHex) {
 	hk.run('hkw_id', unhex(pubHex));
 	const id = hex(hk.out(16));
 	hk.run('hkw_link', cat(unhex(secretHex), K, new TextEncoder().encode(relay.acct)));
-	if (!(await relay.send(id, cat(new Uint8Array([3]), hk.out(88))))) throw new Error('couldn\u2019t reach that computer, try again');
-	history.replaceState(null, '', location.pathname);    /* the secret leaves the address bar */
+	const frame = cat(new Uint8Array([3]), hk.out(88));
+	/* The relay takes any frame (200) and says "offline" on the sender's own stream when
+	   nobody heard it: the key went nowhere and the page said linked (12-03, the hako
+	   app in the background while its link was opened). So listen, send, and while it
+	   is offline send again every two seconds, a few minutes: the app comes back. */
+	const ctl = new AbortController();
+	let off = false;
+	try {
+		const r = await relay.down(ctl.signal, '').catch(() => null);   /* a plain send's "offline" comes here; an old hako reads plain ids only */
+		if (r && r.ok) (async () => {
+			const rd = r.body.getReader(), dec = new TextDecoder();
+			let buf = '';
+			for (;;) {
+				let v;
+				try { v = await rd.read(); } catch (e) { return; }
+				if (v.done) return;
+				buf += dec.decode(v.value, { stream: true });
+				let i;
+				while ((i = buf.indexOf('\n')) >= 0) {
+					if (buf.slice(0, i) === '! offline ' + id) off = true;
+					buf = buf.slice(i + 1);
+				}
+			}
+		})();
+		const until = Date.now() + ms;
+		for (let told = false; ; ) {
+			off = false;
+			if (!(await relay.send(id, frame))) throw new Error('couldn\u2019t reach that computer, try again');
+			await new Promise((res) => setTimeout(res, 1500));
+			if (!off || !r || !r.ok) break;            /* heard (or no way to tell, as before) */
+			if (Date.now() > until) throw new Error('it never came online. open it, then this link again');
+			if (!told && waiting) { told = true; waiting(); }
+			await new Promise((res) => setTimeout(res, 500));
+		}
+	} finally {
+		ctl.abort();
+		history.replaceState(null, '', location.pathname);    /* the secret leaves the address bar */
+	}
 }
 
 /* The pair page (#pair=<computer id>.<secret>, from :remote pair's QR code):
@@ -1471,6 +1514,7 @@ const mux = {
 					else if (line.startsWith('! offline ')) { const o = carriers.get(line.slice(10)); if (o) o.offline(); }
 				}
 			}
+			if (window.hakoDebug) hakoTrace('[remote] down ended');
 			if (mine !== this.gen) return;
 			this.reader = null;
 			for (const c of [...carriers.values()]) c.lost();
@@ -1479,9 +1523,37 @@ const mux = {
 	drop() { if (this.reader) this.reader.cancel().catch(() => {}); },
 	stale() { if (this.reader && !document.hidden && Date.now() - this.heard > 40000) this.drop(); },
 };
-document.addEventListener('visibilitychange', () => mux.stale());
-window.addEventListener('online', () => mux.stale());
+/* Back in front after a while: a phone's stream can be dead with no error (the OS
+   closed the socket while the app slept, the network changed), and the page waited
+   40 s to notice, a reply in the meantime lost. Buffered pings are read first; then a
+   stream that heard nothing for longer than the relay's ping (25 s) is dropped and
+   opened again at once (12-04, snappy). */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) { hiddenAt = Date.now(); return; }
+	mux.stale();
+	if (hiddenAt && Date.now() - hiddenAt > 5000)
+		setTimeout(() => { if (mux.reader && !document.hidden && Date.now() - mux.heard > 27000) mux.drop(); }, 1500);
+	hiddenAt = 0;
+});
+window.addEventListener('online', () => { mux.stale(); for (const c of carriers.values()) c.retry(); });
 setInterval(() => mux.stale(), 10000);
+
+/* Connected before it is asked for, as Rex keeps its panes: once signed in, the
+   stream from the relay opens, and the code session shown last (still live) connects
+   in the background. A tap on it then waits for its chat, not for the stream, the
+   handshake and then the chat, three round trips in a row (12-04, snappy). */
+const LAST_CODE = 'hako-last-code';
+async function warmCode() {
+	try {
+		if (REMOTE_ID || !relay.acct || !(await kvGet('k'))) return;
+		mux.open().catch(() => {});
+		let last = '';
+		try { last = localStorage.getItem(LAST_CODE) || ''; } catch (e) {}
+		if (!last || carriers.has(last)) return;
+		if ((await codeSessions()).some((c) => c.id === last) && !carriers.has(last) && !REMOTE_ID) carrierFor(last);
+	} catch (e) {}
+}
 
 /* The carrier for a session, made on first use. Past CARRIERS the one shown least
    recently closes. */
@@ -1515,15 +1587,36 @@ function makeCarrier(id, slot) {
 		if (sending) return;
 		sending = true;
 		await new Promise((r) => setTimeout(r, 0));
-		while (outq.length) {
-			const batch = outq.splice(0, 32).map((f) => id + ' ' + b64(f) + '\n').join('');
-			let r;
-			try { r = await relay.up(id, batch); } catch (e) { break; }
-			if (r.status === 401) { relay.forget(); mux.drop(); break; }   /* reconnects, signed in again */
+		/* An upload that did not land goes again, the same sealed frames in the same
+		   order. Dropped, it took a message with it, and the computer, counting nonces,
+		   refused every frame after it until a new handshake (12-05: 3 of 10 lines lost
+		   under a network that kept dropping). A copy that did land (the answer was what
+		   got lost) fails to open there and changes nothing, so each frame counts once.
+		   A lost carrier empties outq (frames sealed for the old session): what was in
+		   flight is not taken off the new queue. */
+		for (let wait = 250; outq.length && !closed; ) {
+			const batch = outq.slice(0, 32), head = batch[0];
+			let r = null;
+			try { r = await relay.up(id, batch.map((f) => id + ' ' + b64(f) + '\n').join('')); } catch (e) {}
+			if (window.hakoDebug) hakoTrace('[remote] up', id, batch.length, batch.map((f) => f[0]).join(''), r ? r.status : 'net');
+			if (r && r.status === 401) { relay.forget(); mux.drop(); break; }   /* reconnects, signed in again */
+			if (r && r.status >= 200 && r.status < 500 && r.status !== 408 && r.status !== 429) {
+				if (outq[0] === head) outq.splice(0, batch.length);   /* landed, or never will */
+				wait = 250;
+				continue;
+			}
+			/* a handshake message never goes twice: a copy that did land would start the
+			   computer's handshake over under this one. connect() waits for its answer and
+			   starts afresh without it */
+			if (outq[0] === head) for (let i = batch.length - 1; i >= 0; i--) if (batch[i][0] === 1) outq.splice(i, 1);
+			await new Promise((res) => { kick = res; setTimeout(res, wait); });   /* a new frame (a new handshake) goes at once */
+			kick = null;
+			wait = Math.min(wait * 2, 4000);
 		}
 		sending = false;
 	};
-	const frame = (kind, body) => { outq.push(cat(new Uint8Array([kind]), body)); flush(); };
+	let kick = null;
+	const frame = (kind, body) => { outq.push(cat(new Uint8Array([kind]), body)); if (kick) kick(); flush(); };
 	/* sealed in send order, so the computer's nonce count stays in step */
 	const sendOp = (sid, op, data) => {
 		const p = cat(new Uint8Array([sid >>> 24, (sid >>> 16) & 255, (sid >>> 8) & 255, sid & 255, op]), data || new Uint8Array(0));
@@ -1569,13 +1662,22 @@ function makeCarrier(id, slot) {
 	/* The stream died (a network change, a phone waking up): connect again in
 	   the background, and every open stream reopens and replays. Only a key
 	   problem gives up; a computer that is asleep is retried. */
+	/* A reconnect waits 0.3 s, then twice as long each try, at most 4 s: at 15 s a
+	   phone on a network that kept dropping sat out a minute after the computer was
+	   back (12-05, the chaos test). The computer saying it is back (its link came up
+	   again), or the network coming back, skips the wait. */
+	let retryNow = null;
+	c.retry = () => { if (retryNow) retryNow(); };
 	c.lost = () => {
+		if (window.hakoDebug) hakoTrace('[remote] lost', id, coming ? 'again' : '', 'streams', streams.size, 'outq', outq.length);
+		if (coming) c.retry();
 		if (coming || closed) return;
 		coming = true;
 		outq.length = 0;                       /* sealed for the old session */
 		c.ready = (async () => {
-			for (let wait = 300; ; wait = Math.min(wait * 2, 15000)) {
-				await new Promise((r) => setTimeout(r, wait));
+			for (let wait = 300; ; wait = Math.min(wait * 2, 4000)) {
+				await new Promise((r) => { retryNow = r; setTimeout(r, wait); });
+				retryNow = null;
 				while (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
 				if (closed) throw remoteFatal('closed');
 				try { await connect(); coming = false; tell('hako-remote-back'); return; }
@@ -1602,7 +1704,8 @@ function makeCarrier(id, slot) {
 		for (let o = 0; o < req.length || o === 0; o += 48000) { sendOp(sid, 1, req.subarray(o, o + 48000)); if (!req.length) break; }
 		return sid;
 	};
-	const reqHead = (method, url, n) => method + ' ' + url + ' HTTP/1.1\r\nHost: relay\r\nContent-Type: text/plain\r\nContent-Length: ' + n + '\r\n\r\n';
+	const reqHead = (method, url, n, once) => method + ' ' + url + ' HTTP/1.1\r\nHost: relay\r\nContent-Type: text/plain\r\n'
+		+ (once ? 'X-Hako-Once: ' + once + '\r\n' : '') + 'Content-Length: ' + n + '\r\n\r\n';
 
 	const asking = new Map();   /* GETs on their way: the page asks for the same list from several places at once */
 	c.fetch = async (input, init) => {
@@ -1613,14 +1716,30 @@ function makeCarrier(id, slot) {
 		if (!p) { p = carry(method, url, init).finally(() => asking.delete(url)); asking.set(url, p); }
 		return (await p).clone();
 	};
+	/* A request the carrier lost on the way (the network dropped, the computer's link
+	   came back) is asked again once it reconnects, for up to two minutes. A POST
+	   carries an id, and hako runs an id once (X-Hako-Once), so a copy of one that
+	   did arrive changes nothing: a message sent as the network dropped was lost,
+	   its line and its "send failed" both gone at the redraw (12-05, the chaos test). */
 	const carry = async (method, url, init) => {
 		let body = init && init.body != null ? init.body : null;
 		body = body == null ? null : typeof body === 'string' ? enc.encode(body) : new Uint8Array(await new Response(body).arrayBuffer());
-		const parts = [];
-		await new Promise((resolve, reject) => {
-			open(reqHead(method, url, body ? body.length : 0), body, (d) => parts.push(d.slice()), (lost) => (lost ? reject(new Error('connection lost')) : resolve()))
-				.catch(reject);
-		});
+		const once = method === 'GET' ? '' : b64u(crypto.getRandomValues(new Uint8Array(18)));
+		const head = reqHead(method, url, body ? body.length : 0, once), until = Date.now() + 120000;
+		let parts;
+		for (;;) {
+			parts = [];
+			try {
+				await new Promise((resolve, reject) => {
+					open(head, body, (d) => parts.push(d.slice()), (lost) => (lost ? reject(new Error('connection lost')) : resolve()))
+						.catch(reject);
+				});
+				break;
+			} catch (e) {
+				if (e.fatal || closed || e.message !== 'connection lost' || Date.now() > until) throw e;
+				if (window.hakoDebug) hakoTrace('[remote] again', id, method, url);
+			}
+		}
 		const all = cat(...parts), text = bin(all.subarray(0, Math.min(all.length, 4096)));
 		const he = text.indexOf('\r\n\r\n');
 		const status = parseInt(text.slice(9, 12), 10) || 502;
@@ -1977,7 +2096,10 @@ window.hakoAccount = {
 			m.title.textContent = title || 'account';
 			$('modes').hidden = false; renderTabs();
 			if (linkTo) {
-				try { await linkComputer(linkTo[1], linkTo[2]); say('linked. its sessions now show under code on every device signed in to your account. you can close this tab.'); }
+				try {
+					await linkComputer(linkTo[1], linkTo[2], () => say('it isn\u2019t online right now (an app in the background, say). open it: this keeps trying for a few minutes.'));
+					say('linked. its sessions now show under code on every device signed in to your account. you can close this tab.');
+				}
 				catch (e) { fail(e); }
 				btn('done', m.close);
 				return;
@@ -2125,8 +2247,8 @@ window.hakoAccount = {
 			}
 			marks();
 			const open = el.querySelector('.sess.cur');
-			if (open) open.after(here);                /* a folder's chats sit under that folder */
-			$('projects').hidden = !list.length;
+			if (open && inCode()) open.after(here);    /* a folder's chats sit under that folder (in code; chat hides that list) */
+			$('projects').hidden = !list.length || !inCode();   /* code's list: a session connecting (warmCode) must not show it in chat */
 			window.hakoCodeLanding(list);
 			applySearch();
 		};
@@ -2142,14 +2264,15 @@ window.hakoAccount = {
 			}
 		};
 		window.addEventListener('hako-attention', marks);
-		/* signed in, chat lists code sessions above this browser's chats; code lists
-		   code only (inside a session, that folder's chats are code too) */
+		/* chat lists this browser's chats, code the code sessions (inside a session, that
+		   folder's chats are code too). Code sessions above the chats in chat read as two
+		   kinds of chat in one list (12-04, the user: "leave the code chats in the code pane") */
 		const show = async (code) => {
 			pick(code);
 			$('here').hidden = !!code || !!REMOTE_ID;    /* a remote session shows itself, not the folder's other chats */
 			if (code) return projects();
-			if (!(await kvGet('k'))) { $('projects').hidden = true; return; }
-			try { await relay.signIn(); await projects(); } catch (e) { $('projects').hidden = true; }
+			$('projects').after($('here'));            /* out of code's list, which chat does not show */
+			$('projects').hidden = true;
 		};
 		this.show = show;
 		$('mode-chat').addEventListener('click', () => {
@@ -2163,7 +2286,7 @@ window.hakoAccount = {
 		});
 		$('modes').hidden = false; renderTabs();
 		this.renderAcct();
-		if (await kvGet('acct')) relay.signIn().then(async () => { try { await settleKey(); } catch (e) {} this.renderAcct(); }, () => {});
+		if (await kvGet('acct')) relay.signIn().then(async () => { try { await settleKey(); } catch (e) {} this.renderAcct(); warmCode(); }, () => {});
 		if (HASH === '#signin' || INVITE) history.replaceState(null, '', location.pathname);
 		window.addEventListener('hashchange', () => {
 			const r = location.hash.match(REMOTE_RE);
@@ -2333,7 +2456,22 @@ function bootLocal() {
 	/* The agent announces its provider and model in every init event, and only a
 	   turn produces one. Run a silent command at boot so the header is right
 	   before the user touches anything. */
-	whenConfig.then(() => runCollect(':session'));
+	/* Then the chat it is in is drawn: the folder's last (hako picks it back up from its
+	   state), or the one a link names (?chat=, the app's list of every folder's chats).
+	   The page came up empty over a chat that went on (12-05, the app). */
+	const opened = (folder) => { if (curSession && window.hakoOpened) window.hakoOpened(curSession, folder); };
+	whenConfig.then(async () => {
+		const want = (new URLSearchParams(location.search).get('chat') || '').match(/^[0-9a-f]{6,32}$/);
+		if (want) {
+			const c = await ask('session-use', { session: want[0] });
+			curSession = (c && c.session) || want[0];
+			const u = new URL(location.href);
+			u.searchParams.delete('chat');                 /* a reload finds the chat open now, from hako's state */
+			history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+		}
+		await runCollect(':session');
+		opened();
+	});
 
 	let collecting = null;
 	const runCollect = (cmd) => new Promise((resolve) => {
@@ -2361,10 +2499,14 @@ function bootLocal() {
 			            : pendingCode ? 'paste the code shown on that page' : '',
 			caps: ['prompt', 'slash', 'input', 'events', 'models', 'providers', 'sessions',
 			       'history', 'rename', 'delete', 'mark', 'dirs', 'files', 'open', 'mkdir',
-			       'upload', 'save', 'image', 'wasm']
+			       'upload', 'save', 'image', 'wasm', 'allchats']
 			      .concat(window.showDirectoryPicker ? ['pickfolder'] : []),
 		}),
-		'/api/sessions': async () => {
+		'/api/sessions': async (query) => {
+			if (query.get('all')) {                  /* every folder's chats, for "view all" */
+				const r = await ask('sessions-all');
+				return { dir: workDir, current: curSession, folders: (r && r.folders) || [] };
+			}
 			const r = await ask('sessions');
 			return { dir: workDir, current: curSession,
 			         sessions: (r && r.sessions) || [] };
@@ -2447,13 +2589,21 @@ function bootLocal() {
 				needKey(p);
 				return json({ ok: true });
 			}
+			/* Opening a chat and beginning one are hako's own :resume and :session new,
+			   run in the worker with nothing shown, so hako's state names the chat and
+			   the next line (and a reload) goes there. The end of the turn carries its
+			   id, so the page follows: a new chat went on in the old one before (12-05) */
 			const res = body.match(/^[:/]resume\s+(\S+)/);
-			if (res) { await ask('session-use', { session: res[1] }); curSession = res[1]; endTurn(); return json({ ok: true }); }
+			if (res) {
+				const r = await ask('session-use', { session: res[1] });
+				curSession = (r && r.session) || res[1];
+				emit({ type: 'done', turn: 0, in: 0, out: 0, session: curSession });
+				return json({ ok: true });
+			}
 			if (/^[:/]session\s+new\b/.test(body)) {
-				await ask('session-use', { session: null });
-				curSession = '';
-				emit({ type: 'message', role: 'system', text: 'new session' });
-				endTurn();
+				const r = await ask('session-use', { session: null });
+				curSession = (r && r.session) || '';
+				emit({ type: 'done', turn: 0, in: 0, out: 0, session: curSession });
 				return json({ ok: true });
 			}
 			run([JSON.stringify({ type: 'slash', cmd: body })]);
@@ -2534,11 +2684,18 @@ function bootLocal() {
 			return json({ ok: true });
 		}
 		if (path === '/api/open') {
-			const target = body || '/work';
+			/* a folder, and on a second line a chat of its to open (the list of every
+			   folder's chats); else the folder's own last chat, which hako picks back up */
+			const [target, chat] = (body || '/work').split('\n');
 			const r = await ask('open', { path: target });
 			workDir = (r && r.path) || target;
-			/* Re-announce, so the header and sessions reflect the new folder. */
-			run([JSON.stringify({ type: 'slash', cmd: ':sessions' })]);
+			curSession = '';
+			if (/^[0-9a-f]{6,32}$/.test(chat || '')) {
+				const c = await ask('session-use', { session: chat });
+				curSession = (c && c.session) || chat;      /* the worker says nothing when its chat stays the same */
+			}
+			await runCollect(':session');
+			opened(true);
 			return json({ ok: true });
 		}
 		if (path.startsWith('/api/history')) {
@@ -2631,7 +2788,11 @@ if (!REMOTE_ID) bootLocal();
 </script>
 <script>
 const $ = (id) => document.getElementById(id);
-const log = $('log'), meta = $('meta'), dot = $('dot'), form = $('form');
+let log = $('log');                    /* the chat shown: each session keeps its own (showSession) */
+/* After hako's history mark, what follows waits until the rows before it are drawn, so
+   the chat reads in order (held). drawnFor: the chat whose stored rows are on screen. */
+let held = null, histGen = 0, drawnFor = '';
+const meta = $('meta'), dot = $('dot'), form = $('form');
 const input = $('input'), send = $('send'), sessionsEl = $('sessions');
 const filesEl = $('files');
 const tray = $('tray');
@@ -2763,8 +2924,12 @@ function applyTheme(name, picked) {
 	saveSettings();
 	paintTheme(name);
 }
+/* The theme a computer's hako is set to rules its code sessions (its rc), unless one
+   was picked here. This page's own chat has no rc of its own: the page's theme rules
+   it, and hako's default (terminal), sent with every state after a provider switch,
+   swapped the theme under the user (12-04, the app). */
 function effectiveTheme() {
-	if (state.theme && !(HAKO_WASM_MODE && settings.theme_picked)) return [state.theme, state.theme_slots];
+	if (state.theme && !(HAKO_WASM_MODE && (settings.theme_picked || !REMOTE_ID))) return [state.theme, state.theme_slots];
 	return [settings.theme, null];
 }
 paintTheme(settings.theme);
@@ -2837,7 +3002,26 @@ async function refreshState() {
 }
 const closeNav = () => document.body.classList.remove('nav');
 
-function clearLog() { stopThinking(); log.textContent = ''; follow = true; askBoxes.clear(); live = null; work = null; voice.stop(); setLanding(true); }
+function clearLog() { stopThinking(); log.textContent = ''; follow = true; askBoxes.clear(); live = null; work = null; voice.stop(); setLanding(!swapping); mine.length = 0; drawnFor = ''; lastSaid = 0; }
+/* A line said after a long quiet gets the time above it, as a chat app marks one (12-06,
+   the user: "showing time stamps after period like claude"): half an hour or more since
+   anything was said here. History and hako's own lines carry when they were said; a line
+   sent from this page is now. */
+const QUIET_MS = 30 * 60 * 1000;
+let lastSaid = 0;
+function heard(at) { if (at && at > lastSaid) lastSaid = at; }
+function timeMark(at) {
+	const t = at || Date.now();
+	if (lastSaid && t - lastSaid >= QUIET_MS) {
+		const d = new Date(t), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+		const el = document.createElement('div');
+		el.className = 'turn time';
+		el.textContent = d.toDateString() === new Date().toDateString() ? time
+			: d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' \u00b7 ' + time;
+		if (spinEl) log.insertBefore(el, spinEl); else log.appendChild(el);   /* as add(): the spinner stays last */
+	}
+	heard(t);
+}
 /* The reply as it streams. The finished message replaces it; a tool call or the
    turn's end drops what is left (a withdrawn tool block, never the answer). */
 let live = null, liveBy = '';              /* who the last reply was from: a live one wears the same name */
@@ -2848,10 +3032,36 @@ function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight
    fold, the next add was not "at the bottom", and the chat stopped following for good
    (2026-11-17, a day on the phone). Anything that grows the chat keeps it down. */
 let follow = true;
-log.addEventListener('scroll', () => { follow = atBottom(); }, { passive: true });
+const mine = [];                      /* lines sent from here, drawn at once, their echo not in yet (sendText) */
 const keepDown = () => { if (follow) log.scrollTop = log.scrollHeight; };
-if (typeof MutationObserver === 'function') new MutationObserver(keepDown).observe(log, { childList: true, subtree: true, characterData: true });
-log.addEventListener('load', keepDown, true);          /* an image's height comes late */
+/* what every chat element listens to; only the one shown acts */
+function bindLog(el) {
+	el.addEventListener('scroll', () => { if (el === log) follow = atBottom(); }, { passive: true });
+	if (typeof MutationObserver === 'function')
+		new MutationObserver(() => { if (el === log) keepDown(); }).observe(el, { childList: true, subtree: true, characterData: true });
+	el.addEventListener('load', () => { if (el === log) keepDown(); }, true);   /* an image's height comes late */
+	return el;
+}
+bindLog(log);
+/* Each session's chat as last drawn, so going back to one shows it at once (Rex keeps
+   its panes alive). The replay draws a fresh one out of sight, which takes its place
+   once the replay has come in, or at once if something is sent (12-04, snappy). */
+const drawn = new Map();              /* REMOTE_ID ('' for this browser's chat) -> its chat element, out of the page */
+let swapping = null, swapTimer = 0;
+function freshLog() {
+	const el = document.createElement('div');
+	el.id = 'log'; el.setAttribute('role', 'log');
+	return bindLog(el);
+}
+function finishSwap() {
+	if (!swapping) return;
+	const { shown, fresh } = swapping;
+	swapping = null; clearTimeout(swapTimer);
+	const top = shown.scrollTop;
+	shown.replaceWith(fresh);
+	fresh.scrollTop = follow ? fresh.scrollHeight : top;
+	setLanding(![...fresh.children].some((c) => CONVERSATION.test(c.className)));
+}
 /* What makes a conversation: anything but a system notice. Until one arrives the
    page is the landing, the greeting with the composer under it. */
 const CONVERSATION = /\b(user|model|tool|ask|error|chat|work)\b/;
@@ -2954,10 +3164,11 @@ function md(text) {
 	flush();
 	return out;
 }
-function addModel(text, by) {                    /* a reply: markdown, not raw text */
-	const el = add('turn model md', by || 'hako', '');
+function addModel(text, by, provider, model) {   /* a reply: markdown, not raw text */
+	const name = by || familyOf(model) || 'hako';
+	const el = add('turn model md', name, '');
 	const w = el.querySelector('.who');
-	if (w) w.prepend(avatar(by || 'hako'));
+	if (w) w.prepend(avatar(name, provider));
 	el.appendChild(md(text));
 	for (const pre of el.querySelectorAll('pre')) {
 		const box = document.createElement('div');
@@ -2997,19 +3208,30 @@ const MARKS = {
 	fireworks: 'M14.8 5l-2.80 6.79L9.19 5H7.39l3.07 7.42a1.64 1.64 0 003.03.00L16.59 5H14.8zm1.19 10.35l5.12-5.24-.69-1.66-5.59 5.73a1.66 1.66 0 00-.34 1.80 1.64 1.64 0 001.51 1.01L16 17l8-.02-.69-1.66-7.30.04h-.00zM2.88 10.10l.69-1.66 5.59 5.73c.46.47.60 1.18.34 1.80a1.64 1.64 0 01-1.51 1.01l-8-.01-.00.00.69-1.66 7.30.04-5.12-5.24z',
 };
 const HAKO_MARK = 'M850 -10Q720 50 550 143Q391 46 200 -7Q162 54 123.0 107.0Q84 160 24 227Q235 252 383.5 319.5Q532 387 631 500H84V716L844 720L939 510Q852 385 741 285Q857 241 969 228Q889 91 850 -10Z';
-const MARK_ALIAS = { chatgpt: 'openai', 'github-models': 'github', 'nous-api': 'nous', mithraeum: 'hako' };
-/* Its provider's key in MARKS ('hako' for a local model), '' when not known. */
-function makerOf(name) {
+const MARK_ALIAS = { chatgpt: 'openai', 'github-models': 'github', 'nous-api': 'nous', mithraeum: 'hako', 'anthropic-api': 'anthropic' };
+/* A model's family, as hako names a hako after it (hkAgentBaseName): the name a reply
+   wears when its hako has none of its own, and the mark of a row logged before
+   replies said their provider. */
+const FAMILIES = ['claude', 'gpt', 'deepseek', 'gemini', 'llama', 'mistral', 'grok', 'qwen', 'kimi', 'glm', 'gemma', 'phi', 'sho', 'koi'];
+const FAMILY_MARK = { claude: 'anthropic', gpt: 'openai', deepseek: 'deepseek', gemini: 'gemini', mistral: 'mistral', grok: 'xai', sho: 'hako', koi: 'hako' };
+const familyOf = (model) => { const m = String(model || '').toLowerCase(); return FAMILIES.find((f) => m.includes(f)) || ''; };
+/* Its provider's key in MARKS ('hako' for a local model), '' when not known. A reply
+   says its own provider: the one that wrote it, not the one on now (12-04, the user:
+   "each message's image/text should match the provider no matter when it was sent"). */
+function makerOf(name, provider) {
 	const a = agentsNow.agents.find((x) => x.name === name);
 	const own = !a && (!name || name === 'hako' || name === agentsNow.me);
-	const p = String((a && a.provider) || (own ? state.provider : '') || '').toLowerCase();
+	const fam = FAMILY_MARK[String(name || '').replace(/\d+$/, '')] || '';
+	const p = String(provider || (a && a.provider) || fam || (own ? state.provider : '') || '').toLowerCase();
 	const k = MARK_ALIAS[p] || p;
 	return k === 'hako' || MARKS[k] ? k : '';
 }
-function avatar(name) {
+function avatar(name, provider) {
 	const v = document.createElement('span');
 	v.className = 'av';
-	const f = makerOf(name);
+	v.dataset.name = name || '';
+	if (provider) v.dataset.provider = provider;
+	const f = makerOf(name, provider);
 	if (f) {
 		const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 		if (f === 'hako') { svg.setAttribute('viewBox', '88 95 320 320'); p.setAttribute('transform', 'translate(98.4 368.7) scale(0.3175 -0.3175)'); p.setAttribute('d', HAKO_MARK); }
@@ -3027,6 +3249,14 @@ function avatar(name) {
 	for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) | 0;
 	if (h & 1) v.classList.add('fill');
 	return v;
+}
+
+/* A past chat is drawn before the agent says which provider it runs on, so its
+   replies got a letter instead of the logo, and kept it; once the provider is
+   known (the state, the agents on the session), they get the logo. */
+function refreshMarks() {
+	for (const v of log.querySelectorAll('.turn .who .av:not(.logo)'))
+		if (makerOf(v.dataset.name, v.dataset.provider)) v.replaceWith(avatar(v.dataset.name, v.dataset.provider));
 }
 
 /* ---------- a turn's work ----------
@@ -3229,7 +3459,7 @@ function sniffState(text) {
 }
 async function post(path, body) {
 	try { return await fetch(path, { method: 'POST', body }); }
-	catch (e) { add('turn error', '', 'send failed: ' + e.message); setBusy(false); }
+	catch (e) { if (window.hakoDebug) hakoTrace('[api] post failed', path, e.message); add('turn error', '', 'send failed: ' + e.message); setBusy(false); }
 }
 
 /* ---------- generic modal ---------- */
@@ -3444,64 +3674,81 @@ function settle(box, ans) {
    Reads /api/providers. The old version scraped the printed `:providers` table,
    whose rows are columns of prose — the scrape matched nothing, so the picker
    always came up empty while typing a name by hand worked fine. */
+const providersSeen = new Map();   /* REMOTE_ID -> the last /api/providers answer */
 async function openProviderPicker(onPicked, only) {
 	const m = modal(only === 'oauth' ? 'sign in' : only === 'key' ? 'API key' : 'provider');
-	m.body.appendChild(Object.assign(document.createElement('div'),
-		{ className: 'note', textContent: 'loading…' }));
-	let j = { providers: [] };
-	try { j = await (await fetch('/api/providers')).json(); } catch (e) {}
-	m.body.textContent = '';
+	/* opens on the last list (per session), the fresh one replaces it if it changed */
+	const seen = providersSeen.get(REMOTE_ID);
+	const draw = (j) => {
+		m.body.textContent = '';
 
-	const groups = [['signed in', (p) => p.saved],
-	                ['local — no account', (p) => !p.saved && p.kind === 'local'],
-	                ['sign in', (p) => !p.saved && p.kind === 'oauth'],
-	                ['api key', (p) => !p.saved && p.kind === 'key']];
+		const groups = [['signed in', (p) => p.saved],
+		                ['local — no account', (p) => !p.saved && p.kind === 'local'],
+		                ['sign in', (p) => !p.saved && p.kind === 'oauth'],
+		                ['api key', (p) => !p.saved && p.kind === 'key']];
 
-	let shown = 0;
-	groups.forEach(([label, filter]) => {
-		const rows = (j.providers || []).filter((p) => (!only || p.kind === only) && filter(p));
-		if (!rows.length) return;
-		shown += rows.length;
-		m.body.appendChild(groupLabel(label));
-		rows.forEach((p) => m.body.appendChild(optionRow(
-			p.name, p.desc, p.saved ? 'ready' : (p.kind === 'oauth' ? 'login' : ''),
-			async () => {
-				m.close();
-				state.provider = p.name; state.model = ''; renderMeta();
-				await post('/api/slash', ':provider ' + p.name);
-				/* Not signed in yet? The next thing you need is the login, so run it. */
-				if (!p.saved && p.kind !== 'local') await post('/api/slash', ':login ' + p.name);
-				/* Switching fetches the provider's catalog, which takes seconds. A
-				   fixed delay raced it and the model list arrived for the provider
-				   we just left. Wait for the agent to say it has moved. */
-				await settledOnProvider(p.name);
-				if (onPicked) onPicked();
-			}, p.active)));
-	});
+		let shown = 0;
+		groups.forEach(([label, filter]) => {
+			const rows = (j.providers || []).filter((p) => (!only || p.kind === only) && filter(p));
+			if (!rows.length) return;
+			shown += rows.length;
+			m.body.appendChild(groupLabel(label));
+			rows.forEach((p) => m.body.appendChild(optionRow(
+				p.name, p.desc, p.saved ? 'ready' : (p.kind === 'oauth' ? 'login' : ''),
+				async () => {
+					m.close();
+					state.provider = p.name; state.model = ''; renderMeta();
+					await post('/api/slash', ':provider ' + p.name);
+					/* Not signed in yet? The next thing you need is the login, so run it. */
+					if (!p.saved && p.kind !== 'local') await post('/api/slash', ':login ' + p.name);
+					/* Switching fetches the provider's catalog, which takes seconds. A
+					   fixed delay raced it and the model list arrived for the provider
+					   we just left. Wait for the agent to say it has moved. */
+					await settledOnProvider(p.name);
+					if (onPicked) onPicked();
+				}, p.active)));
+		});
 
-	if (!shown) m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note',
-		textContent: only === 'oauth' ? 'signing in needs hako running on a computer (hako --serve). here, :login api takes a key.'
-		                              : 'no providers returned' }));
+		if (!shown) m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note',
+			textContent: only === 'oauth' ? 'signing in needs hako running on a computer (hako --serve). here, :login api takes a key.'
+			                              : 'no providers returned' }));
+	};
+	if (seen) draw(seen);
+	else m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'loading…' }));
 	const g = document.createElement('div'); g.className = 'grow';
 	m.foot.append(g, mb('cancel', '', m.close));
+	try {
+		const j = await (await fetch('/api/providers')).json();
+		providersSeen.set(REMOTE_ID, j);
+		if (!seen || JSON.stringify(j) !== JSON.stringify(seen)) draw(j);
+	} catch (e) { if (!seen) draw({ providers: [] }); }
 }
 
 /* The agent is the authority on which provider is live; poll until it agrees,
    or give up and let the caller show whatever is current. */
+/* the provider hako's last state event named, and when: a switch is settled the moment
+   it arrives, not at the next poll, which over the relay is a round trip every 350 ms */
+let heardProvider = { name: '', at: 0 };
 async function settledOnProvider(name, ms = 12000) {
 	const want = String(name || '').replace(/-api$/, '');
-	const until = Date.now() + ms;
+	const t0 = Date.now(), until = t0 + ms;
+	let asked = 0, asking = false, j = null;
 	while (Date.now() < until) {
-		try {
-			const j = await (await fetch('/api/state')).json();
-			if (j.provider && (j.provider === want || j.provider === name)) {
-				state.provider = j.provider;
-				state.model = j.model || '';
-				renderMeta();
-				return true;
-			}
-		} catch (e) { /* keep waiting */ }
-		await new Promise((r) => setTimeout(r, 350));
+		if (heardProvider.at >= t0 && (heardProvider.name === want || heardProvider.name === name)) {
+			renderMeta();
+			return true;
+		}
+		if (j && j.provider && (j.provider === want || j.provider === name)) {
+			state.provider = j.provider;
+			state.model = j.model || '';
+			renderMeta();
+			return true;
+		}
+		if (!asking && Date.now() - asked >= 350) {    /* an older hako says it only when asked; never waited on */
+			asked = Date.now(); asking = true;
+			fetch('/api/state').then((r) => r.json()).then((a) => { j = a; }, () => {}).finally(() => { asking = false; });
+		}
+		await new Promise((r) => setTimeout(r, 30));
 	}
 	return false;
 }
@@ -3517,6 +3764,7 @@ function setModel(id, localModel) {
 	state.model = id;                 /* optimistic — hako emits no state event */
 	renderMeta();
 }
+const modelsSeen = new Map();   /* REMOTE_ID|provider -> the last /api/models answer */
 async function openModelPicker() {
 	/* No provider means the model list is meaningless — ask the question that
 	   actually needs answering first, then come back here. */
@@ -3526,70 +3774,63 @@ async function openModelPicker() {
 	}
 
 	const m = modal('model · ' + state.provider);
-	m.body.appendChild(Object.assign(document.createElement('div'),
-		{ className: 'note', textContent: 'loading…' }));
-	let j = { installed: [], found: [], known: [], catalog: [] };
-	const q = '/api/models?search=' + encodeURIComponent(settings.modelPaths.join(','));
-	try {
-		j = await (await fetch(q)).json();
-		/* The answer says which provider it is for. If that is not the one we are
-		   on, the switch was still in flight — ask again rather than list another
-		   provider's models under this provider's heading. */
-		if (j.provider && state.provider && j.provider !== state.provider) {
-			await settledOnProvider(state.provider, 8000);
-			j = await (await fetch(q)).json();
-		}
-	} catch (e) {}
-	m.body.textContent = '';
-
 	const local = state.provider === 'mithraeum';
+	/* It opens on the list it showed last time for this provider (on this session),
+	   then the fresh one replaces it if it changed: over the relay the list is a round
+	   trip away, and "loading…" every time was the wait (12-04, snappy) */
+	const key = REMOTE_ID + '|' + state.provider, seen = modelsSeen.get(key);
+	const draw = (j) => {
+		m.body.textContent = '';
 
-	/* The provider you are on decides what is offered first. Everything else is
-	   noise you have to scroll past. */
-	if (!local && (j.catalog || []).length) {
-		m.body.appendChild(groupLabel(state.provider + ' models'));
-		j.catalog.forEach((id) => m.body.appendChild(
-			optionRow(id, '', '', () => { m.close(); setModel(id, false); }, id === state.model)));
-	}
-
-	if (local || (j.installed || []).length) {
-		const installed = j.installed || [];
-		if (installed.length) {
-			m.body.appendChild(groupLabel(local ? 'installed' : 'on this machine — switches to mithraeum'));
-			installed.forEach((x) => m.body.appendChild(
-				optionRow(x.id, fmtGB(x.bytes), 'ready',
-					() => { m.close(); setModel(x.id, true); }, x.id === state.model)));
+		/* The provider you are on decides what is offered first. Everything else is
+		   noise you have to scroll past. */
+		if (!local && (j.catalog || []).length) {
+			m.body.appendChild(groupLabel(state.provider + ' models'));
+			j.catalog.forEach((id) => m.body.appendChild(
+				optionRow(id, '', '', () => { m.close(); setModel(id, false); }, id === state.model)));
 		}
 
-		const installedIds = new Set(installed.map((x) => x.id));
-		const found = (j.found || []).filter((x) => !installedIds.has(x.id));
-		if (found.length) {
-			m.body.appendChild(groupLabel('found on this device — link to use'));
-			found.forEach((x) => m.body.appendChild(
-				optionRow(x.id, x.path, 'link', async () => {
-					m.close();
-					add('turn system', '', 'linking ' + x.id + ' from ' + x.path);
-					const r = await post('/api/link', x.path);
-					if (r && r.ok) setModel(x.id, true);
-					else add('turn error', '', 'could not link ' + x.path);
-				})));
+		if (local || (j.installed || []).length) {
+			const installed = j.installed || [];
+			if (installed.length) {
+				m.body.appendChild(groupLabel(local ? 'installed' : 'on this machine — switches to mithraeum'));
+				installed.forEach((x) => m.body.appendChild(
+					optionRow(x.id, fmtGB(x.bytes), 'ready',
+						() => { m.close(); setModel(x.id, true); }, x.id === state.model)));
+			}
+
+			const installedIds = new Set(installed.map((x) => x.id));
+			const found = (j.found || []).filter((x) => !installedIds.has(x.id));
+			if (found.length) {
+				m.body.appendChild(groupLabel('found on this device — link to use'));
+				found.forEach((x) => m.body.appendChild(
+					optionRow(x.id, x.path, 'link', async () => {
+						m.close();
+						add('turn system', '', 'linking ' + x.id + ' from ' + x.path);
+						const r = await post('/api/link', x.path);
+						if (r && r.ok) setModel(x.id, true);
+						else add('turn error', '', 'could not link ' + x.path);
+					})));
+			}
+
+			const missing = (j.known || []).filter((id) => !installedIds.has(id) && !found.some((f) => f.id === id));
+			if (missing.length) {
+				m.body.appendChild(groupLabel('available to download'));
+				missing.forEach((id) => m.body.appendChild(
+					optionRow(id, 'from huggingface.co/mithraeum', 'pull', () => {
+						m.close();
+						add('turn system', '', 'downloading ' + id + ' — multi-GB, runs on the machine hosting hako.');
+						post('/api/slash', ':pull ' + id);
+					})));
+			}
 		}
 
-		const missing = (j.known || []).filter((id) => !installedIds.has(id) && !found.some((f) => f.id === id));
-		if (missing.length) {
-			m.body.appendChild(groupLabel('available to download'));
-			missing.forEach((id) => m.body.appendChild(
-				optionRow(id, 'from huggingface.co/mithraeum', 'pull', () => {
-					m.close();
-					add('turn system', '', 'downloading ' + id + ' — multi-GB, runs on the machine hosting hako.');
-					post('/api/slash', ':pull ' + id);
-				})));
-		}
-	}
-
-	if (!m.body.children.length)
-		m.body.appendChild(Object.assign(document.createElement('div'),
-			{ className: 'note', textContent: 'no models listed for ' + state.provider + ' — type one below' }));
+		if (!m.body.children.length)
+			m.body.appendChild(Object.assign(document.createElement('div'),
+				{ className: 'note', textContent: 'no models listed for ' + state.provider + ' — type one below' }));
+	};
+	if (seen) draw(seen);
+	else m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'loading…' }));
 
 	const inp = document.createElement('input');
 	inp.placeholder = 'or type a model id';
@@ -3600,6 +3841,20 @@ async function openModelPicker() {
 	const g = document.createElement('div'); g.className = 'grow'; g.appendChild(inp);
 	m.foot.append(g, mb('provider', '', () => { m.close(); openProviderPicker(() => openModelPicker()); }),
 	              mb('close', '', m.close));
+
+	const q = '/api/models?search=' + encodeURIComponent(settings.modelPaths.join(','));
+	try {
+		let j = await (await fetch(q)).json();
+		/* The answer says which provider it is for. If that is not the one we are
+		   on, the switch was still in flight — ask again rather than list another
+		   provider's models under this provider's heading. */
+		if (j.provider && state.provider && j.provider !== state.provider) {
+			await settledOnProvider(state.provider, 8000);
+			j = await (await fetch(q)).json();
+		}
+		modelsSeen.set(key, j);
+		if (!seen || JSON.stringify(j) !== JSON.stringify(seen)) draw(j);
+	} catch (e) { if (!seen) draw({ installed: [], found: [], known: [], catalog: [] }); }
 }
 
 /* ---------- attachments ----------
@@ -3763,8 +4018,10 @@ async function openBrowser() {
 		m.close();
 		clearLog();
 		add('turn system', '', 'opening ' + path + ' …');
-		await post('/api/open', path);
+		/* no chat open until the folder's arrives: seen as a change of chat, it cleared the
+		   server's replay, the history mark with it */
 		state.session = '';
+		await post('/api/open', path);
 		await loadSessions();
 	}));
 
@@ -4240,46 +4497,102 @@ function stripTools(text) {
 		.trim();
 }
 
-async function renderHistory(id) {
+/* A chat opened from the list is drawn by the live view's own hands: its rows from the
+   log become the events the stream sent while it ran (the line, each tool step and
+   its answer, the reply) and go through the same handler. It read as another app
+   before (arrows and prose, an "end of saved history" line), and each reply wore the
+   provider on now (12-04, the app). Commands and the quiet system lines a page asks
+   for stay out, as they stayed out live; an error stays in. */
+/* rows: the first so many only (hako's history mark: the rest came after it, live);
+   still: asked once the rows are in, false when the page has moved on meanwhile */
+async function renderHistory(id, rows, still) {
 	try {
 		const r = await fetch('/api/history?id=' + encodeURIComponent(id));
 		const j = await r.json();
-		(j.messages || []).forEach((msg) => {
+		if (still && !still()) return;
+		const ev = (o) => esMessage({ data: JSON.stringify(o) });
+		replaying = true; log.classList.add('still');
+		let turn = false;
+		const end = () => { if (turn) { dropLive(); closeWork(); turn = false; } };
+		const list = j.messages || [];
+		for (const msg of rows > 0 ? list.slice(0, rows) : list) {
+			const c = msg.content || '';
 			if (msg.role === 'user') {
-				if (msg.content) { add('turn user', 'you', msg.content); if (!/^[:/]/.test(msg.content)) hist.push(msg.content); }
-				return;
-			}
-			if (msg.role === 'assistant') {
-				/* Same shapes the live stream produces: chips for calls, prose for
-				   prose. A transcript that shows raw XML while the live view shows
-				   chips reads like two different applications. */
-				const { prose, calls } = replayAssistant(msg.content);
-				calls.forEach((c) => add('tool', '', '→ ' + c.name + '(' + (c.subject || '') + ')'));
-				if (prose) addModel(prose);
-				return;
-			}
-			if (msg.role === 'tool') {
-				/* Same chip the live stream draws, so a reloaded transcript shows
-				   the work and not just the conclusion. */
-				if (msg.content) add('tool', '', '→ ' + msg.content);
-				return;
-			}
-			if (msg.content) add('turn system', '', msg.content);
-		});
-		if ((j.messages || []).length) {
-			const sep = add('turn system', '', '── end of saved history ──');
-			sep.style.color = 'var(--faint)';
+				end();
+				if (!c || /^[:/]/.test(c)) continue;
+				hist.push(c);
+				ev({ type: 'message', role: 'user', text: c, at: msg.ts || 0 });
+				turn = true;
+			} else if (msg.role === 'assistant') {
+				const prose = replayAssistant(c).prose;      /* its calls are the tool rows that follow */
+				if (prose) ev({ type: 'message', role: 'ai', text: prose, by: msg.by || '', provider: msg.provider || '', model: msg.model || '', at: msg.ts || 0 });
+			} else if (msg.role === 'tool') {
+				if (c) ev({ type: 'tool_start', display: c });
+			} else if (msg.role === 'result') {
+				const t = c.trim();
+				ev({ type: 'tool_end', display: /^error/i.test(t) ? t.split('\n')[0].slice(0, 160) : t ? t.length + ' bytes' : 'done' });
+			} else if (msg.role === 'system' && /^Error/.test(c)) ev({ type: 'message', role: 'system', text: c });
 		}
+		end();
+		setBusy(false);
+		clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; log.classList.remove('still'); }, 300);
 		log.scrollTop = log.scrollHeight;
+		drawnFor = id;
 	} catch (e) { add('turn error', '', 'could not load history for ' + id); }
 }
 async function resumeSession(id) {
 	clearLog();
 	state.session = id;             /* pre-set so the init event doesn't wipe the render */
-	await post('/api/slash', ':resume ' + id);
+	/* hako that marks a chat it opens (v0.4.7) draws it through the mark, which a page
+	   reconnecting replays too: a phone back from sleep showed only what came after */
+	if (caps.has('historymark')) { await quietSlash(':resume ' + id); loadSessions(); return; }
+	const resumed = doneFor(id, 120000);
+	await quietSlash(':resume ' + id);   /* its echo and "resumed" line stay out of the chat */
 	await post('/api/reset', '');   /* the transcript is on screen; drop stale replay */
 	await renderHistory(id);
 	loadSessions();
+	/* a reply still coming in the chat left ends after this one is drawn, and its end took
+	   the page back to that chat, clearing this one (12-05): once this chat's own :resume is
+	   through, it is drawn again */
+	if (await resumed && state.session === id && drawnFor !== id) { await post('/api/reset', ''); await renderHistory(id); }
+}
+/* The next done of a chat: true when it came, false after ms. */
+const doneWaits = [];
+function doneFor(id, ms) {
+	return new Promise((res) => {
+		const w = { id, res };
+		doneWaits.push(w);
+		setTimeout(() => { const i = doneWaits.indexOf(w); if (i >= 0) { doneWaits.splice(i, 1); res(false); } }, ms);
+	});
+}
+/* This browser's own agent came up in a chat (at a page load, a folder opened): the
+   folder's last, picked back up, or one asked for. It is drawn; at a page load, not
+   over a conversation already on screen (a line sent before the agent was up). A
+   folder opened always shows its own: the chat left on screen took the folder's first
+   reply for a change of chat and cleared it away. */
+window.hakoOpened = (id, folder, tries = 0) => {
+	if (!id || (!folder && [...log.children].some((c) => CONVERSATION.test(c.className)))) return;
+	/* code shown (its landing, or a code session) as the page came up: the chat waits for
+	   chat to be back, since drawn now it would take code's landing away */
+	if (REMOTE_ID || codeLanding()) {
+		if (!folder && !state.session && tries < 600) setTimeout(() => window.hakoOpened(id, false, tries + 1), 1000);
+		return;
+	}
+	clearLog();
+	state.session = id;
+	renderHistory(id).then(loadSessions);
+};
+/* A chat in another folder (the list of every folder's chats): the app opens its own
+   folders (hakoShell), and the page loads again in that one; here the folder opens
+   and then the chat. */
+async function openChatIn(dir, id) {
+	closeNav();
+	if (window.hakoShell && window.hakoShell.open) return window.hakoShell.open(dir, id);
+	clearLog();
+	add('turn system', '', 'opening ' + dir + ' …');
+	state.session = '';                       /* as the folder picker does: the open's history mark stays */
+	await post('/api/open', dir + '\n' + id);
+	await loadSessions();
 }
 
 /* Rename writes a `<sid>.title` sidecar next to the transcript — hako's own jsonl
@@ -4472,15 +4785,23 @@ function renderSessions() {
 		sessionsEl.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'no chats match' }));
 	const hiddenN = sessionList.length - pins.length - shown.length;
 	const all = $('btn-all');
-	all.hidden = q ? true : hiddenN <= 0;
-	all.textContent = 'view all' + (hiddenN > 0 ? ' \u00b7 ' + sessionList.length : '');
+	/* where chats are kept in many folders (this browser, the app), every folder's are a
+	   tap away even when this one shows all of its own (12-05, the user: "a way for
+	   people to see all active chats everywhere they've started one") */
+	const everywhere = caps.has('allchats') && !REMOTE_ID;
+	all.hidden = q ? true : hiddenN <= 0 && !everywhere;
+	all.textContent = hiddenN > 0 ? 'view all \u00b7 ' + sessionList.length : everywhere ? 'every folder' : 'view all';
+	all.dataset.tab = hiddenN > 0 ? 'chats' : 'folders';
 	applySearch();
 }
-/* Every chat in one place: search, the archive, the same menu per row. */
-function openAllChats() {
+/* Every chat in one place: search, the archive, the same menu per row; and where chats
+   are kept in many folders, every folder's, a tap on one opening it in its folder. */
+function openAllChats(e) {
 	closeNav();
 	const m = modal('all chats');
-	let tab = 'chats';
+	const everywhere = caps.has('allchats') && !REMOTE_ID;
+	let tab = everywhere && e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tab === 'folders' ? 'folders' : 'chats';
+	let folders = null;                         /* every folder's chats, asked for once the tab is opened */
 	const box = document.createElement('div');
 	box.style.padding = '.35rem .55rem';
 	const inp = document.createElement('input');
@@ -4494,15 +4815,49 @@ function openAllChats() {
 		const q = inp.value.trim().toLowerCase();
 		const rows = sessionList.filter((s) => (tab === 'archived') === isArchived(s) && matches(s, q));
 		tabs.textContent = '';
-		for (const [t, n] of [['chats', sessionList.filter((s) => !isArchived(s)).length], ['archived', sessionList.filter(isArchived).length]]) {
-			const b = mb(t + ' ' + n, t === tab ? 'on' : '', () => { tab = t; draw(); });
+		const named = [['chats', 'chats ' + sessionList.filter((s) => !isArchived(s)).length], ['archived', 'archived ' + sessionList.filter(isArchived).length]];
+		if (everywhere) named.push(['folders', 'every folder']);
+		for (const [t, label] of named) {
+			const b = mb(label, t === tab ? 'on' : '', () => { tab = t; draw(); });
 			b.type = 'button';
 			tabs.appendChild(b);
 		}
 		list.textContent = '';
+		if (tab === 'folders') return drawFolders(q);
 		rows.forEach((s) => list.appendChild(sessionRow(s, m.close, draw)));
 		if (!rows.length) list.appendChild(Object.assign(document.createElement('div'), { className: 'note',
 			textContent: q ? 'no chats match' : tab === 'archived' ? 'nothing archived. archive a chat from its \u22ef menu to tuck it away here' : 'no chats yet' }));
+	};
+	/* each folder under its name, this one first: its own rows as everywhere (the same
+	   menu); another folder's open in that folder */
+	const drawFolders = (q) => {
+		if (!folders) {
+			list.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'looking through every folder\u2026' }));
+			fetch('/api/sessions?all=1').then((r) => r.json()).then((j) => { folders = j.folders || []; }, () => { folders = []; })
+				.then(() => { if (tab === 'folders' && list.isConnected) { list.textContent = ''; drawFolders(inp.value.trim().toLowerCase()); } });
+			return;
+		}
+		let any = false;
+		for (const f of folders) {
+			const chats = f.chats.filter((s) => !isArchived(s) && (!q || String(s.title || '').toLowerCase().includes(q)));
+			if (!chats.length) continue;
+			any = true;
+			list.appendChild(groupLabel(f.name + (f.here ? ' \u00b7 here' : '')));
+			for (const s of chats) {
+				if (f.here) { list.appendChild(sessionRow(sessionList.find((x) => x.id === s.id) || s, m.close, draw)); continue; }
+				const row = document.createElement('div');
+				row.className = 'sessrow';
+				const b = document.createElement('button');
+				b.className = 'sess k-chat';
+				b.title = f.dir;
+				b.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: s.title }),
+				         Object.assign(document.createElement('span'), { className: 'when', textContent: when(s.mtime) }));
+				b.addEventListener('click', () => { m.close(); openChatIn(f.dir, s.id); });
+				row.appendChild(b);
+				list.appendChild(row);
+			}
+		}
+		if (!any) list.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: q ? 'no chats match' : 'no chats yet' }));
 	};
 	inp.addEventListener('input', draw);
 	m.body.append(box, tabs, list);
@@ -4547,7 +4902,9 @@ async function loadFiles() {
 let replaying = true, settleTimer = setTimeout(() => { replaying = false; }, 1200);
 
 let es = null;
+const esIncoming = (ev) => { if (held) held.push(ev); else esMessage(ev); };
 const esOpen = () => {                /* also after a remote reconnect: the ring replays again */
+	held = null; histGen++;
 	dot.classList.add('on'); clearLog(); renderMeta();
 	log.classList.add('still');                      /* a replay arrives at once: no rise for each row */
 	replaying = true; clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; log.classList.remove('still'); }, 1200);
@@ -4556,13 +4913,39 @@ const esError = () => { dot.classList.remove('on'); meta.textContent = 'disconne
 const esMessage = (ev) => {
 	let m;
 	try { m = JSON.parse(ev.data); } catch (e) { return; }
+	if (swapping) { clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, 150); }   /* the replay is in once it pauses */
 
 	if (m.session && m.session !== state.session) {
-		if (state.session) { clearLog(); post('/api/reset', ''); }
+		/* hako that marks chats starts its replay over itself; a reset here would wipe the
+		   mark of the chat now open */
+		if (state.session) { clearLog(); if (!caps.has('historymark')) post('/api/reset', ''); }
 		state.session = m.session;
 		loadSessions();
 	}
 	switch (m.type) {
+		case 'history': {
+			/* hako picked a chat back up (its start, a folder opened): that chat's first rows
+			   go here, before anything after this mark (the page came up empty over a chat
+			   that went on, 12-05). Once each; never late, out of order */
+			if (!m.session || m.session !== state.session || !(m.rows > 0) || drawnFor === m.session) break;
+			const gen = ++histGen;
+			let over = false;
+			held = [];
+			const release = () => {
+				if (over) return;
+				over = true;
+				if (gen !== histGen) return;
+				const q = held || [];
+				held = null;
+				for (let i = 0; i < q.length; i++) {
+					if (held) { held.push(...q.slice(i)); break; }   /* another mark in what waited */
+					esMessage(q[i]);
+				}
+			};
+			renderHistory(m.session, m.rows, () => !over && gen === histGen).then(release, release);
+			setTimeout(release, 8000);
+			break;
+		}
 		case 'init':
 			state.provider = m.provider || ''; state.model = m.model || ''; state.turns = m.turns || 0;
 			takeState(m);
@@ -4571,10 +4954,10 @@ const esMessage = (ev) => {
 		case 'delta': {
 			const stick = atBottom();
 			if (!live) {                                   /* named as the finished reply will be, not "hako" until then */
-				const by = agentsNow.me || liveBy || 'hako';
+				const by = agentsNow.me || liveBy || familyOf(state.model) || 'hako';
 				live = add('turn model live', by, '');
 				const w = live.querySelector('.who');
-				if (w) w.prepend(avatar(by));
+				if (w) w.prepend(avatar(by, state.provider));
 			}
 			live.appendChild(document.createTextNode(m.text || ''));
 			if (stick) log.scrollTop = log.scrollHeight;
@@ -4597,17 +4980,31 @@ const esMessage = (ev) => {
 			if (m.role === 'user') {
 				if (quietEcho(m.text)) break;               /* a command this page sent for a menu pick */
 				voice.stop();
+				/* the echo of a line already drawn when it was sent (sendText) */
+				const sent = mine.length ? mine.shift() : null;
+				if (sent && sent.el.isConnected) {
+					sent.el.classList.remove('sending');
+					if ((m.text || '') !== sent.text) {          /* the agent's words win */
+						const w = sent.el.querySelector('.who');
+						sent.el.textContent = ''; if (w) sent.el.appendChild(w);
+						sent.el.appendChild(document.createTextNode(m.text || ''));
+					}
+					setBusy(true);
+					break;
+				}
+				timeMark(m.at ? m.at * 1000 : 0);
 				add('turn user', 'you', m.text || ''); setBusy(true);
 				renderChrome();
 				break;
 			}
+			heard(m.at ? m.at * 1000 : (replaying ? 0 : Date.now()));
 			if (m.role === 'system') {
 				sniffState(m.text || '');                       /* always watch for state lines */
 				if (quietReply(m.text)) break;
 				add('turn system', '', m.text || '');
 			} else {
 				if (m.by) liveBy = m.by;
-				const el = addModel(m.text || '', m.by);
+				const el = addModel(m.text || '', m.by, m.provider, m.model);
 				addSay(el, m.text || '');
 				if (voice.on() && !replaying) voice.speak(m.text || '', el.querySelector('.say'));
 			}
@@ -4623,7 +5020,7 @@ const esMessage = (ev) => {
 			takeState({ limits: m.limits });
 			break;
 		case 'state':                       /* a menu pick: the status line, never the chat */
-			if ('provider' in m) state.provider = m.provider || '';
+			if ('provider' in m) { state.provider = m.provider || ''; heardProvider = { name: state.provider, at: Date.now() }; }
 			if ('model' in m) state.model = m.model || '';
 			takeState(m);
 			renderMeta(); renderSessions();
@@ -4648,6 +5045,8 @@ const esMessage = (ev) => {
 			break;
 		}
 		case 'done':
+			for (let i = doneWaits.length - 1; i >= 0; i--)
+				if (doneWaits[i].id === m.session) { doneWaits[i].res(true); doneWaits.splice(i, 1); }
 			dropLive();
 			closeWork();
 			state.turns = m.turn || state.turns;
@@ -4664,7 +5063,7 @@ const esMessage = (ev) => {
 function openEvents() {
 	if (es) es.close();
 	es = new EventSource('/api/events');
-	es.onopen = esOpen; es.onerror = esError; es.onmessage = esMessage;
+	es.onopen = esOpen; es.onerror = esError; es.onmessage = esIncoming;
 }
 openEvents();
 
@@ -4678,14 +5077,28 @@ function showSession(id) {
 	id = id || '';
 	const gen = ++shownGen;
 	if (es) { es.close(); es = null; }
+	finishSwap();
+	/* the chat left is kept as drawn; the one shown next is the one kept for it, if any,
+	   until its replay (into a fresh one, out of sight) takes over */
+	const kept = id !== REMOTE_ID ? drawn.get(id) : null, fresh = freshLog();
+	drawn.set(REMOTE_ID, log);
+	if (kept) {
+		log.replaceWith(kept);
+		swapping = { shown: kept, fresh };
+		clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, 3000);   /* a replay that never settles */
+	} else log.replaceWith(fresh);
+	log = fresh;
 	REMOTE_ID = id;
+	if (id) try { localStorage.setItem(LAST_CODE, id); } catch (e) {}
 	if (id) carrierFor(id).att.fresh = false; else bootLocal();
 	history.replaceState(null, '', location.pathname + (id ? '#remote=' + id : ''));
 	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = [];
 	agentsNow = { me: '', route: '', agents: [] }; agentsAt = 0;
 	queued.length = 0; renderQueued();          /* said for the chat it was said in */
 	clearLog(); setBusy(false); renderPending(); renderSessions(); renderMeta();
-	log.classList.remove('swap'); void log.offsetWidth; log.classList.add('swap');
+	const seen = swapping ? swapping.shown : log;    /* the fade is for a chat drawn new, not one kept */
+	if (!swapping) { seen.classList.remove('swap'); void seen.offsetWidth; seen.classList.add('swap'); }
+	else seen.scrollTop = seen.scrollHeight;
 	openEvents();
 	window.dispatchEvent(new Event('hako-attention'));
 	if (window.hakoAccount.show) window.hakoAccount.show(!!id);
@@ -4740,6 +5153,7 @@ function currentTitle() {
 	return s ? s.title : '';
 }
 function renderChrome() {
+	refreshMarks();                     /* the provider may be known now */
 	const word = inCode() ? 'code' : 'hako';
 	if (word !== chromeWord) {
 		chromeWord = word;
@@ -5185,6 +5599,7 @@ async function loadAgents(force) {
 		const j = await (await fetch('/api/agents')).json();
 		if (at !== REMOTE_ID || !j || !Array.isArray(j.agents)) return;
 		agentsNow = { me: j.me || '', route: j.route || '', agents: j.agents };
+		refreshMarks();
 	} catch (e) { return; }
 	renderPills();
 	renderPresence();
@@ -5296,11 +5711,16 @@ const CLEARING = /^[:/](clear|sessions?\s+clear|session\s+new)\b/i;
 
 form.addEventListener('submit', (e) => {
 	e.preventDefault();
+	finishSwap();                     /* a line sent goes into the chat that will stay */
 	const text = input.value.trim();
 	if (busy && !text) { if (caps.has('stop')) post('/api/stop', ''); return; }
 	if (!text && !attached.length) return;
 	voice.stop();
 	menuShut = null; cmdmenu.hidden = true;
+	/* asking here is wanting the answer: down to it, and follow again. Scrolled up once
+	   (to read a reply as it came), the chat had stopped following for good (12-04);
+	   a turn asked elsewhere (the desk) still leaves a reader where they are */
+	follow = true; log.scrollTop = log.scrollHeight;
 
 	/* code, nothing open yet: the message goes to the session picked above it */
 	if (codeLanding()) {
@@ -5341,8 +5761,17 @@ function sendText(text) {
 		/* starting over brings the greeting back, not the command that did it */
 		if (CLEARING.test(text)) { wantSlide = false; clearLog(); quietSlash(text); post('/api/reset', ''); setBusy(false); state.session_name = ''; renderChrome(); }
 		else post('/api/slash', text);
-	} else post('/api/prompt', text);
+	} else {
+		/* said is shown: the line goes in now, faint until the agent's echo of it
+		   arrives (which then adds nothing). Over the relay the echo is a round trip
+		   away, and the line waited for it (12-04, snappy) */
+		timeMark(0);
+		const el = add('turn user sending', 'you', text);
+		mine.push({ text, el });
+		post('/api/prompt', text);
+	}
 }
+
 
 /* ↑/↓ walk what you sent, as in the terminal: only when the caret is on the first
    (↑) or last (↓) line, so moving inside a long draft still works. The draft is kept. */
