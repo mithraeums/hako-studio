@@ -1,13 +1,11 @@
 name: build and deploy
 
+# Only a studio change moves the site: the agent is the hako-code release agent.pin
+# names (by tag and sha256), so there is nothing upstream to rebuild for.
 on:
   push:
     branches: [main]
   workflow_dispatch:
-  repository_dispatch:
-    types: [agent-updated]
-  schedule:
-    - cron: '17 6 * * *'
 
 permissions:
   contents: read
@@ -24,13 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch the agent
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/mithraeums/hako-code/main/hako.c -o hako.c
-          printf 'hako.c: %s lines\n' "$(wc -l < hako.c | tr -d ' ')"
-          grep -m1 'define HAKO_VERSION' hako.c
-
-      - name: Build
+      - name: Build (fetches the pinned hako.c, checked by sum)
         run: |
           make site \
             WASI_DIR=$HOME/wasi-sdk \

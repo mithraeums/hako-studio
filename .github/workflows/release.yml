@@ -40,12 +40,7 @@ jobs:
         with:
           ref: ${{ steps.tag.outputs.tag }}
 
-      - name: Fetch the agent
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/mithraeums/hako-code/main/hako.c -o hako.c
-          grep -m1 'define HAKO_VERSION' hako.c
-
-      - name: Build
+      - name: Build (the tag's agent.pin names the hako-code release, checked by sum)
         run: |
           make site \
             WASI_DIR=$HOME/wasi-sdk \

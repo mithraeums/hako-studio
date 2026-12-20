@@ -117,6 +117,31 @@ try:
         ck(has("the second chat") and not has("a chat elsewhere"), "a chat in another folder opens there: %s" % users())
         ck(pg.evaluate("() => state.dir") == "/workspace", "and the page is in that folder")
 
+        # 12-11, the user's video: files in the phone's own chat went from its folder (the app's
+        # /Downloads) up to /, and home went to /workspace. From the chat's folder down, nothing above
+        def files_view(setup="() => {}"):
+            pg.evaluate("(f) => { (new Function('return ' + f))()(); openBrowser(); }", setup); pg.wait_for_timeout(1500)
+            v = pg.evaluate("""() => { const m = document.querySelector('.modal'), cr = [...m.querySelectorAll('.crumbs:not(.places) .crumb')].map((b) => b.textContent);
+                const rows = [...m.querySelectorAll('.opt, button')].map((b) => b.textContent.trim());
+                return [cr, rows.includes('../'), rows.includes('home'), m.querySelector('h2').textContent]; }""")
+            pg.locator('.modal button:has-text("close")').last.click(); pg.wait_for_timeout(300)
+            return v
+        fw = files_view()
+        ck(fw == [["workspace"], False, False, "files \u00b7 workspace"], "files starts at the chat's folder: no / above it, no home %s" % fw)
+        fa = files_view("() => { state.dir = '/Downloads'; state.home = '/workspace'; }")
+        ck(fa == [["Downloads"], False, False, "files \u00b7 Downloads"], "in the app's folder too, outside the workspace %s" % fa)
+
+        # 12-11, the user: the app's menu has every chat. Here the phone's own, from every folder
+        ap = pg.context.new_page(); ap.on("pageerror", lambda e: errors.append(str(e)))
+        ap.add_init_script("window.webkit = { messageHandlers: { say: { postMessage: () => {} } } };")
+        ap.goto(U + "/index.html")
+        ap.wait_for_function("() => typeof state === 'object' && caps.has && caps.has('wasm')", timeout=20000)
+        ap.wait_for_timeout(2500); ap.evaluate("() => refreshLocal()"); ap.wait_for_timeout(1500)
+        listed = ap.eval_on_selector_all('#sessions .sess .nm', "els => els.map(e => e.textContent)")
+        ck(ap.evaluate("() => ONE_LIST") and {"a chat elsewhere", "the first chat", "the second chat"} <= set(listed)
+           and ap.locator('#btn-all').is_hidden(), "the app's menu lists the phone's chats from every folder, no every folder button: %s" % listed)
+        ap.close()
+
         # the app loads the page in a folder with ?chat= (a chat from every folder's list)
         ids = dict((t, i) for i, t in pg.evaluate("() => sessionList.map(s => [s.id, s.title])"))
         boot("/index.html?load=3&chat=" + ids.get("the first chat", "0"))

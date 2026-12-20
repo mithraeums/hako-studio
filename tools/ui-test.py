@@ -6,7 +6,7 @@ one name, a desktop and a phone viewport, and no JS errors anywhere.
 
 Needs python3 + `pip install playwright && playwright install chromium`, and a
 built ../hako-code/hako. Usage: python3 tools/ui-test.py [path/to/hako]"""
-import os, sys, time, json, shutil, subprocess, tempfile, urllib.request
+import base64, os, sys, time, json, shutil, subprocess, tempfile, urllib.request
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -180,6 +180,26 @@ with sync_playwright() as p:
        "the reply follows the work, in order (%s)" % pg.evaluate("[...$('log').children].map((e) => e.className).join(' | ')"))
     ck(pg.locator('.model .codebox > .copy').count() == 1, "a code block in a reply has a copy button")
     ck('sho' in pg.inner_text('.model .who').lower() and pg.locator('.model .who .av').count() == 1, "a reply is marked with the hako that gave it")
+    # 12-13, the user: "distinguish everything a lot better" in code. A reply its tool step
+    # broke was two replies, a name and buttons on each; the step a grey line like the text
+    one = pg.evaluate(r'''(async () => {
+        clearLog(); const f = (o) => esMessage({ data: JSON.stringify(o) }), got = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { got.push(t); } } });
+        f({ type: 'message', role: 'user', text: 'look around' });
+        f({ type: 'message', role: 'ai', text: 'Let me look:' });
+        f({ type: 'tool_start', display: 'list_dir .' }); f({ type: 'tool_end', display: '3 entries' });
+        f({ type: 'message', role: 'ai', text: 'Found it.' }); f({ type: 'done' });
+        await new Promise((r) => setTimeout(r, 150));
+        const m = [...log.querySelectorAll('.turn.model')], shown = (e) => !!(e && e.offsetParent);
+        const rc = m[1] && m[1].querySelector('.sayrow .copyr'); if (rc) rc.click();
+        await new Promise((r) => setTimeout(r, 30)); delete navigator.clipboard;
+        const h = log.querySelector('.work .whead'), cs = h && getComputedStyle(h);
+        return [m.length, shown(m[0].querySelector('.who')), shown(m[1].querySelector('.who')),
+                shown(m[0].querySelector('.sayrow')), shown(m[1].querySelector('.sayrow')), got,
+                !!cs && parseFloat(cs.borderTopWidth) >= 1 && h.getBoundingClientRect().width < log.clientWidth * .8]; })()''')
+    ck(one[:5] == [2, True, False, False, True], f"a reply its tool step breaks reads as one: one name, its buttons once at the end {one[:5]}")
+    ck(one[5] == ["Let me look:\n\nFound it."], f"and copy takes the whole reply, both pieces {one[5]}")
+    ck(one[6], "the tool step is a card of its own, not a grey line across the chat")
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'message', role: 'user', by: 'koi', to: 'sho', text: 'q' }) })")
     ck(pg.locator('.user.peer').count() == 1 and 'koi' in pg.inner_text('.user.peer .who').lower() and pg.inner_text('#send').strip() == 'send',
        "a line asked at another hako's pane shows as theirs, and starts no turn here")
@@ -230,6 +250,11 @@ with sync_playwright() as p:
         pg.goto(U); pg.wait_for_timeout(1500)
         ck(not errs, f"[{name}] page loads with no JS errors {errs[:2]}")
         ck(pg.locator('#tabbar').is_visible() == (name == "phone"), f"[{name}] the tab bar is a phone's only")
+        # 12-10, the user: "the go down arrow is also an oval" (a finger's 40px button floor stretched it)
+        rd = pg.evaluate("""(() => { const b = document.getElementById('tobottom'); if (!b) return null;
+            b.classList.add('show'); const r = b.getBoundingClientRect(); b.classList.remove('show');
+            return [Math.round(r.width), Math.round(r.height), matchMedia('(pointer: coarse)').matches]; })()""")
+        ck(rd and rd[0] == rd[1] and rd[0] >= (40 if rd[2] else 30), f"[{name}] the button to the newest is round, a thumb's size on a touch screen {rd}")
         ck(pg.locator('#cmodel').is_visible() == (name == "phone"), f"[{name}] the model sits in the box on a phone only (the pill row has it on a desk)")
         # 11-28 (the user, after Claude's app): on a phone the controls float over the chat as
         # pills, the bar along the bottom is a pill off the edges, the menu pushes the page aside
@@ -366,6 +391,26 @@ with sync_playwright() as p:
                            getComputedStyle(m.querySelector('code')).fontFamily.includes('monospace')];
                 u.remove(); m.remove(); return r; })()""")
             ck(ty == [True, True, True, True], f"[phone] the chat in the phone's own sans, your lines a bubble with no label, code still mono {ty}")
+            # 12-10, the user: a code block's copy was a 40 px "copy" button over the code, and a
+            # reply had no copy of its own. An icon in the block's corner; copy beside read aloud
+            cp = pg.evaluate("""(async () => {
+                const before = log.children.length, got = [];
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { got.push(t); } } });
+                esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'Here:\\n\\n```\\nls -la\\n```\\n\\nDone.' }) });
+                await new Promise((r) => setTimeout(r, 150));
+                const row = [...log.querySelectorAll('.turn.model')].pop();
+                const cb = row && row.querySelector('.codebox > .copy'), rc = row && row.querySelector('.sayrow .copyr');
+                const r = cb ? cb.getBoundingClientRect() : { width: 99, height: 99 };
+                if (cb) cb.click(); await new Promise((r) => setTimeout(r, 30));
+                if (rc) rc.click(); await new Promise((r) => setTimeout(r, 30));
+                const done = !!(rc && rc.classList.contains('done'));
+                delete navigator.clipboard;
+                while (log.children.length > before) log.lastElementChild.remove();
+                return [Math.round(r.height), Math.round(r.width), !!(cb && cb.querySelector('svg')), got, done];
+            })()""")
+            ck(cp[0] <= 28 and cp[1] <= 30 and cp[2], f"[phone] a code block's copy is a small icon in its corner ({cp[0]}x{cp[1]})")
+            ck(len(cp[3]) == 2 and cp[3][0].strip() == "ls -la" and cp[3][1] == "Here:\n\n```\nls -la\n```\n\nDone." and cp[4],
+               f"[phone] a reply has copy beside read aloud: the block copies its code, the reply its whole text {cp[3]}")
             ck(not pg.evaluate("[...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.constructor.name === 'CSSFontFaceRule'))"),
                "[phone] no font is fetched: no @font-face anywhere")
             ck(not errs, f"[phone] no JS errors {errs[:2]}")
@@ -458,6 +503,202 @@ with sync_playwright() as p:
                 return n;
             })()""")
             ck(sync > 0, f"read aloud starts speaking inside the tap, not after a wait ({sync})")
+            # 12-08, the user listening: numbers came out in another language. Only foreign
+            # voices on the list took the first of them; no list yet left the language unset
+            tongue = pg.evaluate("""(async () => {
+                const got = [], keep = [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance];
+                window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+                speechSynthesis.speak = (u) => got.push([u.lang || '', u.voice ? u.voice.lang : '']);
+                const b = document.querySelector('.turn.model .say');
+                speechSynthesis.getVoices = () => [{ name: 'a', lang: 'ar-SA', localService: true, default: true }, { name: 'j', lang: 'ja-JP', localService: true }];
+                b.click(); const foreign = got.splice(0); b.click();
+                speechSynthesis.getVoices = () => [];
+                b.click(); await new Promise((r) => setTimeout(r, 1500)); const none = got.splice(0); b.click();
+                [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance] = keep;
+                const mine = (navigator.language || 'en-US').split('-')[0];
+                const ok = (l) => l.length > 0 && l.every(([lang, v]) => lang.split('-')[0] === mine && (!v || v.split('-')[0] === mine));
+                return { foreign: ok(foreign), none: ok(none), seen: JSON.stringify([foreign[0], none[0]]) };
+            })()""")
+            ck(tongue["foreign"], f"read aloud never takes a voice in another language ({tongue['seen']})")
+            ck(tongue["none"], f"read aloud says its language before the voice list has loaded ({tongue['seen']})")
+            # 12-07, the phone: a turn came in pieces and each had to be played on its own.
+            # The button is under each reply; a tap reads from there on, and what the turn
+            # says while it reads joins, until the turn ends
+            run = pg.evaluate("""(async () => {
+                const calls = [], keep = [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance];
+                speechSynthesis.speak = (u) => { calls.push(u.text); setTimeout(() => u.onend && u.onend(), 5); };
+                speechSynthesis.getVoices = () => [{ name: 'here', lang: navigator.language || 'en-US', localService: true, default: true }];
+                window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+                const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                const msg = (t) => esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: t }) });
+                const before = log.children.length;   /* its rows go again after: later checks count the chat's */
+                setBusy(true);
+                msg('First piece.');
+                esMessage({ data: JSON.stringify({ type: 'tool_start', display: 'read_file a.txt' }) });
+                msg('Second piece.');
+                const rows = [...document.querySelectorAll('#log .turn.model')].slice(-2);
+                const bottom = rows.length === 2 && rows.every((r) => r.lastElementChild.classList.contains('sayrow') && r.lastElementChild.querySelector('.say'))
+                    && !document.querySelector('#log .who .say');
+                rows[0].querySelector('.say').click();
+                await wait(120);
+                const first = calls.slice(), waiting = voice.waiting && !!document.querySelector('.say.on');
+                msg('Third piece.');
+                await wait(120);
+                const joined = calls.slice();
+                setBusy(false);
+                const ended = !voice.from && !voice.waiting && !document.querySelector('.say.on');
+                while (log.children.length > before) log.lastElementChild.remove();
+                work = null;
+                [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance] = keep;
+                return { bottom, first, waiting, joined, ended };
+            })()""")
+            ck(run["bottom"], "read aloud: the button is under each reply, not by its name")
+            ck(run["first"] == ["First piece.", "Second piece."], f"read aloud: one tap reads the turn's pieces in order ({run['first']})")
+            ck(run["waiting"] and run["joined"] == ["First piece.", "Second piece.", "Third piece."],
+               f"read aloud: a reply that comes while it reads is read too ({run['joined']})")
+            ck(run["ended"], "read aloud: when the turn ends, so does the run")
+
+            # 12-10, Android: while it reads, the lock screen and the shade show a player
+            # with the chat's name. Pause stops the voice (Chrome there cannot pause it),
+            # play reads that part again, next and back move a part, stop ends the reading
+            mp = pg.evaluate("""(async () => {
+                const us = [], acts = {}, ms = navigator.mediaSession;
+                const keep = [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance, speechSynthesis.cancel, media.on];
+                let cancels = 0;
+                speechSynthesis.speak = (u) => us.push(u);
+                speechSynthesis.cancel = () => { cancels++; };
+                speechSynthesis.getVoices = () => [{ name: 'here', lang: navigator.language || 'en-US', localService: true, default: true }];
+                window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+                ms.setActionHandler = (a, f) => { acts[a] = f; };
+                media.on = true;
+                const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                const texts = () => us.map((u) => u.text[0]);
+                const before = log.children.length;
+                esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'A part.\\n\\nB part.\\n\\nC part.' }) });
+                const row = [...document.querySelectorAll('#log .turn.model')].pop();
+                row.querySelector('.say').click();
+                await wait(50);
+                const shown = ms.metadata && ms.metadata.artist === 'hako' && ms.metadata.title === (currentTitle() || 'reading aloud')
+                    && ms.playbackState === 'playing' && ['play', 'pause', 'nexttrack', 'previoustrack', 'stop'].every((a) => typeof acts[a] === 'function');
+                const queued = texts().join('');
+                us[0].onstart();
+                acts.nexttrack(); us[3].onstart();
+                const next = texts().join('') === 'ABCBC' && cancels === 1;
+                acts.pause();
+                const paused = ms.playbackState === 'paused' && cancels === 2 && !!document.querySelector('.say.on');
+                acts.play();
+                const again = texts().slice(5).join('') === 'BC' && ms.playbackState === 'playing';
+                us[5].onstart(); acts.previoustrack();
+                const back = texts().slice(7).join('') === 'ABC';
+                us[2].onend();                              /* a queue that was stopped ends: the reading goes on */
+                const stale = !!document.querySelector('.say.on');
+                acts.stop();
+                const stopped = !document.querySelector('.say.on') && ms.metadata === null && ms.playbackState === 'none' && acts.play === null;
+                while (log.children.length > before) log.lastElementChild.remove();
+                [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance, speechSynthesis.cancel, media.on] = keep;
+                delete ms.setActionHandler;
+                return { shown, queued, next, paused, again, back, stale, stopped, seen: texts().join('') };
+            })()""")
+            ck(mp["shown"] and mp["queued"] == "ABC", f"read aloud on Android: a player with the chat's name, every button wired ({mp})")
+            ck(mp["next"] and mp["back"], f"read aloud on Android: next and back move a part ({mp['seen']})")
+            ck(mp["paused"] and mp["again"], f"read aloud on Android: pause stops the voice, play reads that part again ({mp['seen']})")
+            ck(mp["stale"] and mp["stopped"], "read aloud on Android: a stopped queue's end is ignored; stop ends the reading and the player")
+
+        # 12-07, the phone: a way back to the newest from up the chat; an app edge in the
+        # page's own color; a picture behind the chat that shows, and a GIF that moves
+        tb = pg.evaluate("""(async () => {
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            const before = log.children.length, b = document.getElementById('tobottom');
+            if (!b) return { atEnd: false, up: false, lit: false, down: false };
+            for (let i = 0; i < 30; i++) esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'line ' + i + '\\n\\nmore words to fill the chat' }) });
+            await wait(100);
+            const atEnd = !b.classList.contains('show');
+            log.scrollTop = 0; log.dispatchEvent(new Event('scroll')); await wait(250);
+            const up = b.classList.contains('show') && !b.classList.contains('new');
+            esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'one more' }) }); await wait(100);
+            const lit = b.classList.contains('new');
+            b.click(); await wait(900);
+            const down = log.scrollHeight - log.scrollTop - log.clientHeight < 40 && !b.classList.contains('show') && follow;
+            while (log.children.length > before) log.lastElementChild.remove();
+            return { atEnd, up, lit, down };
+        })()""")
+        ck(tb["atEnd"] and tb["up"], f"to the newest: no button at the bottom, one once scrolled up ({tb})")
+        ck(tb["lit"], "to the newest: it lights when more comes in below")
+        ck(tb["down"], "to the newest: a tap goes down and follows again")
+        ring = pg.evaluate("""(() => {
+            const cs = getComputedStyle(document.getElementById('tobottom'));
+            const rgb = (c) => (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number);
+            const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+            const a = lum(cs.borderTopColor), b = lum(cs.backgroundColor);
+            return [Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10, parseFloat(cs.borderTopWidth)];
+        })()""")
+        ck(ring[0] >= 3 and ring[1] >= 1, f"to the newest: a ring that stands out from the button (contrast {ring[0]}, {ring[1]}px)")
+        # 12-09, an idea from the field (OpenCode's find in session): on a phone, the way
+        # back to a line said an hour ago
+        fd = pg.evaluate("""(async () => {
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            const before = log.children.length, btn = document.getElementById('find-btn');
+            if (!btn) return { ok: false };
+            for (let i = 0; i < 24; i++) esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: (i % 6 === 0 ? 'the walrus said hello ' : 'filler words ') + i + '\\n\\nmore lines to fill the chat' }) });
+            await wait(150);
+            log.scrollTop = log.scrollHeight; log.dispatchEvent(new Event('scroll')); await wait(100);
+            btn.click(); await wait(50);
+            const f = document.getElementById('find');
+            const bar = !document.getElementById('findbar').hidden && document.activeElement === f && document.querySelector('header').classList.contains('finding');
+            f.value = 'Walrus'; f.dispatchEvent(new Event('input')); await wait(300);
+            const count = document.getElementById('fcount').textContent;
+            const inView = (r) => { const b = r.getBoundingClientRect(), lb = log.getBoundingClientRect(); return !!r && b.top >= lb.top && b.bottom <= lb.bottom; };
+            const newest = finder.at === finder.hits.length - 1 && inView(finder.hits[finder.at]);
+            f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(100);
+            const older = document.getElementById('fcount').textContent;
+            document.getElementById('find-up').click(); document.getElementById('find-up').click(); await wait(100);
+            const far = document.getElementById('fcount').textContent === '1 of 4' && inView(finder.hits[finder.at]) && !follow;
+            const painted = !window.CSS || !CSS.highlights || (!!CSS.highlights.get('find') && CSS.highlights.get('find').size === finder.hits.length);
+            const untouched = !log.querySelector('mark') && log.textContent.includes('the walrus said hello 6');
+            f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(50);
+            const closed = document.getElementById('findbar').hidden && !document.querySelector('header').classList.contains('finding')
+                && (!window.CSS || !CSS.highlights || CSS.highlights.get('find').size === 0);
+            while (log.children.length > before) log.lastElementChild.remove();
+            return { ok: true, bar, count, newest, older, far, painted, untouched, closed };
+        })()""")
+        ck(fd["ok"] and fd["bar"] and fd["count"] == "4 of 4" and fd["newest"], f"find in this chat: the header turns into a find bar, counts the matches (any case), shows the newest ({fd})")
+        ck(fd.get("older") == "3 of 4" and fd.get("far"), "find in this chat: enter and the up arrow step back to older matches, each brought into view")
+        ck(fd.get("painted") and fd.get("untouched") and fd.get("closed"), "find in this chat: matches are painted over the chat, never written into it, and esc clears them")
+        ck(pg.evaluate("getComputedStyle(document.documentElement).backgroundColor === getComputedStyle(document.body).backgroundColor"),
+           "the page's root wears its ground, so no host color shows at an edge")
+        with pg.expect_file_chooser() as fc:
+            pg.evaluate("pickBackdropImage()")
+        gif = os.path.join(W, "wall.gif")
+        one = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+        pad = b"\x21\xfe" + (b"\xff" + b"x" * 255) * 13600 + b"\x00"    # a comment block: 3.5 MB, past the old 2 MB keep (12-10)
+        open(gif, "wb").write(one[:19] + pad + one[19:])
+        fc.value.set_files(gif); pg.wait_for_timeout(1200)
+        kept = lambda: pg.evaluate("""(async () => { const v = await mediaGet('backdrop').catch(() => null);
+            const img = getComputedStyle(document.getElementById('backdrop')).getPropertyValue('--bd-img').trim();
+            return [v ? v.type : '', v ? v.buf.byteLength : 0, img.slice(0, 10)]; })()""")
+        k = kept()
+        ck(k[0] == "image/gif" and k[1] > 3.4e6 and k[2] == 'url("blob:',
+           "a 3.5 MB GIF behind the chat is kept as the file it is, so it moves (%s)" % k)
+        f = pg.evaluate("getComputedStyle(document.getElementById('backdrop'), '::before').filter + ' ' + getComputedStyle(document.getElementById('backdrop'), '::before').opacity")
+        ck("grayscale" not in f and float(f.split()[-1]) >= .45, f"a picture behind the chat shows in its own colors ({f})")
+        pg.reload(); pg.wait_for_timeout(1500); k = kept()
+        ck(k[0] == "image/gif" and k[2] == 'url("blob:', "and it is still there after a reload (%s)" % k)
+        # the iPhone app picks it natively (a page's picker hands over a still JPEG of a GIF)
+        pg.evaluate("""(b64) => { window.webkit = { messageHandlers: { pick: { postMessage: () => setTimeout(() => window.hakoPicked(b64, 'image/gif'), 50) } } }; pickBackdropImage(); }""",
+                    base64.b64encode(one[:19] + pad[:200000] + b"\x00" + one[19:]).decode())
+        pg.wait_for_timeout(1200); k = kept()
+        ck(k[0] == "image/gif" and 1e5 < k[1] < 3e5 and k[2] == 'url("blob:', "the app's own picker hands its GIF over whole (%s)" % k)
+        # 12-10, the user's phone: its picture was still the one an older page kept as a data URL
+        # in localStorage (the file store empty), megabytes of text in a CSS property, and the
+        # GIF looked still. On start it moves into the file store and shows through a blob: URL
+        pg.evaluate("""async (b64) => { await mediaPut('backdrop', null); setBackdropFile(null);
+            localStorage.setItem('hako-backdrop', 'data:image/gif;base64,' + b64); settings.backdrop = 'image'; saveSettings(); }""",
+                    base64.b64encode(one[:19] + pad[:300000] + b"\x00" + one[19:]).decode())
+        pg.reload(); pg.wait_for_timeout(1800); k = kept()
+        old = pg.evaluate("localStorage.getItem('hako-backdrop')")
+        ck(k[0] == "image/gif" and 2e5 < k[1] < 4e5 and k[2] == 'url("blob:' and old is None,
+           "a picture an older page kept as text moves into the file store on start and shows as a file (%s, left in localStorage: %s)" % (k, old is not None))
+        pg.evaluate("delete window.webkit; mediaPut('backdrop', null); setBackdropFile(null); settings.backdrop = 'none'; saveSettings(); paintBackdrop()")
         # a reply still streaming wore "hako", then its hako's name once done (12-01)
         idle(pg); pg.fill('#input', 'DRIP please'); pg.click('#send')
         pg.wait_for_selector('.turn.model.live', timeout=20000)
@@ -465,6 +706,13 @@ with sync_playwright() as p:
         pg.wait_for_function("!document.querySelector('.turn.model.live')", timeout=30000); pg.wait_for_timeout(500)
         fw = pg.evaluate("(() => { const m = [...document.querySelectorAll('.turn.model .who')].pop(); return m ? m.textContent.trim() : ''; })()")
         ck(lw and lw == fw, f"a reply streaming in wears the name it ends with ({lw!r} then {fw!r})")
+        # 12-11, the user: "bubbles are the way to go ... so you can really tell what's yours".
+        # The desktop drew your line as a labelled box (YOU, 12 px corners); a bubble now, as on a phone
+        ub = pg.evaluate("""(() => { const u = [...document.querySelectorAll('#log .turn.user:not(.peer)')].pop(), cs = getComputedStyle(u);
+            return [parseFloat(cs.borderTopLeftRadius) >= 16 && parseFloat(cs.borderBottomRightRadius) < 10, !u.querySelector('.who').offsetParent,
+                    cs.backgroundColor !== getComputedStyle(document.body).backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)',
+                    (() => { const L = u.parentElement, r = L.getBoundingClientRect().right - parseFloat(getComputedStyle(L).paddingRight); return u.getBoundingClientRect().right > r - 8; })()]; })()""")
+        ck(ub == [True, True, True, True], f"[desktop] your line is a filled bubble at the right with no label {ub}")
         ck(pg.locator('#pills .pill').count() == 3 and "hako-sho" in pg.inner_text('#pills') and "ask" in pg.inner_text('#pills'),
            f"under the composer: folder, model and mode ({pg.inner_text('#pills')!r})")
         pg.wait_for_timeout(800)
@@ -634,6 +882,78 @@ with sync_playwright() as p:
            "sending it gives the message [image #1], keeps the png in hako's images dir, and clears the tray (%s)" % imgs)
         ck(not os.path.exists(PROJ + "/image.png") and not any(f.startswith("pasted-") for f in os.listdir(PROJ)),
            "and puts nothing in the project folder")
+        # 12-08, the user walking: listen while looking at something else. In the iPhone app
+        # the phone's own speech reads (the app's "say" handler), handed the rest of the chat at once
+        nat = b.new_page(viewport=vp)
+        nat.add_init_script("window.__said = []; window.webkit = { messageHandlers: { say: { postMessage: (m) => window.__said.push(JSON.parse(JSON.stringify(m))) } } };")
+        nat.goto(U); nat.wait_for_timeout(1500)
+        nv = nat.evaluate("""(async () => {
+            const before = log.children.length;
+            for (const t of ['first reply here', 'second reply here', 'third one']) esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: t }) });
+            await new Promise((r) => setTimeout(r, 100));
+            const rows = [...log.children].slice(before).filter((c) => c.querySelector('.sayrow .say'));
+            if (rows.length < 3) return { n: rows.length };
+            window.__said.length = 0;
+            rows[0].querySelector('.sayrow .say').click();
+            const said = window.__said.slice(), all = said[0] ? said[0].parts.join(' ') : '';
+            const one = said.length === 1 && said[0].op === 'say' && all.includes('first reply') && all.includes('third one') && !!said[0].lang;
+            const on = !!voice.btn;
+            if (window.hakoSaid) window.hakoSaid(said[0] ? said[0].gen : -1);
+            const ended = !voice.btn;
+            rows[1].querySelector('.sayrow .say').click(); rows[1].querySelector('.sayrow .say').click();
+            const stopped = window.__said.length > 1 && window.__said[window.__said.length - 1].op === 'stop';
+            return { one, on, ended, stopped, n: said.length };
+        })()""")
+        nat.close()
+        ck(nv.get('one') and nv.get('on'), f"in the app, read aloud hands the phone the rest of the chat in one go ({nv})")
+        ck(nv.get('ended') and nv.get('stopped'), "the app says when it is done reading, and a second tap stops it")
+        # 12-08, the user: "jump back into exactly where you were". A reload (the app's restart)
+        # came back at the bottom
+        pg.set_viewport_size({'width': vp['width'], 'height': 420}); pg.wait_for_timeout(400)
+        p0 = pg.evaluate("""(() => { const l = log; if (l.scrollHeight - l.clientHeight < 200) return null;
+            l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) / 3); l.dispatchEvent(new Event('scroll'));
+            const t = l.getBoundingClientRect().top, a = [...l.children].find((c) => c.getBoundingClientRect().bottom > t + 1);
+            return { text: a.textContent.slice(0, 60), off: Math.round(t - a.getBoundingClientRect().top) }; })()""")
+        pg.wait_for_timeout(700)
+        pg.reload(); pg.wait_for_timeout(2500)
+        p1 = pg.evaluate("""(() => { const l = log, t = l.getBoundingClientRect().top, a = [...l.children].find((c) => c.getBoundingClientRect().bottom > t + 1);
+            return { text: a ? a.textContent.slice(0, 60) : '', off: a ? Math.round(t - a.getBoundingClientRect().top) : -1,
+                bottom: l.scrollHeight - l.scrollTop - l.clientHeight < 40 }; })()""")
+        ck(bool(p0) and p1['text'] == p0['text'] and abs(p1['off'] - p0['off']) < 4 and not p1['bottom'],
+           f"a reload comes back on the line being read, not at the bottom ({p0} {p1})")
+        pg.set_viewport_size(vp); pg.wait_for_timeout(300)
+        # 12-08, the user: back in the app the chat blinked, dropped to the bottom, and reading
+        # stopped. A reconnect replays into a chat out of sight, swapped in on the same line
+        if pg.evaluate("typeof speechSynthesis") != "undefined":
+            rc = pg.evaluate("""(async () => {
+                const wait = (ms) => new Promise((r) => setTimeout(r, ms)), shown = () => document.getElementById('log');
+                const msgs = []; for (let i = 0; i < 24; i++) msgs.push(JSON.stringify({ type: 'message', role: 'ai', text: 'row ' + i + ' of the reconnect\\n\\nwords to make it tall' }));
+                for (const d of msgs) esMessage({ data: d });
+                await wait(300);
+                const find = () => [...shown().children].find((c) => c.textContent.includes('row 8 of the reconnect'));
+                const a = find();
+                shown().scrollTop += a.getBoundingClientRect().top - shown().getBoundingClientRect().top + 10;
+                shown().dispatchEvent(new Event('scroll')); await wait(100);
+                const at0 = a.getBoundingClientRect().top - shown().getBoundingClientRect().top;
+                const keep = [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance, speechSynthesis.cancel];
+                let cancelled = 0;
+                speechSynthesis.speak = () => {}; speechSynthesis.cancel = () => { cancelled++; };
+                speechSynthesis.getVoices = () => [{ name: 'here', lang: navigator.language || 'en-US', localService: true, default: true }];
+                window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+                a.querySelector('.sayrow .say').click(); cancelled = 0;
+                esOpen();
+                const kept = shown().children.length > 20;
+                for (const d of msgs) esMessage({ data: d });
+                await wait(600);
+                const b = find(), at1 = b ? b.getBoundingClientRect().top - shown().getBoundingClientRect().top : 1e9;
+                const reading = !!voice.btn && voice.btn.isConnected && cancelled === 0;
+                voice.stop();
+                [speechSynthesis.speak, speechSynthesis.getVoices, window.SpeechSynthesisUtterance, speechSynthesis.cancel] = keep;
+                return { kept, same: !!b && b !== a && Math.abs(at1 - at0) < 3, at0: Math.round(at0), at1: Math.round(at1), reading };
+            })()""")
+            ck(rc['kept'], f"a reconnect keeps the chat up while it catches up, no blink ({rc})")
+            ck(rc['same'], "and swaps the caught-up chat in on the same line")
+            ck(rc['reading'], "and reading aloud goes on through it")
         ck(not errs, f"no JS errors through the whole session {errs[:2]}")
     b.close()
 srv.kill()
