@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.5-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.5"/>
+  <img src="https://img.shields.io/badge/version-v0.2.6-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.6"/>
   <img src="https://img.shields.io/badge/license-GPL--3.0-ece7da?style=flat-square&labelColor=14130f" alt="GPL-3.0"/>
   <img src="https://img.shields.io/badge/UI-single%20file-ece7da?style=flat-square&labelColor=14130f" alt="single file UI"/>
   <img src="https://img.shields.io/badge/deps-none-ece7da?style=flat-square&labelColor=14130f" alt="no dependencies"/>
@@ -305,13 +305,13 @@ Working on the UI itself:
 
 ```sh
 make dev        # run the agent with the UI served off disk: edit, reload, no rebuild
-make embed      # index.html -> ../hako-code/hako_web.h (what the binary carries)
-make build      # embed, then rebuild the agent
 ```
 
-Or from hako-code: `./hako --serve --web ../hako-studio` serves this checkout, and
-`make WEB=1` embeds it. A plain `make` there builds the agent without the UI; `hako --serve`
-then answers `503` and says which of the two to use.
+Or from hako-code: `./hako --serve --web ../hako-studio` serves this checkout. The binary
+carries one named release of this page, which hako-code takes on its own with
+`make studio TAG=v...`, so an edit here never changes that repo. `make WEB=1` there builds
+it in; a plain `make` builds the agent without the UI, and `hako --serve` then answers `503`
+and says what to do.
 
 <p align="center"><sub><b>—— III ——</b></sub></p>
 

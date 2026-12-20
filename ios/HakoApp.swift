@@ -16,9 +16,9 @@ struct HakoApp: App {
 	var body: some Scene {
 		WindowGroup {
 			ZStack {
-				Color(red: 0.075, green: 0.071, blue: 0.035).ignoresSafeArea()
+				shell.ground.ignoresSafeArea()      // the page's own ground, under the status bar too
 				if let url = shell.pageURL {
-					WebView(url: url)
+					WebView(url: url, shell: shell)
 						.ignoresSafeArea(.container, edges: .bottom)
 				} else {
 					ChooseFolder { shell.pickFolder() }
@@ -32,6 +32,21 @@ struct HakoApp: App {
 // MARK: - shell state
 
 final class Shell: NSObject, ObservableObject, UIDocumentPickerDelegate {
+	/// The page's theme color (its theme-color meta), kept for the next launch. A fixed near
+	/// black sat under the status bar and showed at the top in light themes (12-07)
+	@Published var ground = Shell.savedGround()
+	static func savedGround() -> Color {
+		if let a = UserDefaults.standard.array(forKey: "ground") as? [Double], a.count == 3 {
+			return Color(red: a[0], green: a[1], blue: a[2])
+		}
+		return Color(red: 0.075, green: 0.071, blue: 0.035)
+	}
+	func setGround(_ c: UIColor) {
+		var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+		guard c.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+		UserDefaults.standard.set([Double(r), Double(g), Double(b)], forKey: "ground")
+		ground = Color(red: Double(r), green: Double(g), blue: Double(b))
+	}
 	@Published var pageURL: URL?
 	private let server = FolderServer()
 
@@ -122,14 +137,28 @@ struct ChooseFolder: View {
 
 struct WebView: UIViewRepresentable {
 	let url: URL
+	let shell: Shell
+
+	final class Coordinator { var tint: NSKeyValueObservation? }
+	func makeCoordinator() -> Coordinator { Coordinator() }
 
 	func makeUIView(context: Context) -> WKWebView {
 		let cfg = WKWebViewConfiguration()
 		cfg.allowsInlineMediaPlayback = true
 		let w = WKWebView(frame: .zero, configuration: cfg)
 		w.isOpaque = false
-		w.backgroundColor = .black
+		w.backgroundColor = UIColor(shell.ground)
 		w.scrollView.contentInsetAdjustmentBehavior = .never
+		if #available(iOS 15.0, *) {                 // the page says its ground in theme-color
+			context.coordinator.tint = w.observe(\.themeColor, options: [.initial, .new]) { [weak shell] w, _ in
+				guard let c = w.themeColor else { return }
+				DispatchQueue.main.async {
+					w.backgroundColor = c
+					w.underPageBackgroundColor = c
+					shell?.setGround(c)
+				}
+			}
+		}
 		w.load(URLRequest(url: url))
 		return w
 	}

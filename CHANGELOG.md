@@ -1,8 +1,51 @@
 # Changelog
 
 All notable changes to hako studio (the browser workspace). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-The page ships two ways: hosted at hako.mithraeum.studio (built nightly from hako-code `main`) and
+The page ships two ways: hosted at hako.mithraeum.studio (built from the hako-code release `agent.pin` names) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
+
+## [v0.2.6] - 2026-12-20
+
+### changed
+- the site builds the agent from the hako-code release `agent.pin` names, checked by its sha256, instead of hako-code's `main`. A code push (and a nightly rebuild) changed the live site with no studio change, and a studio release could not be built the same again. this release builds hako-code v0.4.8. `make pin TAG=v...` moves it; a checkout next door still wins for local builds, and says which version it is
+- nothing here writes into hako-code any more: `make embed` and `make build` are gone, since hako-code takes a named release of this page on its own (`make studio TAG=v...` there), and `make check` says which release `hako --serve` carries instead of failing until the page was copied in. `make dev` still serves this checkout off disk
+- the editor's theme list is taken on purpose (`make themes`): a theme hake has and this page does not is a note in `make test`, not a failure
+- read aloud sits under each reply, where reading it ends. A tap reads from that reply to the end of the chat, so a turn that came in pieces is heard in one go, and a reply the turn writes while it reads is read too, until the turn ends. Tap again to stop
+- with read aloud on for every reply, a new reply waits for the one being read instead of cutting it off
+- code lists its sessions as rows of their own: each one says the chat open there, then its folder and computer, with its mark (asking, working, finished) at the right, and the open one has a menu to rename it. A folder's other chats are no longer listed under it: a session shares the chat its terminal has open, and tapping another only got a refusal
+- on a phone, chat and code are the bottom bar's alone: the menu no longer has the same switch at its top. A wider window keeps it there
+- your image behind the chat shows in its own colors under a veil of the theme's ground, light or dark, instead of grey at a fifth of its strength, and a GIF keeps moving. The picture is kept as a file in the browser's storage, not as text in its settings, so a GIF up to 24 MB fits (a bigger one is kept still, and says so), and in the iPhone app it comes from the app's own photo picker: the page's picker hands over a still JPEG of an animated GIF
+
+### added
+- a reply its tool step breaks reads as one reply: one name over it, its read aloud and copy once, at its end, reading and copying all of it. The step is a card of its own instead of a grey line like the text around it
+- `tools/apart-test.sh` (in `make test`): the pinned hako.c is fetched and anything else refused, no build fetches hako-code's main or redeploys without a studio change, and an older page in hako-code or a new editor theme is not a failure
+- find in this chat: the magnifier in the header (or ctrl+f, cmd+f on a Mac) turns the header into a find bar. It counts the matches, starts at the newest, and enter or the up arrow steps back to older ones, each brought into view. Matches are painted over the chat, never written into it, and rows that come in while it is open are searched too
+- each chat keeps the line being read, across switching chats, a reload and the app's restart: back in it, it is on that line, not at the bottom
+- in the iPhone app, read aloud goes on with the app in the background: the phone's own speech reads, handed the rest of the chat at once
+- the iPhone app's menu lists every chat at once: each session open on one of your computers (remote on), with its chat, folder and computer, above the phone's own chats from every folder, in chat and in code alike, as Claude's app does. A phone chat opens on the phone, in its own folder. Studio in a browser keeps chat and code apart
+- your lines are a filled bubble at the right with no label on every screen, as Claude has it: the desktop drew them as a labelled box, and the phone's bubble was faint
+- copy under each reply, beside read aloud: the whole reply as it was written, markdown and all
+- code's sessions say what they are: each row is the chat open there, learned from the session itself (kept for the next launch), over its folder and computer, with its mark, on the code landing and in the menu alike. A session with nothing said yet says no messages yet
+- read aloud shows as a player while it reads, on Android's lock screen and notification shade: the chat's name, pause and play, the next or the last part, stop. Chrome gives those only to a page playing sound, so a silent track runs under the voice, and since Chrome there cannot pause speech, play reads that part again. The page also hands the iPhone app the chat's name for its own
+- a button back to the newest, by the composer's corner, once the chat is scrolled up a way: a ringed circle that lights when more comes in below, a thumb's size on a touch screen
+
+### fixed
+- a tap on a session on the code landing only moved a check mark (where typing would go); it opens the session now. Typing there still goes to one, named in the box, and its folder pill picks another. The list could also shrink under the composer until the third session was cut in half: it is as tall as its sessions now (up to about half the screen, then it scrolls), with the room under the composer, empty on code's landing, given to it. Each row's folder sat centered under its name (the greeting's style leaked in); it sits under the name
+- the page slid aside by the menu on a phone went black over a picture behind the chat; the picture stays
+- files in a code session showed the computer's whole path (/ Users ... Code proj), a ../ out of the folder and a home button. It starts at the shared folder now, nothing above it, and its box only names a new folder there. The phone's own chat the same: its folder (or the browser's workspace), never / above it, and no home button that led to /workspace hako always kept a device inside the folder; the page no longer suggests otherwise
+- a picture an older page kept as text in localStorage moves into the file store on start and shows as a file, as one picked now is
+- on a phone the picture behind the chat is as tall as the screen, not the window, so the keyboard no longer resizes it
+- a code block's copy is a small icon in its corner instead of the word on a 40 px touch button over the code
+- on a phone that changed networks (out of Wi-Fi, onto cellular), the stream to the computer died without a word and the page waited for its 40 s silence mark: back in the app, what was said meanwhile took 24 s to show, and a line sent on it 45 s to be answered. Back in front, and with each line sent, the page now asks the computer for something small, and if nothing comes back within 3 s it connects again at once: 4.5 s for both on a 300 ms line
+- a reload in a code session showed the greeting for a second before the chat came in. The greeting waits until the chat turns out to be empty
+- in a chat a terminal shares, new (and `:session new`, `:resume`, `:sessions clear` typed in) went to the computer, which refused it, and the phone showed nothing of it. It sends nothing now and says a new chat starts at that terminal
+- back from the background, the chat was wiped and drawn again from the top: it blinked and dropped the reader at the bottom. The catch-up is drawn out of sight now and swapped in on the same line
+- reading aloud stopped whenever the chat was drawn again (a reconnect, switching chats, a replayed line); it goes on now, and a run that waited on one reply picks up the next
+- read aloud could read numbers in another language: with no voice in yours it took the first on the list (on an iPhone, Arabic), and before the list loaded it said no language at all. It always says yours now, and uses no voice from another
+- the iPhone app showed black at the top in light themes: its own ground under the status bar was a fixed near black. It takes the page's color now, remembered for the next launch, with the status bar's text to match
+- a reply streamed in as raw text (`**`, `##`, code fences showing) and turned into markdown only when it was done, and the chat jumped by the difference. It is drawn as markdown while it streams, at most once a frame, so the finished reply takes its place without moving anything
+- a second after a chat caught up (a reload, opening the app, a reconnect), every row blinked and moved 5 px at once: the rise each new row has was held during the replay and then started on all of them together. Rows drawn during the replay stay still
+- the thinking line under a reply was removed when the turn ended, which pulled the chat down by its height. Under a reply it is hidden; it still shows while hako thinks or runs tools
 
 ## [v0.2.5] - 2026-12-06
 

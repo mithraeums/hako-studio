@@ -164,6 +164,12 @@ with sync_playwright() as p:
     if pg.locator('.modal').count(): pg.locator('.modal button').last.click()
     ck(pg.locator('#modes').count() == 1 and pg.locator('#modes').get_attribute('hidden') is None,
        "page: signed out, the menu still offers chat · code (a home-screen app starts with nothing stored)")
+    pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(400)
+    pg.click('#tab-recents'); pg.wait_for_timeout(600)             # the menu, open over the page
+    ck(pg.locator('#btn-search').is_visible() and pg.locator('#modes').is_hidden()
+       and pg.locator('#tab-code').is_visible() and pg.locator('#tab-chat').is_visible(),
+       "page: on a phone chat and code are the bottom bar's, the open menu does not offer them twice (12-10, the user)")
+    pg.evaluate("closeNav()"); pg.set_viewport_size({'width': 1280, 'height': 800}); pg.wait_for_timeout(300)
     pg.evaluate("document.getElementById('mode-code').click()")
     pg.wait_for_selector('.modal button:has-text("sign in with a passkey")', timeout=10000)
     sheet = pg.locator('.modal').inner_text()
@@ -193,14 +199,42 @@ with sync_playwright() as p:
     ck(fh.lower().startswith('files') and pg.locator('.modal button:has-text("open this folder")').count() == 0 and pg.locator('#mode-code.on').count() == 1
        and pg.locator('#wordmark').get_attribute('aria-label') == 'code',
        "page: in code, files stays inside the folder (no open another); the menu says code (%r)" % fh)
+    # 12-10, the user: files showed the computer's whole path (/ Users ... Code proj) and a ../
+    # out of it, "which I just feel isn't that safe". From the shared folder down, nothing above
+    fs = pg.evaluate("""(() => { const m = document.querySelector('.modal'), cr = [...m.querySelectorAll('.crumbs:not(.places) .crumb')].map((b) => b.textContent);
+        const rows = [...m.querySelectorAll('.opt, button')].map((b) => b.textContent.trim());
+        return [cr, rows.includes('../'), rows.includes('home'), m.querySelector('h2').textContent, m.innerText.includes('/Users') || m.innerText.includes(HOME_HINT)]; })()""".replace("HOME_HINT", repr(os.path.basename(W))))
+    ck(fs[0][:1] == ["proj"] and "/" not in fs[0] and not fs[1] and not fs[2] and fs[3] == "files \u00b7 proj" and not fs[4],
+       "page: in code, files starts at the shared folder: no path above it, no ../ out, no home %s" % fs)
     pg.locator('.modal button:has-text("close")').last.click(); pg.wait_for_timeout(300)
     ck("proj" in pg.inner_text('#project-list'), "page: the menu lists the project (the shared folder)")
-    ck(pg.locator('#here').is_hidden(), "page: in a session, only that live session shows, not the folder's past chats")
-    nest = pg.evaluate("""(() => {
-        const f = document.querySelector('#project-list .sess.cur'), bg = f && getComputedStyle(f).backgroundColor;
-        return [!!f && f.nextElementSibling === document.getElementById('here'), bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent'];
+    pg.wait_for_timeout(1500)
+    # an older chat in the folder (written now, so the desk's hako did not resume it), for "earlier in proj"
+    _t = int(time.time()) - 3 * 86400
+    open(HOME + "/.hako/projects/" + slug + "/sessions/%08x0001.jsonl" % _t, "w").write(
+        '{"ts":%d,"role":"user","content":"an earlier chat in proj"}\n{"ts":%d,"role":"assistant","content":"an earlier answer"}\n' % (_t, _t + 5))
+    pg.evaluate("loadSessions()"); pg.wait_for_timeout(2000)
+    flat = pg.evaluate("""(() => {
+        const b = document.querySelector('#project-list .sess.cur'), here = document.getElementById('here');
+        const nm = b && b.querySelector('.nm'), sub = b && b.querySelector('.sub');
+        const bg = b && getComputedStyle(b.closest('.sessrow') || b).backgroundColor;
+        return [!!nm && !!sub && !!nm.textContent && (nm.textContent === 'proj' || sub.textContent.includes('proj')) && sub.textContent.length > 0,
+            !document.querySelector('#project-list #here') && here.getClientRects().length === 0,
+            !document.getElementById('recents').textContent.includes('an earlier chat in proj'),
+            !!bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent',
+            nm ? nm.textContent : '', sub ? sub.textContent : '', bg, document.body.className, here.hidden, (here.parentNode || {}).id,
+            JSON.stringify({ shared: state.shared, remote: state.remote, rid: typeof REMOTE_ID === 'string' ? REMOTE_ID.slice(0, 6) : '' })];
     })()""")
-    ck(nest == [True, True], "page: the open folder holds its chats, and only the chat is highlighted %s" % nest)
+    ck(flat[:4] == [True] * 4, "page: code lists sessions as Claude's app does: the open one by its chat, then folder and computer, highlighted; "
+       "a folder's other chats are not listed, a phone cannot open them in a shared session (12-10) %s" % flat)
+    # 12-10, the user: the terminal said "not from a remote device" for every tap on new; the
+    # phone showed nothing. In a chat a terminal shares, new sends nothing and says why
+    nw = pg.evaluate("""(async () => { const sent = [], keep = window.quietSlash;
+        window.quietSlash = (c) => { sent.push(c); return Promise.resolve(); };
+        document.getElementById('btn-new').click(); await new Promise((r) => setTimeout(r, 300));
+        window.quietSlash = keep;
+        return [state.shared === true, sent, (document.getElementById('meta') || {}).textContent || '', document.getElementById('log').innerText.includes('a new chat starts there')]; })()""")
+    ck(nw[0] and nw[1] == [] and nw[3], "page: in a chat its terminal shares, new sends nothing and says a new chat starts at the terminal %s" % nw)
     # a device with no way to sign itself out can be cleared from another one
     dead = pg.evaluate("""(async () => { const out = [];
         for (let i = 0; i < 2; i++) { const pub = hex(hk.random(32)); out.push((await relay.req('POST', '/v1/bind', pub)).status); }
@@ -254,7 +288,7 @@ with sync_playwright() as p:
     try:
         pg.click('.ask:not(.settled) button.primary', timeout=20000)
         pg.wait_for_timeout(2500)
-        log = open([os.path.join(dp, f) for dp, _, fs in os.walk(HOME + "/.hako/projects") for f in fs if f.endswith(".jsonl")][0]).read()
+        log = open(max([os.path.join(dp, f) for dp, _, fs in os.walk(HOME + "/.hako/projects") for f in fs if f.endswith(".jsonl")], key=os.path.getmtime)).read()
         ck("approval answered on a remote device" in log and "worked for" in pg.inner_text('#log').split('TOOL please')[-1],
            "page: the tool asks here, is approved here, and the turn finishes")
         ck(not pg.locator('.thinking').count(), "page: and no thinking after that turn either")
@@ -264,7 +298,7 @@ with sync_playwright() as p:
     try:
         pg.click('.ask:not(.settled) button:has-text("blue")', timeout=20000)
         pg.wait_for_timeout(2500)
-        log = open([os.path.join(dp, f) for dp, _, fs in os.walk(HOME + "/.hako/projects") for f in fs if f.endswith(".jsonl")][0]).read()
+        log = open(max([os.path.join(dp, f) for dp, _, fs in os.walk(HOME + "/.hako/projects") for f in fs if f.endswith(".jsonl")], key=os.path.getmtime)).read()
         ck("choice answered on a remote device" in log, "page: the computer's question is answered from here")
     except Exception as e:
         ck(False, "page: the computer's question is answered from here (%s)" % str(e)[:60])
@@ -278,7 +312,22 @@ with sync_playwright() as p:
     pg.click('#send'); pg.wait_for_timeout(3000)
     ck(pg.inner_text('#send').strip() == 'send', "page: stop ends the turn")
     ck(until(rb"interrupted", 5) is not None, "desktop: the turn was interrupted")
-    pg.reload(); pg.wait_for_timeout(4000)
+    # the folder list answers late (a phone on a slow line): chats must not show loose meanwhile
+    pg.add_init_script("""(() => { if (!sessionStorage.getItem('slowdev')) return; sessionStorage.removeItem('slowdev');
+        const f = window.fetch; window.fetch = (u, o) => String(u).includes('/v1/devices') ? new Promise((r) => setTimeout(r, 2000)).then(() => f(u, o)) : f(u, o); })()""")
+    pg.evaluate("sessionStorage.setItem('slowdev', '1')")
+    pg.reload()
+    loose = pg.evaluate("""(async () => { let seen = 0, empty = 0;     /* a chat row loose beside the folders, or "no chats" over a folder that has some */
+        for (let i = 0; i < 180; i++) { const h = document.getElementById('here');
+            if (document.body.classList.contains('code') && h && document.getElementById('projects').hidden && h.getClientRects().length && h.querySelector('.sessrow')) seen++;
+            const n = document.querySelector('#sessions .note'); if (n && n.getClientRects().length && /no chats/.test(n.textContent)) empty++;
+            await new Promise((r) => setTimeout(r, 20)); }
+        return [seen, empty]; })()""")
+    pg.wait_for_timeout(1000)
+    after = [pg.locator('#projects + #here').count(), pg.locator('#here .sess').count(), pg.locator('#here').is_visible(),
+             pg.locator('#project-list .sess.cur .sub').count()]
+    ck(loose == [0, 0] and after[0] == 1 and (after[2] or after[1] == 0) and after[3] == 1,
+       "page: after a reload the earlier chats wait for the sessions above them, never loose or \"no chats\" while it loads (%s %s)" % (loose, after))
     ck(pg.inner_text('#send').strip() == 'send' and not pg.locator('.thinking').count(), "page: after a reload, not stuck thinking")
     ck(not pg.evaluate("performance.getEntriesByType('resource').some((e) => e.name.includes('/v1/auth/'))"),
        "page: a reload keeps this tab's sign-in, no trip to sign in again")
@@ -337,8 +386,8 @@ with sync_playwright() as p:
     CAR = "(typeof carriers === 'object' ? carriers : { size: 0, get: () => ({ ready: Symbol() }) })"   # an older page has none: its checks fail, not crash
     att = lambda sid: pg.evaluate("(document.querySelector('#project-list .sess[data-code=\"%s\"]') || { dataset: {} }).dataset.att || ''" % sid)
     def pick(name):      # the menu row by its folder name, as a tap on it
-        pg.evaluate("""(n) => { const b = [...document.querySelectorAll('#project-list > .sess')]
-            .find((x) => (x.querySelector('.nm') || {}).textContent === n); if (b) b.click(); }""", name)
+        pg.evaluate("""(n) => { const b = [...document.querySelectorAll('#project-list .sess[data-code]')]
+            .find((x) => x.dataset.folder === n || (x.querySelector('.nm') || {}).textContent === n); if (b) b.click(); }""", name)
     def att_is(sid, want):
         for _ in range(75):
             if att(sid) == want: return True
@@ -347,9 +396,9 @@ with sync_playwright() as p:
     A = pg.evaluate("REMOTE_ID")
     pg.evaluate("window.__kept = 1; window.__readyA = " + CAR + ".get(REMOTE_ID).ready")
     pg.evaluate("window.hakoAccount.show(true)")
-    try: pg.wait_for_function("document.querySelectorAll('#project-list > .sess').length === 2", timeout=10000)
+    try: pg.wait_for_function("document.querySelectorAll('#project-list .sess[data-code]').length === 2", timeout=10000)
     except Exception: pass
-    ck(pg.locator('#project-list > .sess').count() == 2, "switch: both folders show under code")
+    ck(pg.locator('#project-list .sess[data-code]').count() == 2, "switch: both folders show under code")
     pick("proj2")
     try: pg.wait_for_function("REMOTE_ID && REMOTE_ID !== %r && location.hash === '#remote=' + REMOTE_ID" % A, timeout=8000)
     except Exception: pass
@@ -445,6 +494,7 @@ with sync_playwright() as p:
     # again right away, not 40 s on with a reply lost meanwhile
     sl = pg.evaluate("""(async () => {
         let n = 0; const d = mux.drop.bind(mux); mux.drop = () => { n++; d(); };
+        const chk = mux.check; mux.check = () => {};      /* this stream is alive, only said to be silent: asking it would prove it (phone-test mutes one for real) */
         let hid = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
         document.dispatchEvent(new Event('visibilitychange'));
         hiddenAt = Date.now() - 10000; mux.heard = Date.now() - 30000;
@@ -452,7 +502,7 @@ with sync_playwright() as p:
         await new Promise((r) => setTimeout(r, 1800));
         const dropped = n;
         await new Promise((r) => setTimeout(r, 3000));
-        delete document.hidden; mux.drop = d;
+        delete document.hidden; mux.drop = d; mux.check = chk;
         let ready = false;
         try { await Promise.race([carriers.get(REMOTE_ID).ready, new Promise((_, j) => setTimeout(j, 5000))]); ready = true; } catch (e) {}
         return [dropped, !!mux.reader, ready];
@@ -738,11 +788,24 @@ with sync_playwright() as p:
     ck(pg.locator('#here').is_hidden() and pg.locator('#project-list .sess.k-code').count() == 1, "page: code lists code sessions only")
     ck('#remote=' not in pg.url and pg.locator('.modal').count() == 0 and "proj" in pg.inner_text('#project-list')
        and "add a device" not in pg.inner_text('#project-list') and pg.locator('#chooser').is_visible()
-       and "proj" in pg.inner_text('#chooser') and "add a device" in pg.inner_text('#chooser') and pg.locator('#chooser .pick.sel').count() == 1,
-       "page: code lists the sessions in recents; the code landing picks one (proj) and offers add a device, no popup")
+       and "proj" in pg.inner_text('#chooser') and "add a device" in pg.inner_text('#chooser')
+       and "proj" in pg.inner_text('#pills') and "proj" in (pg.get_attribute('#input', 'placeholder') or ''),
+       "page: code lists the sessions in recents; the code landing lists them, says where typing goes (proj) and offers add a device, no popup")
+    # 12-10, the user: every row read "new", and a tap on one did "literally nothing" (it moved a
+    # check mark). Each row says its chat, learned from the session, and a tap opens it
+    try: pg.wait_for_function("(() => { const n = document.querySelector('#chooser .pick[data-code] .nm'); return n && n.textContent !== 'proj'; })()", timeout=10000)
+    except Exception: pass
+    rowt = pg.evaluate("[...document.querySelectorAll('#chooser .pick[data-code]')].map((b) => [b.querySelector('.nm').textContent, b.querySelector('.sub').textContent])")
+    ck(len(rowt) == 1 and rowt[0][0] not in ("proj", "") and rowt[0][1].startswith("proj \u00b7 "),
+       "page: the code landing's row is the session's chat over its folder and computer %s" % rowt)
     pg.locator('#chooser button:has-text("add a device")').click()
     ck(":remote on" in pg.locator('.modal').inner_text(), "page: add a device says to run :remote on in the folder")
     pg.locator('.modal button:has-text("close")').click()
+    lt = pg.evaluate("[codeLanding(), codeList.length, document.querySelectorAll('#chooser .pick[data-code]').length, document.getElementById('chooser').hidden, location.hash]")
+    try:
+        pg.locator('#chooser .pick[data-code]').first.click(timeout=8000); pg.wait_for_timeout(3000)
+    except Exception as e: lt.append(str(e)[:80])
+    ck('#remote=' in pg.url and not pg.evaluate("codeLanding()"), "page: a tap on a session on the code landing opens it %s" % lt)
     # the computer's upload dies while its download lives (the relay still lists it online):
     # hako must notice on the next keepalive and reconnect, or every reply vanishes.
     # The page holds a live session, mid-turn: hako's reconnect drops every session and the
@@ -829,13 +892,65 @@ with sync_playwright() as p:
     try: pg.wait_for_function("$('send').textContent.trim() === 'send'", timeout=15000)
     except Exception: pass
     pg.click('#mode-chat'); pg.wait_for_timeout(2500)
-    pg.click('#mode-code'); pg.wait_for_selector('#chooser .pick.sel', timeout=10000)
+    pg.click('#mode-code')
+    try: pg.wait_for_selector('#chooser .pick[data-code]', timeout=10000)
+    except Exception:
+        print("DEBUG", errs[:3], pg.evaluate("(() => { try { renderChooser(); } catch (e) { return 'throws: ' + e.message; } return [codeLanding(), codeList.length, document.getElementById('chooser').innerHTML.slice(0, 200)]; })()"))
+        raise
     pg.fill('#input', 'hey from the code landing'); pg.click('#send')
     try:
         pg.wait_for_function("location.hash.startsWith('#remote=') && document.body.innerText.includes('hey from the code landing')", timeout=20000)
         ck(pg.evaluate("sessionStorage.getItem('hako-send')") is None, "page: the code landing opens the picked folder and sends what was typed there")
     except Exception as e:
         ck(False, "page: the code landing opens the picked folder and sends what was typed there (%s)" % str(e)[:60])
+    # 12-10, the user: in the app the menu has every chat at once, each session open on a
+    # computer (remote on) and the phone's own, as Claude's app does; a browser keeps them apart
+    ap = ctx.new_page(); ap.set_viewport_size({'width': 390, 'height': 844})
+    aerrs = []; ap.on('pageerror', lambda e: aerrs.append(str(e)))
+    ap.add_init_script("window.webkit = { messageHandlers: { say: { postMessage: () => {} } } };")
+    ap.goto(STUDIO + "/"); ap.wait_for_timeout(4000)
+    try: ap.wait_for_function("document.querySelectorAll('#project-list .sess[data-code]').length > 0", timeout=10000)
+    except Exception: pass
+    vis = lambda sel: ap.evaluate("(() => { const e = document.querySelector('%s'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()" % sel)
+    inchat = [ap.evaluate("ONE_LIST"), ap.evaluate("!REMOTE_ID"), vis('#projects'), vis('#here'), ap.locator('#project-list .sess[data-code]').count()]
+    shots = os.environ.get('SHOTS')
+    # 12-11, the user's second video: on code's landing each row's folder sat centered under
+    # its name (the greeting's .sub rule), the list was squeezed to two rows under an empty
+    # half below the composer, and a picture behind the chat went black with the menu out
+    ap.evaluate("document.getElementById('mode-code').click()"); ap.wait_for_timeout(2500)
+    ap.evaluate("settings.backdrop = 'dusk'; paintBackdrop()")
+    land = ap.evaluate("""(() => { const c = document.getElementById('chooser'), b = c.querySelector('.pick[data-code]');
+        const n = b.querySelector('.nm').getBoundingClientRect(), u = b.querySelector('.sub').getBoundingClientRect();
+        const al = getComputedStyle(b.querySelector('.sub')).textAlign;
+        return [Math.round(u.left - n.left) + (al === 'center' ? 999 : 0), Math.round(b.getBoundingClientRect().height), c.scrollHeight <= c.clientHeight + 1,
+                Math.round(c.getBoundingClientRect().bottom), Math.round(document.getElementById('form').getBoundingClientRect().top),
+                Math.round(c.getBoundingClientRect().height - [...c.children].reduce((h, x) => h + x.getBoundingClientRect().height, 0))]; })()""")
+    if shots: ap.screenshot(path=shots + "/app-landing.png")
+    ap.evaluate("document.body.classList.add('nav')"); ap.wait_for_timeout(400)
+    navbg = ap.evaluate("getComputedStyle(document.querySelector('main')).backgroundColor")
+    if shots: ap.screenshot(path=shots + "/app-drawer.png")
+    ap.evaluate("document.body.classList.remove('nav'); settings.backdrop = 'none'; paintBackdrop()")
+    ck(land[0] == 0 and land[1] < 64 and land[2] and land[5] <= 3, "app: code's landing rows are a name over its folder, left-aligned, and every session shows without scrolling %s" % land)
+    ck(navbg in ("rgba(0, 0, 0, 0)", "transparent"), "app: with a picture behind the chat, the page slid aside by the menu still shows it (%s)" % navbg)
+    ap.evaluate("document.getElementById('mode-chat').click()"); ap.wait_for_timeout(1500)
+    ap.evaluate("document.querySelector('#project-list .sess[data-code]').click()"); ap.wait_for_timeout(3000)   # the drawer is shut at a phone's width
+    # every folder's chats on the phone: the open folder's with its menu, another's opens there
+    ap.evaluate("""phoneChats = [{ id: 'x1', title: 'a phone chat', mtime: Date.now() / 1000, dir: '/workspace', here: true },
+        { id: 'x2', title: 'one in downloads', mtime: Date.now() / 1000 - 60, dir: '/Downloads', here: false }]; renderSessions()""")
+    incode = [ap.evaluate("!!REMOTE_ID"), vis('#projects'), vis('#here'), ap.evaluate("[...document.querySelectorAll('#sessions .sess.k-chat .nm')].map((n) => n.textContent)")]
+    if shots:
+        ap.evaluate("document.body.classList.add('nav')"); ap.wait_for_timeout(400); ap.screenshot(path=shots + "/app-drawer-code.png"); ap.evaluate("document.body.classList.remove('nav')")
+    ap.evaluate("window.__opened = null; window.hakoShell = { open: (d, i) => { window.__opened = [d, i, REMOTE_ID]; } }")
+    ap.evaluate("(() => { const b = [...document.querySelectorAll('#sessions .sess.k-chat')].find((x) => x.textContent.includes('downloads')); if (b) b.click(); })()"); ap.wait_for_timeout(800)
+    opened = ap.evaluate("window.__opened")
+    pg.evaluate("listFor.set('', [{ id: 'x1', title: 'a phone chat', mtime: Date.now() / 1000 }]); renderSessions()")
+    browser = pg.evaluate("[!!REMOTE_ID, ONE_LIST, [...document.querySelectorAll('#sessions .nm')].map((n) => n.textContent)]")
+    ck(inchat[:4] == [True, True, True, True] and inchat[4] >= 1, "app: in chat, the menu lists the sessions on your computers above the phone's chats %s" % inchat)
+    ck(incode[:3] == [True, True, True] and incode[3] == ['a phone chat', 'one in downloads'], "app: in a code session, the phone's own chats from every folder are still in the menu %s" % incode)
+    ck(opened == ['/Downloads', 'x2', ''], "app: a phone chat in another folder opens there, on the phone (%s)" % opened)
+    ck(not browser[1] and 'a phone chat' not in browser[2], "page: a browser keeps chat and code apart, as before %s" % browser)
+    ck(not aerrs, "app: no JS errors %s" % aerrs[:2])
+    ap.close()
     ck(not errs, "page: no JS errors %s" % errs[:2])
     b.close()
 

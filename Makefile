@@ -1,7 +1,7 @@
 # hako studio — the agent in a browser.
 #
 # Self-contained. The only thing studio needs from hako-code is `hako.c` itself,
-# taken as a build input. What it ships — index.html + hako.wasm — runs with no
+# taken as a build input from the release agent.pin names. What it ships — index.html + hako.wasm — runs with no
 # agent installed, no server of ours and no account: host it anywhere static
 # files live, or run the container.
 #
@@ -9,14 +9,21 @@
 #   make serve      dist/ on http://localhost:8080
 #   make docker     image serving dist/
 #   make check      bundle sanity: one page, nothing external, handlers live
-#   make embed      index.html -> ../hako-code/hako_web.h (for `hako --serve`)
+#   make pin TAG=v  build the site against another hako-code release
 #   make dev        develop the UI against a local agent, no rebuild per edit
 #
 # Toolchain is clang. `make toolchain` fetches wasi-sdk (~175 MB into
 # ~/.hako/toolchains, removable with rm -rf). No emscripten, no npm, no framework.
 
 HAKO_SRC   ?= hako.c
-HAKO_REPO  ?= https://raw.githubusercontent.com/mithraeums/hako-code/main/hako.c
+# The site builds one named hako-code release, never hako-code's main: a push
+# there changed the live site with no studio change, and a studio tag could not
+# be rebuilt the same later. agent.pin names the tag and the sha256 of its hako.c.
+AGENT_PIN  ?= $(shell grep '^v' agent.pin 2>/dev/null | head -1)
+AGENT_TAG   = $(word 1,$(AGENT_PIN))
+AGENT_SUM   = $(word 2,$(AGENT_PIN))
+SHA256     := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo shasum -a 256)
+HAKO_REPO  ?= https://raw.githubusercontent.com/mithraeums/hako-code/$(AGENT_TAG)/hako.c
 HAKO_LOCAL ?= ../hako-code/hako.c
 AGENT_DIR  ?= ../hako-code
 HAKO       ?= $(AGENT_DIR)/hako
@@ -53,7 +60,7 @@ CFLAGS_WASM = --target=wasm32-wasip1 --sysroot=$(SYSROOT) -Os --no-wasm-opt \
               -Wl,--allow-undefined \
               -Wl,-z,stack-size=4194304 -Wl,--stack-first
 
-.PHONY: all fetch toolchain wasm site serve serve-tls docker check embed build dev clean distclean ui-test remote-test chaos-test chats-test test
+.PHONY: all fetch pin apart-test themes themes-check toolchain wasm site serve serve-tls docker check dev clean distclean ui-test remote-test chaos-test chats-test phone-test test
 
 all: site
 
@@ -63,16 +70,43 @@ all: site
 # A checkout next door wins, then a copy already staged here (how the container
 # gets an unreleased agent), then the released source. A published build has
 # neither of the first two and fetches, which is the intent.
+# A fetched hako.c must be the file agent.pin names, byte for byte: anything else
+# is removed and the build stops. `make site HAKO_LOCAL=` builds what the site does.
 fetch:
 	@if [ -f "$(HAKO_LOCAL)" ]; then \
-		cp "$(HAKO_LOCAL)" $(HAKO_SRC); echo "using local $(HAKO_LOCAL)"; \
+		cp "$(HAKO_LOCAL)" $(HAKO_SRC); \
+		echo "using local $(HAKO_LOCAL) ($$(sed -n 's/^#define HAKO_VERSION "\(.*\)"/\1/p' $(HAKO_SRC) | head -1); the site builds $(AGENT_TAG))"; \
 	elif [ -f "$(HAKO_SRC)" ]; then \
 		echo "using staged $(HAKO_SRC)"; \
 	else \
-		echo "fetching hako.c…"; \
-		curl -fsSL "$(HAKO_REPO)" -o $(HAKO_SRC) || { echo "fetch failed"; exit 1; }; \
+		[ -n "$(AGENT_SUM)" ] || { echo "agent.pin names no hako-code release"; exit 1; }; \
+		echo "fetching hako.c $(AGENT_TAG)…"; \
+		curl -fsSL "$(HAKO_REPO)" -o $(HAKO_SRC) || { rm -f $(HAKO_SRC); echo "fetch failed: $(HAKO_REPO)"; exit 1; }; \
+		got=$$($(SHA256) $(HAKO_SRC) | cut -c1-64); \
+		[ "$$got" = "$(AGENT_SUM)" ] || { rm -f $(HAKO_SRC); echo "hako.c from $(AGENT_TAG) is not the pinned file (sha256 $$got)"; exit 1; }; \
 	fi
 	@printf "hako.c: %s lines\n" "$$(wc -l < $(HAKO_SRC) | tr -d ' ')"
+
+# Move the site to another hako-code release: the tag must be in the checkout next door.
+pin:
+	@[ -n "$(TAG)" ] || { echo "usage: make pin TAG=vX.Y.Z"; exit 1; }
+	@git -C $(AGENT_DIR) cat-file -e "$(TAG):hako.c" 2>/dev/null || { echo "no $(TAG) in $(AGENT_DIR): tag hako-code first"; exit 1; }
+	@sum=$$(git -C $(AGENT_DIR) show "$(TAG):hako.c" | $(SHA256) | cut -c1-64); \
+	{ grep '^#' agent.pin; echo "$(TAG) $$sum"; } > agent.pin.new && mv agent.pin.new agent.pin && echo "agent.pin: $(TAG) $$sum"
+
+# The THEMES block in index.html is the editor's table (hako-edit/tools/themes.py),
+# taken on purpose with `make themes`: a theme the editor has and this page does
+# not is a note in the check, not a failure.
+THEMES_PY ?= $(wildcard ../hako-edit/tools/themes.py)
+themes:
+	@[ -n "$(THEMES_PY)" ] || { echo "themes: needs a hako-edit checkout next door"; exit 1; }
+	@python3 $(THEMES_PY) studio
+themes-check:
+	@if [ -n "$(THEMES_PY)" ]; then python3 $(THEMES_PY) --note studio; else echo "themes: no ../hako-edit checkout — skipped"; fi
+
+# this repo builds and passes apart from its neighbors (tools/apart-test.sh)
+apart-test:
+	@sh tools/apart-test.sh
 
 toolchain:
 	@if [ -x "$(CC_WASM)" ]; then echo "wasi-sdk present: $(WASI_DIR)"; else \
@@ -155,12 +189,8 @@ docker:
 	@echo "run it:  docker run --rm -p 8080:80 hako-studio"
 
 # ---------- for people running the native agent ----------
-embed:
-	@sh tools/embed.sh index.html $(AGENT_DIR)/hako_web.h
-
-build: embed
-	$(MAKE) -C $(AGENT_DIR)
-
+# hako-code carries one named release of this page and takes a newer one on its
+# own (make studio TAG=... there), so nothing here writes into that repo.
 # --web serves index.html off disk: edit, reload, no rebuild.
 dev:
 	$(HAKO) --serve --port $(DEV_PORT) --web . --dir $(DIR)
@@ -183,12 +213,7 @@ check:
 		else echo "(session test skipped — no wasm built)"; fi; \
 	else echo "(smoke skipped — no node)"; fi; \
 	if [ -f "$(AGENT_DIR)/hako_web.h" ]; then \
-		want=$$(shasum -a 256 index.html 2>/dev/null | cut -c1-16); \
-		have=$$(sed -n 's/.*HAKO_WEB_SRC_HASH "\(.*\)".*/\1/p' "$(AGENT_DIR)/hako_web.h"); \
-		if [ -n "$$want" ] && [ "$$want" != "$$have" ]; then \
-			echo "FAIL: $(AGENT_DIR)/hako_web.h is stale (built from $$have, index.html is $$want) — run: make embed"; \
-			fail=1; \
-		else echo "embed: hako_web.h matches index.html"; fi; \
+		echo "hako --serve carries hako-studio $$(sed -n 's/^#define HAKO_WEB_STUDIO "\(.*\)"/\1/p' "$(AGENT_DIR)/hako_web.h"), taken by hako-code on its own"; \
 	fi; \
 	[ $$fail -eq 0 ] && echo "check: ok"
 
@@ -200,7 +225,8 @@ distclean: clean
 
 # Every check this repo has. ui-test needs playwright and a built ../hako-code/hako.
 test: check
-	@if [ -f ../hako-edit/tools/themes.py ]; then python3 ../hako-edit/tools/themes.py --check; else echo "themes: no ../hako-edit checkout — skipped"; fi
+	@sh tools/apart-test.sh
+	@$(MAKE) --no-print-directory themes-check
 	@if python3 -c 'import playwright' 2>/dev/null && [ -x ../hako-code/hako ]; then \
 		$(MAKE) --no-print-directory ui-test; \
 	else echo "ui-test: skipped (needs playwright and a built ../hako-code/hako)"; fi
@@ -223,6 +249,14 @@ chaos-test:
 	@$(MAKE) --no-print-directory -C relay relay
 	@$(MAKE) --no-print-directory site RELAY_URL=http://127.0.0.1:18890 DIST=dist-chaos
 	python3 tools/chaos-test.py
+
+# A code session from a phone on a slow line (tools/chaosproxy.py delays the page's
+# side D ms each way, cuts or mutes it by hand): back from away, a reload, a line
+# sent on a stream that went silent. D=, AWAY=.
+phone-test:
+	@$(MAKE) --no-print-directory -C relay relay
+	@$(MAKE) --no-print-directory site RELAY_URL=http://127.0.0.1:18990 DIST=dist-phone
+	python3 tools/phone-test.py
 
 # The relay end to end: a virtual passkey links a real `hako` (:remote on in a
 # pty) through a real relay, then a fresh browser signs in and drives a turn.

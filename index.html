@@ -58,7 +58,7 @@
 	}
 	* { box-sizing: border-box; }
 	html, body { height: 100%; margin: 0; }
-	html { overflow: hidden; overscroll-behavior: none; }
+	html { overflow: hidden; overscroll-behavior: none; background: var(--bg); }   /* no host color at an edge */
 	body {
 		background: var(--bg); color: var(--bone);
 		font: 14px/1.55 var(--mono);
@@ -164,10 +164,16 @@
 	/* one open chat is one bubble with its \22ef inside, as wide as any other row */
 	.sessrow:has(.sess.cur) { background: var(--panel-2); }
 	.sessrow .sess.cur { background: transparent; }
-	/* an open folder holds its chats: it says where you are, the chat is the one highlight */
-	#project-list > .sess.cur { background: transparent; color: var(--bone); font-weight: 600; }
-	#project-list .here { margin-left: calc(.55rem + .5em); padding-left: .25rem; border-left: 1px solid var(--line-2); }
-	#project-list .here .sess::before { content: none; }
+	/* code lists sessions as Claude's app does (12-10, the user): each row the chat open
+	   there, then its folder and computer, a mark for what it is doing. A folder's other
+	   chats are not listed: a phone cannot open them in a session the terminal shares */
+	.sess.two { align-items: center; }
+	.sess .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.sess .txt .nm { flex: none; }
+	.sess .sub { color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sess.cur .sub { color: var(--dim); }
+	#project-list .sess.k-code::before { content: none; }
+	body.code:not(.onelist) .here { display: none; }
 	.sessrow .act {
 		flex: none; border: 1px solid transparent; background: transparent;
 		color: var(--faint); padding: 0 .38rem; font-size: 13px; line-height: 1; border-radius: 6px;
@@ -239,6 +245,20 @@
 	body.side-off header .burger, body.side-off header .hmark { display: inline-flex; }
 	header .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 13px; padding-left: .2rem; }
 	header .spacer { flex: 1; }
+	/* find in this chat: the header becomes the bar while it is open */
+	.findbar { flex: 1; display: flex; align-items: center; gap: .3rem; min-width: 0; color: var(--dim); }
+	.findbar > svg.i { flex: none; width: 16px; height: 16px; margin-left: .2rem; }
+	.findbar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--bone); font: inherit; font-size: 14px; padding: .3rem .2rem; }
+	.findbar input::-webkit-search-cancel-button { display: none; }
+	.fcount { flex: none; font-size: 12px; color: var(--faint); white-space: nowrap; }
+	.findbar .ib { width: 30px; height: 30px; }
+	header.finding > :not(.findbar):not(.burger) { display: none !important; }
+	body.landing .findbtn { display: none; }
+	.findbtn { width: 26px; height: 26px; }
+	.findbtn svg.i { width: 15px; height: 15px; }
+	::highlight(find) { background: rgb(214 190 120 / .38); }
+	::highlight(find-now) { background: var(--gold); color: var(--ink); }
+	.turn.findhit { outline: 1.5px solid var(--gold-dim); outline-offset: 4px; border-radius: 6px; }   /* no highlight API: the row is marked */
 	header .dot { color: var(--err); font-size: 9px; }
 	header .dot.on { color: var(--phos); }
 	header .meta { color: var(--dim); font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
@@ -283,6 +303,13 @@
 	.turn .who { display: flex; align-items: center; gap: .4rem; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: .25rem; }
 	.user { background: var(--panel); border-radius: 12px; padding: .55rem .8rem .6rem; width: fit-content; max-width: 100%; margin-left: auto; }
 	.user .who { color: var(--gold); }
+	/* your lines: a filled bubble at the right with no label, on every screen, as Claude and
+	   iMessage have it (12-11, the user: "so you can really tell what's yours"). It was the
+	   phone's alone, and faint there (11% of the ink); a line from another hako keeps its name */
+	.turn.user:not(.peer) { background: color-mix(in srgb, var(--bone) 18%, var(--bg)); border-radius: 20px 20px 6px 20px; padding: .55rem .95rem; max-width: 82%; }
+	.turn.user:not(.peer) > .who { display: none; }
+	.turn.user.sending { opacity: .62; }                  /* drawn when sent, the agent's echo not in yet */
+	.turn.user { transition: opacity .2s; }
 	.model .who { color: var(--faint); }
 	.md { white-space: normal; }
 	.md > :last-child { margin-bottom: 0; }
@@ -305,6 +332,17 @@
 		color: var(--faint); display: inline-flex; align-items: center; justify-content: center;
 	}
 	.say svg.i { width: 14px; height: 14px; }
+	/* read aloud sits under each reply, where reading it ends; a reply streaming in keeps its
+	   row's room, so the finished one takes its place without a jump */
+	.sayrow { display: flex; align-items: center; height: 26px; margin-top: 4px; }
+	.sayrow .say { margin: 0 0 0 -4px; }
+	.sayrow .copyr {
+		border: 0; padding: 2px; margin: -2px 0 -2px 2px; width: 22px; height: 18px; border-radius: 5px; background: transparent;
+		color: var(--faint); display: inline-flex; align-items: center; justify-content: center;
+	}
+	@media (hover: hover) { .sayrow .copyr:hover { color: var(--gold); background: var(--panel); } }
+	.md > :has(+ .sayrow) { margin-bottom: 0; }
+	.turn.md.live { padding-bottom: 30px; }
 	.say.on { color: var(--gold); background: var(--panel); }
 	@media (hover: hover) { .say:hover { color: var(--gold); background: var(--panel); } }
 	.system { color: var(--dim); }
@@ -334,11 +372,17 @@
 
 	/* ---- a turn's work: its tool calls fold into one row, so the reply reads as the main thing ---- */
 	.work { margin: 0 0 .8rem; }
+	/* the work is a card of its own, and a reply it breaks stays one reply: one name over it,
+	   its buttons once, at its end (12-13, the user: "distinguish everything a lot better") */
 	.work > .whead {
-		display: flex; align-items: center; gap: .45rem; width: calc(100% + .5rem); text-align: left; min-width: 0;
-		border: 0; border-radius: 8px; padding: .3rem .5rem; margin-left: -.5rem; color: var(--dim); font-size: 12.5px;
+		display: flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%; text-align: left; min-width: 0;
+		border: 1px solid var(--line); border-radius: 10px; padding: .3rem .7rem; margin: 0; color: var(--dim); font-size: 12.5px;
+		background: var(--panel);
 	}
-	@media (hover: hover) { .work > .whead:hover { background: var(--panel); color: var(--bone); border-color: transparent; } }
+	@media (hover: hover) { .work > .whead:hover { background: var(--panel-2); color: var(--bone); border-color: var(--line-2); } }
+	.turn.model:has(+ .work + .turn.model) { margin-bottom: .6rem; }
+	.turn.model:has(+ .work + .turn.model) > .sayrow { display: none; }
+	.turn.model + .work + .turn.model > .who { display: none; }
 	.whead .car { display: inline-block; color: var(--faint); transition: transform .18s ease; }
 	.work.open .whead .car { transform: rotate(90deg); }
 	.whead .lbl { flex: none; }
@@ -357,9 +401,12 @@
 	.codebox { position: relative; margin: 0 0 .65rem; }
 	.codebox > pre { margin: 0; }
 	.codebox > .copy {
-		position: absolute; top: .4rem; right: .4rem; font-size: 11px; padding: .1rem .5rem;
-		background: var(--bg); color: var(--dim); opacity: 0; transition: opacity .15s;
+		position: absolute; top: .3rem; right: .3rem; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+		display: inline-flex; align-items: center; justify-content: center;
+		background: var(--panel-2); color: var(--dim); opacity: 0; transition: opacity .15s;
 	}
+	.codebox > .copy svg.i, .sayrow .copyr svg.i { width: 14px; height: 14px; }
+	.codebox > .copy.done, .sayrow .copyr.done { color: var(--gold); }
 	@media (hover: hover) { .codebox:hover > .copy { opacity: 1; } }
 	@media (hover: none) { .codebox > .copy { opacity: .85; } }
 	.codebox > .copy:focus-visible, .codebox > .copy.done { opacity: 1; }
@@ -397,16 +444,25 @@
 	@keyframes pulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 	@keyframes blink { 50% { opacity: 0; } }
 	#log > .turn, #log > .work, #log > .ask, #log > .tool, #log > .thinking, .queued .chip, .tray .chip { animation: rise .24s cubic-bezier(.2, .7, .3, 1) both; }
-	#log.still > * { animation: none; }
+	#log.still > *, #log > .quiet { animation: none; }
 	#log .turn.time { text-align: center; color: var(--dim); font-size: 11px; letter-spacing: .02em; margin: 1rem 0 .3rem; }
 	#log.swap { animation: fadein .28s ease-out; }
 	.turn.live::after { content: '\258f'; margin-left: 1px; color: var(--gold-dim); animation: blink 1.05s steps(1) infinite; }
+	/* a reply drawn as markdown while it streams: the caret ends its last line, not a line of its own */
+	.turn.md.live::after { content: none; }
+	/* under a reply the spinner says nothing the reply's caret does not; hidden, its removal
+	   when the turn ends no longer pulls the chat down by its height (12-07) */
+	#log > .turn.model + .thinking { display: none; }
+	.turn.md.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+	.turn.md.live > :is(ul, ol):last-child > li:last-child::after { content: '\258f'; margin-left: 1px; color: var(--gold-dim); animation: blink 1.05s steps(1) infinite; }
 	.scrim { animation: fadein .16s ease-out; }
 	.scrim .modal { animation: rise .2s cubic-bezier(.2, .7, .3, 1) both; }
 	@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 	/* ---- texture and type: paper grain under everything, a serif for what is read as a title ---- */
-	#backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); }
+	/* top-anchored, its height the screen's on a phone (sizeBackdrop): the keyboard shrinks the
+	   window, and a picture sized to the window jumped with it (12-10, the user's video) */
+	#backdrop { position: fixed; top: 0; left: 0; right: 0; height: var(--bd-h, 100%); z-index: -1; pointer-events: none; background: var(--bg); }
 	#backdrop::before, #backdrop::after { content: ''; position: absolute; inset: 0; }
 	body.grain #backdrop::after {
 		opacity: .075; mix-blend-mode: multiply;
@@ -426,9 +482,10 @@
 		opacity: .8;
 	}
 	#backdrop[data-bg="dusk"]::before { background: radial-gradient(130% 75% at 50% 115%, var(--panel-2), transparent 72%); }
-	#backdrop[data-bg="image"]::before { background: var(--bd-img) center / cover no-repeat; }
+	/* your picture in its own colors, under a veil of the theme's ground so the chat reads on it
+	   (12-07: grey at 22% hardly showed, in light or dark) */
 	#backdrop[data-bg="image"] { background: var(--bg); }
-	#backdrop[data-bg="image"]::before { opacity: .22; filter: grayscale(1) contrast(1.05); }
+	#backdrop[data-bg="image"]::before { background: var(--bd-img) center / cover no-repeat; opacity: .5; }
 	body { background: var(--bg); }
 	header { background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 	aside { background: color-mix(in srgb, var(--panel) 90%, transparent); }
@@ -449,7 +506,19 @@
 		flex: none; position: relative; width: 100%; max-width: calc(var(--col) + 1.8rem); margin: 0 auto;
 		padding: .3rem .9rem; padding-bottom: max(.55rem, env(safe-area-inset-bottom));
 	}
-	body.kb form { padding-bottom: .5rem; }   /* the keyboard covers the home bar, so no inset over it */
+	body.kb form { padding-bottom: .5rem; }
+	/* back to the newest: shown once the chat is scrolled up from it, by the composer's corner */
+	.tobottom {
+		position: absolute; right: 1.5rem; top: -44px; z-index: 2; width: 34px; height: 34px; padding: 0;
+		min-height: 0; min-width: 0; aspect-ratio: 1 / 1; flex: none;   /* a phone's 40px button floor made it an oval (12-10) */
+		border-radius: 50%; border: 1.5px solid var(--gold-dim); background: var(--panel); color: var(--bone);   /* a ring you can find (12-09) */
+		display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgb(0 0 0 / .14);
+		opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity .16s, transform .16s;
+	}
+	.tobottom.show { opacity: 1; pointer-events: auto; transform: none; }
+	.tobottom.new { color: var(--gold); border-color: var(--gold); background: var(--panel-2); }   /* more came in below */
+	.tobottom svg.i { width: 16px; height: 16px; }
+	@media (hover: hover) { .tobottom:hover { color: var(--gold); } }   /* the keyboard covers the home bar, so no inset over it */
 	.cbox {
 		display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 14px;
 		background: var(--panel); transition: border-color .15s;
@@ -534,7 +603,7 @@
 	.greet svg { width: 1.05em; height: 1.05em; flex: none; }
 	.greet .mk-off { fill: var(--gold); opacity: .16; }
 	.greet .mk-on { fill: var(--gold); }
-	.hello .sub { color: var(--faint); font-size: 12px; margin-top: .55rem; text-align: center; }
+	.hello > .sub { color: var(--faint); font-size: 12px; margin-top: .55rem; text-align: center; }
 	.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
 	.card {
 		display: flex; flex-direction: column; gap: .15rem; min-width: 0; text-align: left;
@@ -555,10 +624,23 @@
 	}
 	.chooser .pick:last-child { border-bottom: 0; }
 	@media (hover: hover) { .chooser .pick:hover { background: var(--panel-2); color: var(--bone); } }
-	.chooser .pick .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.chooser .pick .sub { color: var(--faint); font-size: 11px; }
-	.chooser .pick .ok { color: var(--gold); visibility: hidden; }
-	.chooser .pick.sel .ok { visibility: visible; }
+	/* its overflow made it a flex item that could shrink to nothing: the third session sat
+	   under the composer, cut in half (12-10 screenshot). It is as tall as its rows, up to
+	   46vh, then scrolls; a fixed floor left a blank strip under two rows (12-11). With the
+	   keyboard up the greeting steps aside and the list takes what room is left */
+	.chooser { flex: 0 0 auto; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+	body.kb.codeland .chooser { flex-shrink: 1; min-height: 0; }
+	body.kb.codeland .hello > .greet, body.kb.codeland .hello > .sub { display: none; }
+	/* code's landing has no recent files under the composer: the room goes to the sessions
+	   above it, not to an empty half under it (12-11: the list was squeezed to two rows) */
+	body.codeland.landing .below { flex: 0 0 auto; padding: 0; }
+	.chooser .pick .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.chooser .pick .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.chooser .pick .nm.quiet, .sess .nm.quiet { color: var(--dim); font-style: italic; }
+	.chooser .pick .sub { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.chooser .pick[data-att="ask"]::after { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); }
+	.chooser .pick[data-att="fresh"]::after { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+	.chooser .pick[data-att="busy"]::after { content: '\22EF'; flex: none; color: var(--faint); }
 	.chooser .note { border-bottom: 1px solid var(--line); }
 
 	/* ---- sheets ---- */
@@ -664,14 +746,15 @@
 	   big enough to hit and legible without it. */
 	@media (pointer: coarse) {
 		button { min-height: 40px; }
+		.tobottom { width: 40px; height: 40px; top: -50px; }      /* round, and a thumb's size */
 		.ib, .modes .ib { min-height: 0; width: 40px; height: 36px; }
 		.navrow, .sess { padding: .55rem .55rem; }
 		.sessrow .act { min-width: 40px; color: var(--dim); }
 		.opt { padding: .6rem .55rem; }
 		.cmd { padding: .6rem .6rem; }
 		.pill { min-height: 32px; }
-		.attach, .say { min-height: 0; }
-		.say { width: 30px; height: 26px; }
+		.attach, .say, .sayrow .copyr, .codebox > .copy { min-height: 0; }
+		.say, .sayrow .copyr { width: 30px; height: 26px; }
 	}
 
 	/* desktop: the menu folds away entirely and a button in the header brings it back */
@@ -700,6 +783,8 @@
 		.tabbar button:active { background: var(--panel); }
 		body:not(.kb) form { padding-bottom: .4rem; }
 		body.kb .tabbar { display: none; }      /* the keyboard is up: the composer sits on it alone */
+		/* the bar along the bottom has chat and code: the menu does not say it twice (12-10, the user) */
+		aside .modes { display: none !important; }
 		aside {
 			position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px);
 			transform: translateX(-100%); transition: transform .18s ease, visibility 0s .18s; visibility: hidden;
@@ -780,6 +865,8 @@
 			border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14);
 		}
 		header .hend .meta { max-width: none; }
+		header .findbar { height: 42px; padding: 0 .35rem 0 .65rem; border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+		header .findbar input { font-size: 16px; }   /* under 16 px iOS zooms the page on focus */
 		#log { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
 		body.app #log { padding-top: calc(env(safe-area-inset-top) + 26px + 64px); }
 		body.landing .hello { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
@@ -806,6 +893,8 @@
 		aside { width: min(82vw, 320px); background: var(--bg); border-right: 0; }
 		body.nav aside { box-shadow: none; }
 		body.nav main { transform: translateX(min(82vw, 320px)); border-radius: 26px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line), -12px 0 40px rgba(0,0,0,.3); }
+		/* with a picture behind the chat the card is see-through, so the picture stays (12-11) */
+		body.nav.bd main { background: transparent; }
 		body.nav::after { left: min(82vw, 320px); background: rgba(4,4,2,.18); border-radius: 26px 0 0 26px; }
 		aside .shead { padding: .7rem .8rem .6rem 1rem; }
 		aside .wordmark svg { height: 22px; }
@@ -834,10 +923,6 @@
 		.turn .who, .turn .md code, .turn .md pre { font-family: var(--mono); }
 		.turn .md code { font-size: .86em; }
 		.turn .md pre { font-size: 13px; }
-		.turn.user:not(.peer) { background: color-mix(in srgb, var(--bone) 11%, var(--bg)); border-radius: 20px 20px 6px 20px; padding: .55rem .95rem; max-width: 82%; }
-		.turn.user:not(.peer) > .who { display: none; }
-		.turn.user.sending { opacity: .62; }                  /* drawn when sent, the agent's echo not in yet */
-		.turn.user { transition: opacity .2s; }
 		/* the bar along the bottom, lighter */
 		.tabbar { padding: .22rem; box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
 		.tabbar button { min-height: 46px; gap: 2px; font-size: 10px; letter-spacing: .02em; }
@@ -882,8 +967,17 @@
 		<button class="ib burger" id="burger" type="button" title="show the menu (ctrl+b)" aria-label="show the menu"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9 4.5v15"/></svg></button>
 		<span class="wordmark hmark" id="hmark" role="img" aria-label="hako"></span>
 		<span class="title" id="title"></span>
+		<div class="findbar" id="findbar" hidden>
+			<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+			<input id="find" type="search" placeholder="find in this chat" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="find in this chat">
+			<span class="fcount" id="fcount" aria-live="polite"></span>
+			<button class="ib" id="find-up" type="button" title="older match (enter)" aria-label="older match"><svg class="i" viewBox="0 0 24 24"><path d="m6.5 14.5 5.5-5.5 5.5 5.5"/></svg></button>
+			<button class="ib" id="find-down" type="button" title="newer match (shift+enter)" aria-label="newer match"><svg class="i" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg></button>
+			<button class="ib" id="find-close" type="button" title="close (esc)" aria-label="close find"><svg class="i" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+		</div>
 		<span class="spacer"></span>
 		<span class="hend">
+		<button class="ib findbtn" id="find-btn" type="button" title="find in this chat (ctrl+f)" aria-label="find in this chat"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button>
 		<span class="presence" id="presence" hidden></span>
 		<button class="usage" id="usage" type="button" hidden></button>
 		<span class="ind" id="ind"></span>
@@ -899,6 +993,7 @@
 			<div class="chooser" id="chooser" hidden></div>
 		</div>
 		<form id="form">
+			<button type="button" class="tobottom" id="tobottom" title="to the newest" aria-label="scroll to the newest"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v13M6.5 12.5 12 18l5.5-5.5"/></svg></button>
 			<div class="cmdmenu" id="cmdmenu" role="listbox" hidden></div>
 			<div class="cbox">
 				<div id="queued" class="queued" hidden></div>
@@ -942,6 +1037,12 @@
 /* `make site` stamps this on the hosted bundle. The native binary serves the
    same file without it, so one page really is one page. */
 const HAKO_WASM_MODE = document.querySelector('meta[name="hako-mode"]')?.content === 'wasm';
+/* The app's menu lists every chat at once: each session open on a computer (remote on) and
+   this phone's own chats, as Claude's app does (12-10, the user: "the side panel should
+   have every chat available"). Studio in a browser keeps chat and code apart. */
+const ONE_LIST = !!HAKO_WASM_MODE && (!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.say) || navigator.standalone === true);
+if (ONE_LIST) document.body.classList.add('onelist');
+let codeList = [], codePick = '';   /* code's sessions on your computers, and where typing on its landing goes */
 
 /* ---------- code: your terminal sessions, through the relay (RELAY.md) ----------
    Signed in, the hosted page lists your open code sessions (each a folder on
@@ -1448,7 +1549,7 @@ async function codeSessions() {
 		const [host, dir] = name.slice(5).split('\t');
 		const base = (dir || '').split(/[\\/]/).filter(Boolean).pop() || host;   /* a Windows folder is C:\x\proj */
 		const tags = !streams || streams === '-' ? ['.'] : streams.split(',');
-		tags.forEach((t, k) => out.push({ id: t === '.' ? id : id + '/' + t, device: id, host: host || 'computer', dir: dir || '',
+		tags.forEach((t, k) => out.push({ id: t === '.' ? id : id + '/' + t, device: id, host: host || 'computer', dir: dir || '', base,
 			name: tags.length > 1 ? base + ' \u00b7 ' + (k + 1) : base }));
 	}
 	return out;
@@ -1522,7 +1623,25 @@ const mux = {
 	},
 	drop() { if (this.reader) this.reader.cancel().catch(() => {}); },
 	stale() { if (this.reader && !document.hidden && Date.now() - this.heard > 40000) this.drop(); },
+	/* Is the stream alive? Ask the computer shown for something small: its answer comes
+	   down this stream, so nothing at all a few seconds on means the stream died without a
+	   word (the phone changed networks) and it opens again now, not at the 40 s mark
+	   (12-09, the phone probe: a reply took 21.6 s to show after a network change) */
+	checking: false,
+	check() {
+		const c = REMOTE_ID && carriers.get(REMOTE_ID), rd = this.reader, h0 = this.heard;
+		if (!rd || !c || !c.up() || this.checking || document.hidden) return;
+		this.checking = true;
+		c.fetch('/api/state').catch(() => {});
+		setTimeout(() => {
+			this.checking = false;
+			if (this.reader !== rd || this.heard !== h0 || document.hidden) return;
+			if (window.hakoDebug) hakoTrace('[remote] nothing came down: connect again');
+			this.drop();
+		}, MUX_CHECK);
+	},
 };
+const MUX_CHECK = 3000;   /* a phone line answers well inside: four one-way trips (~150 ms each on cellular) and the computer's own; a slower one only costs a reconnect the chat stays up through */
 /* Back in front after a while: a phone's stream can be dead with no error (the OS
    closed the socket while the app slept, the network changed), and the page waited
    40 s to notice, a reply in the meantime lost. Buffered pings are read first; then a
@@ -1534,9 +1653,10 @@ document.addEventListener('visibilitychange', () => {
 	mux.stale();
 	if (hiddenAt && Date.now() - hiddenAt > 5000)
 		setTimeout(() => { if (mux.reader && !document.hidden && Date.now() - mux.heard > 27000) mux.drop(); }, 1500);
+	if (hiddenAt && Date.now() - hiddenAt > 2000) mux.check();
 	hiddenAt = 0;
 });
-window.addEventListener('online', () => { mux.stale(); for (const c of carriers.values()) c.retry(); });
+window.addEventListener('online', () => { mux.stale(); for (const c of carriers.values()) c.retry(); mux.check(); });
 setInterval(() => mux.stale(), 10000);
 
 /* Connected before it is asked for, as Rex keeps its panes: once signed in, the
@@ -1574,11 +1694,11 @@ function carrierFor(id) {
 function makeCarrier(id, slot) {
 	const enc = new TextEncoder();
 	const streams = new Map();
-	let nextSid = 1, outq = [], sending = false, coming = false, closed = false, hsWait = null;
+	let nextSid = 1, outq = [], sending = false, coming = false, closed = false, hsWait = null, linked = false;
 	const S = (fn, input, ...a) => { hkUse(slot); return hk.run(fn, input, ...a); };
 	const shown = () => id === REMOTE_ID;
 	const tell = (name, detail) => { if (shown()) window.dispatchEvent(new CustomEvent(name, { detail })); };
-	const c = { id, slot, ready: null, att: { asks: new Set(), busy: false, fresh: false } };
+	const c = { id, slot, ready: null, att: { asks: new Set(), busy: false, fresh: false }, up: () => linked && !coming && !closed };
 
 	/* One upload at a time keeps the frames in order. Frames queued in the same
 	   moment (the handshake's last message and the first requests) wait a tick
@@ -1655,6 +1775,7 @@ function makeCarrier(id, slot) {
 		if (S('hkw_hs_read', m2, m2.length) < 0) throw remoteFatal('that computer has a different account key');
 		frame(1, hk.out(S('hkw_hs_write', null, 0)));
 		if (!hkUse(slot) || !hk.ex.hkw_ready()) throw new Error('the session did not finish');
+		linked = true;
 	};
 	c.ready = connect();
 	c.ready.catch(() => { c.dead = true; });
@@ -1725,6 +1846,9 @@ function makeCarrier(id, slot) {
 		let body = init && init.body != null ? init.body : null;
 		body = body == null ? null : typeof body === 'string' ? enc.encode(body) : new Uint8Array(await new Response(body).arrayBuffer());
 		const once = method === 'GET' ? '' : b64u(crypto.getRandomValues(new Uint8Array(18)));
+		/* a line sent on a dead stream: its answer would never come. Not an upload: it takes
+		   longer than the check to go up on a slow line, and would be cut and sent again forever */
+		if (once && shown() && (!body || body.length < 16384)) mux.check();
 		const head = reqHead(method, url, body ? body.length : 0, once), until = Date.now() + 120000;
 		let parts;
 		for (;;) {
@@ -1757,6 +1881,7 @@ function makeCarrier(id, slot) {
 		const a = c.att;
 		let m;
 		try { m = JSON.parse(data); } catch (e) { return; }
+		if (!shown() && (m.type === 'done' || m.type === 'state')) learnTitle(id);
 		switch (m.type) {
 			case 'tool_request': a.asks.add('t' + m.id); break;
 			case 'tool_decision': a.asks.delete('t' + m.id); break;
@@ -2238,17 +2363,22 @@ window.hakoAccount = {
 			/* one open here that is no longer live (:remote off) lets go of its slot; an
 			   empty list may be a relay that did not answer, so it closes nothing */
 			if (list.length) for (const c of [...carriers.values()]) if (c.id !== REMOTE_ID && !list.some((x) => x.id === c.id)) c.close();
-			$('projects').after(here);                 /* out first: clearing the list would take it along */
+			$('projects').after(here);
 			el.textContent = '';
 			for (const c of list) {
-				const b = row(c.name, c.host, ' k-code' + (c.id === REMOTE_ID ? ' cur' : ''), () => { closeNav(); if (c.id !== REMOTE_ID) showSession(c.id); });
-				b.dataset.code = c.id;
-				el.appendChild(b);
+				const w = document.createElement('div'), b = document.createElement('button');
+				w.className = 'sessrow';
+				b.className = 'sess k-code two' + (c.id === REMOTE_ID ? ' cur' : '');
+				b.type = 'button';
+				Object.assign(b.dataset, { code: c.id, folder: c.name, base: c.base || c.name, host: c.host });
+				b.addEventListener('click', () => { closeNav(); if (c.id !== REMOTE_ID) showSession(c.id); });
+				w.appendChild(b);
+				el.appendChild(w);
+				paintCodeRow(b);
 			}
 			marks();
-			const open = el.querySelector('.sess.cur');
-			if (open && inCode()) open.after(here);    /* a folder's chats sit under that folder (in code; chat hides that list) */
-			$('projects').hidden = !list.length || !inCode();   /* code's list: a session connecting (warmCode) must not show it in chat */
+			warmSessions(list);
+			$('projects').hidden = !list.length || (!inCode() && !ONE_LIST);   /* code's list: a session connecting (warmCode) must not show it in chat (the app lists both) */
 			window.hakoCodeLanding(list);
 			applySearch();
 		};
@@ -2261,7 +2391,9 @@ window.hakoAccount = {
 				b.classList.toggle('cur', b.dataset.code === REMOTE_ID);
 				b.dataset.att = k;
 				b.title = k === 'ask' ? 'waiting for you' : k === 'busy' ? 'working' : k === 'fresh' ? 'finished' : c ? 'open in this window' : '';
+				if (codeLabel(b.dataset.code, b.dataset.folder || '', b.dataset.base, b.dataset.host || '').nm !== b.dataset.painted) paintCodeRow(b);
 			}
+			if (codeLanding()) renderChooser();
 		};
 		window.addEventListener('hako-attention', marks);
 		/* chat lists this browser's chats, code the code sessions (inside a session, that
@@ -2269,9 +2401,10 @@ window.hakoAccount = {
 		   kinds of chat in one list (12-04, the user: "leave the code chats in the code pane") */
 		const show = async (code) => {
 			pick(code);
-			$('here').hidden = !!code || !!REMOTE_ID;    /* a remote session shows itself, not the folder's other chats */
-			if (code) return projects();
+			$('here').hidden = !!code && !ONE_LIST;     /* code lists sessions; a folder's other chats are not reachable from here (12-10) */
+			if (code) { refreshLocal(); return projects(); }
 			$('projects').after($('here'));            /* out of code's list, which chat does not show */
+			if (ONE_LIST && relay.acct) return projects();   /* the app: the sessions on your computers above this phone's chats */
 			$('projects').hidden = true;
 		};
 		this.show = show;
@@ -2286,7 +2419,7 @@ window.hakoAccount = {
 		});
 		$('modes').hidden = false; renderTabs();
 		this.renderAcct();
-		if (await kvGet('acct')) relay.signIn().then(async () => { try { await settleKey(); } catch (e) {} this.renderAcct(); warmCode(); }, () => {});
+		if (await kvGet('acct')) relay.signIn().then(async () => { try { await settleKey(); } catch (e) {} this.renderAcct(); warmCode(); if (ONE_LIST) projects(); }, () => {});
 		if (HASH === '#signin' || INVITE) history.replaceState(null, '', location.pathname);
 		window.addEventListener('hashchange', () => {
 			const r = location.hash.match(REMOTE_RE);
@@ -2890,30 +3023,111 @@ function paintTheme(name, slots) {
 /* ---------- backgrounds: kept in this browser, drawn from the theme's own inks ---------- */
 const BACKDROPS = [['none', 'plain', 'the theme\u2019s ground'], ['rays', 'rays', 'sol\u2019s, from below'],
 	['stars', 'stars', 'a mithraeum\u2019s painted ceiling'], ['dusk', 'dusk', 'light from under the field'],
-	['image', 'your image', 'a picture from this device, toned to the theme']];
-const BD_IMG = 'hako-backdrop';
+	['image', 'your image', 'a picture or a GIF from this device']];
+const BD_IMG = 'hako-backdrop', GIF_KEEP = 24e6;
+/* The picture is kept as a file (its bytes in IndexedDB, hako-media), shown through a
+   blob: URL. As a data URL in localStorage a big GIF did not fit, and a GIF over 2 MB
+   was kept still on purpose (12-10, the user: "gifs are still not working") */
+let bdUrl = '';
+function mediaDb() {
+	return new Promise((ok, no) => {
+		if (!window.indexedDB) return no(new Error('no IndexedDB'));
+		const q = indexedDB.open('hako-media', 1);
+		q.onupgradeneeded = () => q.result.createObjectStore('m');
+		q.onsuccess = () => ok(q.result);
+		q.onerror = () => no(q.error);
+	});
+}
+async function mediaGet(k) {
+	const db = await mediaDb();
+	return new Promise((ok) => { const r = db.transaction('m').objectStore('m').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); });
+}
+async function mediaPut(k, v) {
+	const db = await mediaDb();
+	return new Promise((ok, no) => {
+		const t = db.transaction('m', 'readwrite'), st = t.objectStore('m');
+		if (v == null) st.delete(k); else st.put(v, k);
+		t.oncomplete = () => ok(); t.onerror = () => no(t.error);
+	});
+}
+function setBackdropFile(v) {
+	if (bdUrl && URL.revokeObjectURL) URL.revokeObjectURL(bdUrl);
+	bdUrl = v && v.buf ? URL.createObjectURL(new Blob([v.buf], { type: v.type || 'image/jpeg' })) : '';
+}
+function sizeBackdrop() {
+	const bd = $('backdrop');
+	if (!bd || !bd.style || !bd.style.setProperty || !window.matchMedia || !window.screen) return;
+	if (!matchMedia('(pointer: coarse)').matches) { bd.style.removeProperty('--bd-h'); return; }   /* a desktop window: the window */
+	const land = matchMedia('(orientation: landscape)').matches;
+	const h = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+	bd.style.setProperty('--bd-h', Math.max(h, window.innerHeight || 0) + 'px');
+}
+if (window.addEventListener) { window.addEventListener('orientationchange', () => setTimeout(sizeBackdrop, 300)); window.addEventListener('resize', sizeBackdrop); }
 function paintBackdrop() {
+	sizeBackdrop();
 	const bd = $('backdrop');
 	if (!bd || !bd.setAttribute) return;
 	let b = settings.backdrop || 'none', img = '';
-	if (b === 'image') { try { img = localStorage.getItem(BD_IMG) || ''; } catch (e) {} if (!img) b = 'none'; }
+	if (b === 'image') { img = bdUrl; if (!img) try { img = localStorage.getItem(BD_IMG) || ''; } catch (e) {} if (!img) b = 'none'; }
 	bd.setAttribute('data-bg', b === 'none' ? '' : b);
+	document.body.classList.toggle('bd', b !== 'none');
 	if (bd.style && bd.style.setProperty) bd.style.setProperty('--bd-img', img ? 'url("' + img + '")' : 'none');
 	document.body.classList.toggle('grain', settings.grain !== false);
 }
-function pickBackdropImage(done) {
-	const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-	f.addEventListener('change', async () => {
-		const file = f.files && f.files[0];
-		if (!file) return;
+/* A picture an older page kept as a data URL in localStorage: moved into the file store once
+   and shown through a blob: URL, as a picture picked now is (12-10). The user's phone held its
+   12-07 pick that way: a still JPEG, which is what a page's picker on iOS hands over for a GIF
+   (the app's own picker keeps a GIF a GIF; picking it again there is the fix for that one) */
+async function moveOldBackdrop() {
+	let url = '';
+	try { url = localStorage.getItem(BD_IMG) || ''; } catch (e) {}
+	if (!url.startsWith('data:')) return false;
+	try {
+		const type = url.slice(5, url.search(/[;,]/)) || 'image/jpeg';
+		const v = { type, buf: await (await fetch(url)).arrayBuffer() };
+		setBackdropFile(v); paintBackdrop();             /* shown as a file now, kept as one below */
+		await mediaPut('backdrop', v);
+		try { localStorage.removeItem(BD_IMG); } catch (e) {}
+		return true;
+	} catch (e) { return false; }
+}
+async function keepBackdrop(file, done) {
+	try {
+		/* a GIF keeps its frames (through a canvas only the first is left); a huge one is kept still */
+		const gif = file.type === 'image/gif';
+		const small = gif && file.size <= GIF_KEEP ? file : await shrinkImage(file);
+		if (gif && small !== file) flashStatus('a GIF over 24 MB is kept as a still picture');
+		const v = { type: small.type || 'image/jpeg', buf: await new Response(small).arrayBuffer() };
 		try {
-			const small = await shrinkImage(file);
+			await mediaPut('backdrop', v);
+			setBackdropFile(v);
+			try { localStorage.removeItem(BD_IMG); } catch (e) {}
+		} catch (e) {                    /* no IndexedDB here: as text, as before */
 			const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(small); });
 			localStorage.setItem(BD_IMG, url);
-			settings.backdrop = 'image'; saveSettings(); paintBackdrop();
-			if (done) done();
-		} catch (e) { flashStatus('that image could not be kept here'); }
-	});
+			setBackdropFile(null);
+		}
+		settings.backdrop = 'image'; saveSettings(); paintBackdrop();
+		if (done) done();
+	} catch (e) { flashStatus('that image could not be kept here'); }
+}
+function pickBackdropImage(done) {
+	/* The iPhone app picks from the photos itself: a page's picker is handed a still JPEG
+	   of an animated GIF (WebKit bug 145539), the app's keeps the file as it is */
+	const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pick;
+	if (native) {
+		window.hakoPicked = (b64, mime) => {
+			window.hakoPicked = null;
+			if (!b64) return;              /* put away without a pick */
+			const bin = atob(b64), u = new Uint8Array(bin.length);
+			for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+			return keepBackdrop(new Blob([u], { type: mime || 'image/jpeg' }), done);
+		};
+		native.postMessage({ op: 'image' });
+		return;
+	}
+	const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+	f.addEventListener('change', () => { const file = f.files && f.files[0]; if (file) keepBackdrop(file, done); });
 	f.click();
 }
 /* A pick in settings. The rc's own theme (state.theme) decides unless this browser
@@ -2934,13 +3148,14 @@ function effectiveTheme() {
 }
 paintTheme(settings.theme);
 paintBackdrop();
+if (settings.backdrop === 'image') mediaGet('backdrop').then((v) => { if (v) { setBackdropFile(v); paintBackdrop(); } else moveOldBackdrop(); }, () => moveOldBackdrop());
 if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { const [n, sl] = effectiveTheme(); paintTheme(n, sl); });
 
 /* ---------- state ---------- */
 let busy = false;
 let state = { provider: '', model: '', turns: 0, session: '', dir: '', version: '',
               home: '', places: [], folder: '', root: '',
-              session_name: '', theme: '', theme_slots: null, commands: null, remote: false, update: null, voice: 0, mode: '', yolo: 0, limits: null };
+              session_name: '', theme: '', theme_slots: null, commands: null, remote: false, shared: false, update: null, voice: 0, mode: '', yolo: 0, limits: null };
 const STATE0 = JSON.stringify(state);    /* a session newly shown starts from here */
 let agentsNow = { me: '', route: '', agents: [] }, agentsAt = 0;   /* the hakos on the shown session */
 const askBoxes = new Map();
@@ -2964,6 +3179,7 @@ function takeState(j) {
 	if ('theme_slots' in j) state.theme_slots = j.theme_slots || null;
 	if (Array.isArray(j.commands)) state.commands = j.commands;
 	if ('remote' in j) state.remote = !!j.remote;
+	if ('shared' in j) state.shared = !!j.shared;       /* :remote on in a terminal: its open chat is the one shared */
 	if ('update' in j) state.update = j.update && j.update.latest ? j.update : null;
 	if ('limits' in j) state.limits = j.limits && Array.isArray(j.limits.windows) ? j.limits : null;
 	if ('voice' in j) state.voice = +j.voice || 0;
@@ -3002,7 +3218,7 @@ async function refreshState() {
 }
 const closeNav = () => document.body.classList.remove('nav');
 
-function clearLog() { stopThinking(); log.textContent = ''; follow = true; askBoxes.clear(); live = null; work = null; voice.stop(); setLanding(!swapping); mine.length = 0; drawnFor = ''; lastSaid = 0; }
+function clearLog() { stopThinking(); log.textContent = ''; syncToBottom(); follow = true; askBoxes.clear(); live = null; work = null; setLanding(!swapping); mine.length = 0; drawnFor = ''; lastSaid = 0; }
 /* A line said after a long quiet gets the time above it, as a chat app marks one (12-06,
    the user: "showing time stamps after period like claude"): half an hour or more since
    anything was said here. History and hako's own lines carry when they were said; a line
@@ -3025,7 +3241,20 @@ function timeMark(at) {
 /* The reply as it streams. The finished message replaces it; a tool call or the
    turn's end drops what is left (a withdrawn tool block, never the answer). */
 let live = null, liveBy = '';              /* who the last reply was from: a live one wears the same name */
-function dropLive() { if (live) { live.remove(); live = null; } }
+function dropLive() { if (live) { live.remove(); live = null; } liveText = ''; cancelAnimationFrame(livePaint); livePaint = 0; }
+/* A reply streams in as markdown, drawn at most once a frame, so the finished one takes
+   its place without a change: before, it came as raw text and turned into markdown at
+   the end, and the chat jumped by the difference (12-07, the phone) */
+let liveText = '', livePaint = 0;
+function paintLive() {
+	livePaint = 0;
+	if (!live) return;
+	const stick = atBottom(), who = live.querySelector('.who');
+	while (live.lastChild && live.lastChild !== who) live.lastChild.remove();
+	live.appendChild(md(liveText));
+	boxCode(live);
+	if (stick) log.scrollTop = log.scrollHeight;
+}
 function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 40; }
 /* Following the chat is the reader's choice, made by scrolling, not a guess at each
    add: a reply's markdown is filled in after add() scrolled, so it landed below the
@@ -3034,11 +3263,80 @@ function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight
 let follow = true;
 const mine = [];                      /* lines sent from here, drawn at once, their echo not in yet (sendText) */
 const keepDown = () => { if (follow) log.scrollTop = log.scrollHeight; };
+/* The button back to the newest: there once the chat is a screen's worth above it, lit
+   when more comes in meanwhile; a tap goes down and follows again (12-07, the user) */
+var seenHeight = 0;                   /* the chat's height when last looked at: "new" is more than that */
+function syncToBottom(grew) {
+	const tb = document.getElementById('tobottom');
+	if (!tb || !log) return;
+	const h = log.scrollHeight, far = h - log.scrollTop - log.clientHeight > Math.max(160, log.clientHeight * .5);
+	tb.classList.toggle('show', far);
+	if (!far) { tb.classList.remove('new'); seenHeight = h; }
+	else if (grew && h > seenHeight + 4) tb.classList.add('new');   /* a ticking spinner is not new */
+}
+document.getElementById('tobottom').addEventListener('click', () => {
+	follow = true;
+	const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	if (log.scrollTo) log.scrollTo({ top: log.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+	else log.scrollTop = log.scrollHeight;
+	document.getElementById('tobottom').classList.remove('show', 'new');
+});
+/* ---------- where the reader was ----------
+   Each chat keeps the row at the top of the view and how far into it, kept across a reload
+   and the app's restart; at the end means follow. Back in a chat, the reader is on the same
+   line, not dropped at the bottom (12-08, the user: "jump back into exactly where you were") */
+const PLACES = 'hako-places';
+const places = (() => { try { return JSON.parse(localStorage.getItem(PLACES) || '{}') || {}; } catch (e) { return {}; } })();
+const placeKey = () => (REMOTE_ID || '') + '|' + (state.session || '');
+const rowText = (c) => (c.textContent || '').slice(0, 80);
+function placeOf(el) {
+	if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 40) return null;
+	const top = el.getBoundingClientRect().top, kids = el.children;
+	for (let i = 0; i < kids.length; i++) {
+		const r = kids[i].getBoundingClientRect();
+		if (r.bottom > top + 1) return { i, k: rowText(kids[i]), off: Math.round(top - r.top) };
+	}
+	return null;
+}
+/* the reader put on that row again (null: the end, following); false if the row is not there */
+function applyPlace(el, p) {
+	if (!p) { el.scrollTop = el.scrollHeight; if (el === log) { follow = true; syncToBottom(); } return true; }
+	const kids = el.children;
+	let at = kids[p.i] && rowText(kids[p.i]) === p.k ? kids[p.i] : null;
+	for (let d = 1; !at && d < kids.length; d++)
+		at = [kids[p.i - d], kids[p.i + d]].find((c) => c && rowText(c) === p.k) || null;
+	if (!at) return false;
+	el.scrollTop += at.getBoundingClientRect().top - el.getBoundingClientRect().top + p.off;
+	/* not enough of the chat below it yet (a replay still coming in): try again as it grows */
+	if (Math.abs(el.getBoundingClientRect().top - at.getBoundingClientRect().top - p.off) > 2) return false;
+	if (el === log) { follow = false; syncToBottom(); }
+	return true;
+}
+let placeTimer = 0;
+function notePlace() {
+	if (!state.session || replaying || swapping) return;
+	const k = placeKey(), p = placeOf(log);
+	delete places[k];                                   /* the newest last: the oldest go first */
+	if (p) places[k] = p;
+	const ks = Object.keys(places);
+	for (const x of ks.slice(0, Math.max(0, ks.length - 60))) delete places[x];
+	clearTimeout(placeTimer);
+	placeTimer = setTimeout(() => { try { localStorage.setItem(PLACES, JSON.stringify(places)); } catch (e) {} }, 400);
+}
+/* a chat drawn from its replay goes to the reader's row once that row is in */
+let placeWanted = false;
+function tryPlace() {
+	if (!placeWanted || !state.session) return;
+	const p = places[placeKey()];
+	if (!p || applyPlace(log, p) || !replaying) placeWanted = false;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { notePlace(); try { localStorage.setItem(PLACES, JSON.stringify(places)); } catch (e) {} } });
 /* what every chat element listens to; only the one shown acts */
 function bindLog(el) {
-	el.addEventListener('scroll', () => { if (el === log) follow = atBottom(); }, { passive: true });
+	el.addEventListener('scroll', () => { if (el === log) { follow = atBottom(); syncToBottom(); notePlace(); } }, { passive: true });
 	if (typeof MutationObserver === 'function')
-		new MutationObserver(() => { if (el === log) keepDown(); }).observe(el, { childList: true, subtree: true, characterData: true });
+		new MutationObserver(() => { if (el === log) { keepDown(); if (!follow) syncToBottom(true);
+			if (finder.open && finder.q) { clearTimeout(finder.soon); finder.soon = setTimeout(() => findRun(true), 250); } } }).observe(el, { childList: true, subtree: true, characterData: true });
 	el.addEventListener('load', () => { if (el === log) keepDown(); }, true);   /* an image's height comes late */
 	return el;
 }
@@ -3057,9 +3355,11 @@ function finishSwap() {
 	if (!swapping) return;
 	const { shown, fresh } = swapping;
 	swapping = null; clearTimeout(swapTimer);
-	const top = shown.scrollTop;
+	const top = shown.scrollTop, p = placeOf(shown);
 	shown.replaceWith(fresh);
-	fresh.scrollTop = follow ? fresh.scrollHeight : top;
+	if (!applyPlace(fresh, p)) fresh.scrollTop = follow ? fresh.scrollHeight : top;
+	voice.moved(shown, fresh);
+	syncToBottom();
 	setLanding(![...fresh.children].some((c) => CONVERSATION.test(c.className)));
 }
 /* What makes a conversation: anything but a system notice. Until one arrives the
@@ -3170,21 +3470,33 @@ function addModel(text, by, provider, model) {   /* a reply: markdown, not raw t
 	const w = el.querySelector('.who');
 	if (w) w.prepend(avatar(name, provider));
 	el.appendChild(md(text));
+	boxCode(el);
+	return el;
+}
+/* A copy button: an icon, a check for a moment once copied. The words "copy" on a
+   touch screen's 40 px button sat over the code like a second header (12-10, the user) */
+function copyButton(cls, title, text) {
+	const b = document.createElement('button');
+	b.type = 'button'; b.className = cls; b.title = title;
+	b.setAttribute('aria-label', title);
+	b.innerHTML = ICO.copy;
+	b.addEventListener('click', async (e) => {
+		e.stopPropagation();
+		let ok = true;
+		try { await navigator.clipboard.writeText(text()); } catch (err) { ok = false; }
+		if (!ok) flashStatus('copying was refused here: select the text instead');
+		b.innerHTML = ok ? ICO.done : ICO.copy; b.classList.toggle('done', ok);
+		setTimeout(() => { b.innerHTML = ICO.copy; b.classList.remove('done'); }, 1400);
+	});
+	return b;
+}
+function boxCode(el) {                            /* each code block in a box with its copy button */
 	for (const pre of el.querySelectorAll('pre')) {
 		const box = document.createElement('div');
 		box.className = 'codebox';
 		pre.replaceWith(box);
-		const b = document.createElement('button');
-		b.type = 'button'; b.className = 'copy'; b.textContent = 'copy'; b.title = 'copy this block';
-		b.addEventListener('click', async () => {
-			try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'copied'; }
-			catch (e) { b.textContent = 'select it'; }
-			b.classList.add('done');
-			setTimeout(() => { b.textContent = 'copy'; b.classList.remove('done'); }, 1400);
-		});
-		box.append(pre, b);
+		box.append(pre, copyButton('copy', 'copy this block', () => pre.textContent));
 	}
-	return el;
 }
 /* A hako's mark: the logo of the provider it runs on (Anthropic, OpenAI, Nous...), one
    color, the theme's; else its initial. Ringed or filled by its name, so two on one
@@ -3389,6 +3701,7 @@ function setBusy(v) {
 	busy = v;
 	syncSend();
 	if (v) startThinking(); else stopThinking();
+	if (!v && voice.waiting) voice.done();          /* a run read the turn to its end */
 }
 /* A core that can be interrupted turns the send button into a stop button —
    on a phone there is no Ctrl-C to fall back on. Older cores just grey out.
@@ -4013,6 +4326,19 @@ async function openBrowser() {
 	   screen so a deep path is browsable with a thumb. */
 	m.box.classList.add('sheet');
 	let path = state.dir || '.';
+	/* the top a code session's files go to: the folder it was shared from (hako keeps a
+	   device inside it, and says which as home). Shown from there: never the computer's
+	   own path above it (12-10, the user: the whole path showed, which felt unsafe) */
+	/* the phone's own chat too: its folder, or the browser's workspace it sits in. In the app
+	   files went from the chat's folder up to / and home to /workspace (12-11, the user's video);
+	   another folder is the folder pill's to open */
+	const wasm = isWasmNow(), confined = inSession || wasm;
+	const within = (d, h) => !!h && (d === h || d.startsWith(h.replace(/\/+$/, '') + '/'));
+	const floor = (inSession ? state.home || state.dir
+		: wasm ? (within(state.dir || '', state.home) ? state.home : state.dir || state.home)
+		: state.root) || '/';
+	const top = floor.replace(/\/+$/, '') || '/';
+	const topName = top.split('/').filter(Boolean).pop() || top;
 
 	const openBtn = mb('open this folder', 'primary', () => consentNotice(async () => {
 		m.close();
@@ -4032,7 +4358,8 @@ async function openBrowser() {
 
 	const drawCrumbs = () => {
 		crumbs.textContent = '';
-		const seg = path.split('/').filter(Boolean);
+		const under = confined && (path === top || path.startsWith(top + '/'));
+		const seg = (under ? path.slice(top.length) : path).split('/').filter(Boolean);
 		const mk = (label, target) => {
 			const b = document.createElement('button');
 			b.type = 'button';
@@ -4041,8 +4368,8 @@ async function openBrowser() {
 			b.addEventListener('click', () => draw(target));
 			return b;
 		};
-		crumbs.appendChild(mk('/', '/'));
-		let acc = '';
+		crumbs.appendChild(under ? mk(topName, top) : mk('/', '/'));
+		let acc = under ? (top === '/' ? '' : top) : '';
 		seg.forEach((sgm) => {
 			acc += '/' + sgm;
 			crumbs.appendChild(mk(sgm, acc));
@@ -4093,7 +4420,7 @@ async function openBrowser() {
 			return;
 		}
 		path = j.path || p;
-		m.title.textContent = path;
+		m.title.textContent = confined ? 'files \u00b7 ' + topName : path;
 		m.body.textContent = '';
 		drawCrumbs();
 		m.body.appendChild(crumbs);
@@ -4128,16 +4455,15 @@ async function openBrowser() {
 
 		openBtn.textContent = (path === state.dir) ? 'current project' : 'open this folder';
 		openBtn.disabled = (path === state.dir);
-		if (inSession) m.title.textContent = 'files \u00b7 ' + (path.split('/').filter(Boolean).pop() || path);
+		if (inSession) m.title.textContent = 'files \u00b7 ' + topName;
 
 		const dirs = (j.dirs || []).sort();
 		const files = (j.files || []).sort((a, b) => a.name.localeCompare(b.name));
 
-		const floor = state.root || '/';
-		if (path !== floor && path !== '/') m.body.appendChild(optionRow('../', '', '',
+		if (path !== top && path !== '/') m.body.appendChild(optionRow('../', '', '',
 			() => {
 				const up = path.replace(/\/[^/]+$/, '') || '/';
-				draw(up.startsWith(floor) ? up : floor);
+				draw(up === top || up.startsWith(top === '/' ? '/' : top + '/') ? up : top);
 			}));
 
 		const removable = isWasmNow() && !state.folder;
@@ -4187,10 +4513,12 @@ async function openBrowser() {
 	};
 
 	const inp = document.createElement('input');
-	inp.placeholder = caps.has('mkdir') ? 'a folder path, or a name to create' : 'or paste a folder path';
+	inp.placeholder = confined ? 'a name for a new folder here' : caps.has('mkdir') ? 'a folder path, or a name to create' : 'or paste a folder path';
 	inp.autocapitalize = 'off'; inp.autocomplete = 'off'; inp.spellcheck = false;
 	inp.addEventListener('keydown', (e) => {
-		if (e.key === 'Enter' && inp.value.trim()) draw(inp.value.trim().replace(/^~/, state.home || '~'));
+		if (e.key !== 'Enter' || !inp.value.trim()) return;
+		if (confined) { if (mkdirBtn) mkdirBtn.click(); return; }     /* a name, made here: no path to anywhere else */
+		draw(inp.value.trim().replace(/^~/, state.home || '~'));
 	});
 	const g = document.createElement('div'); g.className = 'grow'; g.appendChild(inp);
 
@@ -4277,6 +4605,7 @@ async function openBrowser() {
 
 	const mkdirBtn = caps.has('mkdir') ? mb('new folder', '', async () => {
 		const name = (inp.value || '').trim().replace(/^\/+|\/+$/g, '');
+		if (confined && (name.includes('/') || name.includes('..'))) { inp.value = ''; inp.placeholder = 'just a name: it is made in this folder'; return; }
 		if (!name) { inp.placeholder = 'name the folder, then press new folder'; inp.focus(); return; }
 		const target = (path === '/' ? '' : path) + '/' + name;
 		const r = await post('/api/mkdir', target);
@@ -4287,7 +4616,8 @@ async function openBrowser() {
 	const foot = [g];
 	if (sysBtn) foot.push(sysBtn);
 	if (mkdirBtn) foot.push(mkdirBtn);
-	foot.push(mb('home', '', () => draw(state.home || '~')), mb('close', '', m.close));
+	if (!confined) foot.push(mb('home', '', () => draw(state.home || '~')));
+	foot.push(mb('close', '', m.close));
 	if (!inSession) foot.push(openBtn);
 	m.foot.append(...foot);
 	await draw(path);
@@ -4535,8 +4865,10 @@ async function renderHistory(id, rows, still) {
 		}
 		end();
 		setBusy(false);
-		clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; log.classList.remove('still'); }, 300);
-		log.scrollTop = log.scrollHeight;
+		clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; unstill(); tryPlace(); }, 300);
+		placeWanted = true;
+		if (!places[placeKey()]) log.scrollTop = log.scrollHeight;
+		tryPlace();
 		drawnFor = id;
 	} catch (e) { add('turn error', '', 'could not load history for ' + id); }
 }
@@ -4665,7 +4997,62 @@ function when(ts) {
 	return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 /* This folder's sessions (in the browser, this browser's chats), newest first. */
-let sessionList = [];
+let sessionList = [], listed = false;
+/* this phone's chats in every folder, newest first, asked of its own agent (in chat and in a
+   code session alike): the app lists them all, not only the open folder's (12-11) */
+let phoneChats = null;
+function refreshLocal() {
+	if (!ONE_LIST || !localApi) return;
+	localApi.fetch('/api/sessions?all=1').then((r) => r.json()).then((j) => {
+		const all = [];
+		for (const f of j.folders || []) for (const c of f.chats || [])
+			if (c.title) all.push(Object.assign({}, c, { dir: f.dir, fname: f.name, here: !!f.here }));
+		phoneChats = all.sort((a, b) => b.mtime - a.mtime);
+		renderSessions();
+	}).catch(() => {});
+}
+/* a phone chat in another folder: opened there, on the phone */
+function otherFolderRow(s) {
+	const row = document.createElement('div');
+	row.className = 'sessrow';
+	const b = document.createElement('button');
+	b.className = 'sess k-chat';
+	b.title = s.dir;
+	b.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: s.title }),
+	         Object.assign(document.createElement('span'), { className: 'when', textContent: when(s.mtime) }));
+	b.addEventListener('click', () => { closeNav(); if (REMOTE_ID) showSession(''); openChatIn(s.dir, s.id); });
+	row.appendChild(b);
+	return row;
+}
+const codeTitles = new Map();   /* each code session's chat title ('' = no messages yet), as seen here */
+const CODE_TITLES = 'hako-code-titles';
+try { for (const [k, v] of JSON.parse(localStorage.getItem(CODE_TITLES) || '[]')) codeTitles.set(k, v); } catch (e) {}
+function keepTitles() {
+	try { localStorage.setItem(CODE_TITLES, JSON.stringify([...codeTitles].slice(-40))); } catch (e) {}
+}
+/* What each code session's chat is, asked of the session itself: every row says its chat,
+   not only the ones this window has shown (12-10, the user: "everything starts up as new,
+   I don't know what's related to what"). Once in 3 s at most per session. */
+const titleAsk = new Map();
+function learnTitle(id) {
+	const c = carriers.get(id);
+	if (!c || !c.ready || (titleAsk.get(id) || 0) > Date.now()) return;
+	titleAsk.set(id, Date.now() + 3000);
+	c.ready.then(() => c.fetch('/api/sessions')).then((r) => r.json()).then((j) => {
+		const s = (j.sessions || []).find((x) => x.id === j.current);
+		const t = s && s.title ? s.title : '';
+		if (codeTitles.get(id) === t) return;
+		codeTitles.delete(id); codeTitles.set(id, t); keepTitles();
+		window.dispatchEvent(new Event('hako-attention'));
+	}).catch(() => {});
+}
+/* every live session gets a carrier while code's list shows, so each row has its chat and
+   its mark (asking, working, finished), as Claude's list does */
+function warmSessions(list) {
+	for (const c of list) if (!carriers.has(c.id) && carriers.size < CARRIERS) carrierFor(c.id);
+	for (const c of list) learnTitle(c.id);
+}
+const listFor = new Map();          /* each session's last list: one shown again lists at once (12-09) */
 async function loadSessions() {
 	const at = REMOTE_ID;
 	try {
@@ -4676,7 +5063,9 @@ async function loadSessions() {
 		/* A session with no prompt in it is noise: every page that opens makes one. */
 		sessionList = (j.sessions || []).filter((s) => s.title || (s.id === state.session && state.session_name))
 			.sort((a, b) => b.mtime - a.mtime);
+		listed = true; listFor.set(REMOTE_ID, sessionList);
 		renderSessions();
+		refreshLocal();
 	} catch (e) {}
 	renderChrome();
 	loadFiles();
@@ -4770,29 +5159,94 @@ const matches = (s, q) => !q || String((s.id === state.session && state.session_
    "view all". A search looks through every chat that is not archived. */
 function renderSessions() {
 	const q = searchQuery();
-	const live = sessionList.filter((s) => !isArchived(s) && matches(s, q));
+	/* in a code session the open chat is that session's row in code's list, and the
+	   folder's other chats are not listed: a terminal shares the one it has open */
+	const flat = !!REMOTE_ID && !ONE_LIST;
+	/* the chats listed here: in the app this phone's from every folder, else this folder's */
+	const mine = ONE_LIST && phoneChats ? phoneChats : REMOTE_ID ? (ONE_LIST ? listFor.get('') || [] : []) : sessionList;
+	const live = flat ? [] : mine.filter((s) => !isArchived(s) && matches(s, q));
 	const pins = live.filter(isPinned), rest = live.filter((s) => !isPinned(s));
 	const shown = q ? rest : rest.slice(0, RECENT_N);
 	const pinEl = $('pinned');
 	pinEl.textContent = '';
-	pins.forEach((s) => pinEl.appendChild(sessionRow(s)));
+	/* a phone chat listed under a code session opens on this phone: back to its own agent
+	   first; one in another of the phone's folders opens in that folder */
+	const row = (s) => {
+		if (s.dir && !s.here) return otherFolderRow(s);
+		if (!REMOTE_ID) return sessionRow(sessionList.find((x) => x.id === s.id) || s);
+		const r = sessionRow(s, () => showSession(''));
+		r.firstChild.classList.replace('k-code', 'k-chat');
+		return r;
+	};
+	pins.forEach((s) => pinEl.appendChild(row(s)));
 	$('pinned-wrap').hidden = !pins.length;
 	sessionsEl.textContent = '';
-	shown.forEach((s) => sessionsEl.appendChild(sessionRow(s)));
-	if (!sessionList.length)
-		sessionsEl.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: REMOTE_ID || !HAKO_WASM_MODE ? 'no chats in this folder yet' : 'no chats yet' }));
-	else if (q && !live.length)
+	shown.forEach((s) => sessionsEl.appendChild(row(s)));
+	/* the app: nothing to say under the sessions on your computers when the phone has no chats */
+	const quietEmpty = ONE_LIST ? codeList.length > 0 || !!REMOTE_ID || mine.length > 0 : !!REMOTE_ID || !!sessionList.length;
+	if (!quietEmpty && listed && !flat)
+		sessionsEl.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: HAKO_WASM_MODE ? 'no chats yet' : 'no chats in this folder yet' }));
+	else if (q && !live.length && !flat)
 		sessionsEl.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'no chats match' }));
-	const hiddenN = sessionList.length - pins.length - shown.length;
+	const hiddenN = flat ? 0 : mine.length - pins.length - shown.length;
 	const all = $('btn-all');
 	/* where chats are kept in many folders (this browser, the app), every folder's are a
 	   tap away even when this one shows all of its own (12-05, the user: "a way for
 	   people to see all active chats everywhere they've started one") */
 	const everywhere = caps.has('allchats') && !REMOTE_ID;
-	all.hidden = q ? true : hiddenN <= 0 && !everywhere;
-	all.textContent = hiddenN > 0 ? 'view all \u00b7 ' + sessionList.length : everywhere ? 'every folder' : 'view all';
-	all.dataset.tab = hiddenN > 0 ? 'chats' : 'folders';
+	/* the app lists every folder's chats already: view all only past the first dozen */
+	all.hidden = flat || q ? true : ONE_LIST ? hiddenN <= 0 || !!REMOTE_ID : hiddenN <= 0 && !everywhere;
+	all.textContent = hiddenN > 0 ? 'view all \u00b7 ' + mine.length : everywhere ? 'every folder' : 'view all';
+	all.dataset.tab = hiddenN > 0 && !ONE_LIST ? 'chats' : 'folders';
+	syncCodeRow();
 	applySearch();
+}
+/* A code session's row: the chat open there (as far as this window has seen it), then
+   its folder and computer. The one shown has its chat's menu: rename, and delete where
+   this device may start another (not in a chat a terminal shares). */
+function codeLabel(id, folder, base, host) {
+	const known = codeTitles.has(id), t = codeTitles.get(id) || '';
+	return { nm: t || (known ? 'no messages yet' : folder), sub: (base || folder) + ' \u00b7 ' + host, quiet: known && !t };
+}
+function paintCodeRow(b) {
+	const id = b.dataset.code, f = b.dataset.folder || '', h = b.dataset.host || '';
+	const L = codeLabel(id, f, b.dataset.base, h);
+	b.dataset.painted = L.nm;
+	const txt = document.createElement('span'), nm = document.createElement('span'), sub = document.createElement('span');
+	txt.className = 'txt'; nm.className = 'nm' + (L.quiet ? ' quiet' : ''); sub.className = 'sub';
+	nm.textContent = L.nm;
+	sub.textContent = L.sub;
+	txt.append(nm, sub);
+	b.textContent = '';
+	b.appendChild(txt);
+	const w = b.parentNode, old = w && w.querySelector ? w.querySelector('.act.more') : null;
+	if (old) old.remove();
+	const s = id === REMOTE_ID ? sessionList.find((x) => x.id === state.session) : null;
+	if (!w || !s) return;
+	const more = document.createElement('button');
+	more.className = 'act more';
+	more.type = 'button';
+	more.title = state.shared ? 'rename' : 'rename or delete';
+	more.setAttribute('aria-label', 'more for ' + nm.textContent);
+	more.textContent = '\u22ef';
+	more.addEventListener('click', (e) => {
+		e.stopPropagation(); more.classList.add('open');
+		const items = [['rename', () => renameSession(s)]];
+		if (!state.shared) items.push('sep', ['delete', () => confirmDelete(s), 'danger']);
+		popMenu(more, items);
+	});
+	w.appendChild(more);
+}
+/* :remote on shares the chat its terminal has open: a device may not start another or
+   switch it (hako refuses, and the refusal was all the desk saw of a tap here, 12-10) */
+const deskOnly = () => !!REMOTE_ID && state.shared;
+const DESK_ONLY = 'this chat is shared from its terminal: a new chat starts there (:session new)';
+function syncCodeRow() {
+	if (!REMOTE_ID || !document.querySelectorAll) return;
+	const t = currentTitle();
+	if (t && codeTitles.get(REMOTE_ID) !== t) { codeTitles.delete(REMOTE_ID); codeTitles.set(REMOTE_ID, t); keepTitles(); }
+	for (const b of document.querySelectorAll('#project-list .sess[data-code]'))
+		if (b.dataset.code === REMOTE_ID) paintCodeRow(b);
 }
 /* Every chat in one place: search, the archive, the same menu per row; and where chats
    are kept in many folders, every folder's, a tap on one opening it in its folder. */
@@ -4900,14 +5354,32 @@ async function loadFiles() {
 /* Everything the ring replays on connect describes the past. Live events start
    after a short settle, so a stale prompt cannot pop a box that is already dealt with. */
 let replaying = true, settleTimer = setTimeout(() => { replaying = false; }, 1200);
+/* The replay is over: rows drawn during it keep still. Lifting .still alone started every
+   row's rise at once, a second after the chat was up: the whole chat blinked and moved
+   5 px on each catch-up (12-07, measured on a reload) */
+function unstill() {
+	for (const c of log.children) c.classList.add('quiet');
+	log.classList.remove('still');
+}
 
 let es = null;
-const esIncoming = (ev) => { if (held) held.push(ev); else esMessage(ev); };
+const esIncoming = (ev) => { if (held) held.push(ev); else { esMessage(ev); tryPlace(); } };
 const esOpen = () => {                /* also after a remote reconnect: the ring replays again */
 	held = null; histGen++;
+	/* a reconnect (the app back from the background): the chat stays up while its replay is
+	   drawn out of sight, which then takes its place on the same line. Wiping it here blinked
+	   the chat and dropped the reader at the bottom (12-08, the user) */
+	if (!swapping && log.isConnected && [...log.children].some((c) => CONVERSATION.test(c.className))) {
+		const fresh = freshLog();
+		swapping = { shown: log, fresh }; log = fresh;
+		clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, 3000);
+	}
+	placeWanted = !swapping;
 	dot.classList.add('on'); clearLog(); renderMeta();
+	if (REMOTE_ID && !swapping) setLanding(false);   /* the greeting waits to see if the chat is empty */
 	log.classList.add('still');                      /* a replay arrives at once: no rise for each row */
-	replaying = true; clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; log.classList.remove('still'); }, 1200);
+	replaying = true; clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; unstill(); tryPlace();
+		if (!landing && !swapping && !held && ![...log.children].some((c) => CONVERSATION.test(c.className))) setLanding(true); }, 1200);
 };
 const esError = () => { dot.classList.remove('on'); meta.textContent = 'disconnected'; };
 const esMessage = (ev) => {
@@ -4952,15 +5424,15 @@ const esMessage = (ev) => {
 			renderMeta(); loadSessions();
 			break;
 		case 'delta': {
-			const stick = atBottom();
 			if (!live) {                                   /* named as the finished reply will be, not "hako" until then */
 				const by = agentsNow.me || liveBy || familyOf(state.model) || 'hako';
-				live = add('turn model live', by, '');
+				live = add('turn model md live', by, '');
 				const w = live.querySelector('.who');
 				if (w) w.prepend(avatar(by, state.provider));
+				liveText = '';
 			}
-			live.appendChild(document.createTextNode(m.text || ''));
-			if (stick) log.scrollTop = log.scrollHeight;
+			liveText += m.text || '';
+			if (!livePaint) livePaint = requestAnimationFrame(paintLive);
 			break;
 		}
 		case 'message':
@@ -4979,7 +5451,7 @@ const esMessage = (ev) => {
 			}
 			if (m.role === 'user') {
 				if (quietEcho(m.text)) break;               /* a command this page sent for a menu pick */
-				voice.stop();
+				if (!replaying) voice.stop();               /* a new line asked; a replayed one is the past */
 				/* the echo of a line already drawn when it was sent (sendText) */
 				const sent = mine.length ? mine.shift() : null;
 				if (sent && sent.el.isConnected) {
@@ -5006,7 +5478,7 @@ const esMessage = (ev) => {
 				if (m.by) liveBy = m.by;
 				const el = addModel(m.text || '', m.by, m.provider, m.model);
 				addSay(el, m.text || '');
-				if (voice.on() && !replaying) voice.speak(m.text || '', el.querySelector('.say'));
+				voice.more(el);
 			}
 			break;
 		case 'input_request':
@@ -5081,6 +5553,8 @@ function showSession(id) {
 	/* the chat left is kept as drawn; the one shown next is the one kept for it, if any,
 	   until its replay (into a fresh one, out of sight) takes over */
 	const kept = id !== REMOTE_ID ? drawn.get(id) : null, fresh = freshLog();
+	notePlace();
+	log.hakoPlace = placeOf(log);                         /* a chat out of the page forgets its scroll */
 	drawn.set(REMOTE_ID, log);
 	if (kept) {
 		log.replaceWith(kept);
@@ -5092,13 +5566,14 @@ function showSession(id) {
 	if (id) try { localStorage.setItem(LAST_CODE, id); } catch (e) {}
 	if (id) carrierFor(id).att.fresh = false; else bootLocal();
 	history.replaceState(null, '', location.pathname + (id ? '#remote=' + id : ''));
-	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = [];
+	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = listFor.get(id) || []; listed = listFor.has(id);
 	agentsNow = { me: '', route: '', agents: [] }; agentsAt = 0;
 	queued.length = 0; renderQueued();          /* said for the chat it was said in */
 	clearLog(); setBusy(false); renderPending(); renderSessions(); renderMeta();
+	if (id && !swapping) setLanding(false);          /* its chat is on its way (esOpen's settle shows the greeting if it is empty) */
 	const seen = swapping ? swapping.shown : log;    /* the fade is for a chat drawn new, not one kept */
 	if (!swapping) { seen.classList.remove('swap'); void seen.offsetWidth; seen.classList.add('swap'); }
-	else seen.scrollTop = seen.scrollHeight;
+	else if (!applyPlace(seen, seen.hakoPlace || null)) seen.scrollTop = seen.scrollHeight;
 	openEvents();
 	window.dispatchEvent(new Event('hako-attention'));
 	if (window.hakoAccount.show) window.hakoAccount.show(!!id);
@@ -5140,6 +5615,8 @@ const ICO = {
 	device: '<svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8.5 20h7M12 16v4"/></svg>',
 	speak: '<svg class="i" viewBox="0 0 24 24"><path d="M4.5 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.8a7.5 7.5 0 0 1 0 10.4"/></svg>',
 	stop: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+	copy: '<svg class="i" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
+	done: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg>',
 	agents: '<svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="6" width="9" height="9" rx="1.5"/><rect x="11.5" y="9" width="9" height="9" rx="1.5"/></svg>',
 };
 const iconEl = (k) => { const t = document.createElement('template'); t.innerHTML = ICO[k]; return t.content.firstChild; };
@@ -5154,6 +5631,7 @@ function currentTitle() {
 }
 function renderChrome() {
 	refreshMarks();                     /* the provider may be known now */
+	syncCodeRow();                      /* the session's row says the chat open there */
 	const word = inCode() ? 'code' : 'hako';
 	if (word !== chromeWord) {
 		chromeWord = word;
@@ -5332,8 +5810,11 @@ function renderPills() {
 	el.textContent = '';
 	if ($('cmodel')) $('cmodel').hidden = true;
 	if (codeLanding()) {
-		const c = codeList.find((x) => x.id === codePick);
-		if (c) el.append(pill('device', c.host, c.dir || c.host), pill('folder', c.name, c.dir));
+		const c = codeTarget();
+		if (c) {
+			const fp = pill('folder', c.base || c.name, 'typing here goes to this session: tap to pick another', () => pickCodeTarget(fp));
+			el.append(pill('device', c.host, c.host), fp);
+		}
 		return;
 	}
 	const folder = state.folder || (state.dir ? state.dir.split('/').filter(Boolean).pop() : '') || '';
@@ -5384,7 +5865,6 @@ const GREETINGS = {
 };
 const partOfDay = (h) => h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : h >= 17 && h < 22 ? 'evening' : 'night';
 let landing = false, wantSlide = false, greetPick = Math.random();
-let codeList = [], codePick = '';
 const PLACEHOLDER = 'ask anything; : or / for commands';
 function renderGreeting() {
 	const g = $('greet');
@@ -5394,7 +5874,7 @@ function renderGreeting() {
 	g.appendChild(Object.assign(document.createElement('span'), { textContent: list[Math.floor(greetPick * list.length) % list.length] }));
 	g.dataset.part = part;
 	const sub = $('greet-sub');
-	if (sub) sub.textContent = codeLanding() ? (codeList.length ? 'pick a folder on one of your computers, then say what to do' : '') : '';
+	if (sub) sub.textContent = codeLanding() ? (codeList.length ? 'open a session on one of your computers, or say what to do in the one below' : '') : '';
 	renderChooser();
 }
 /* On: the greeting with the composer centered under it. Off: the conversation,
@@ -5417,28 +5897,48 @@ function setLanding(on) {
 	}
 	if (!on) log.scrollTop = log.scrollHeight;
 }
-setLanding(true);
+setLanding(!REMOTE_ID);          /* a code session's chat is on its way: no greeting flashed before it (12-09) */
 
-/* code, before a session is open: the open code sessions to pick from, add a device */
+/* code, before a session is open: the sessions open on your computers, each its chat over
+   its folder and computer, with its mark. A tap opens it (12-10, the user: a tap on one
+   did "literally nothing": it only moved a check mark to say where typing would go).
+   Typing here still goes to one: the last one shown, named in the box and its pills,
+   and the folder pill changes it. */
+function codeTarget() {
+	if (!codeList.some((c) => c.id === codePick)) {
+		let last = ''; try { last = localStorage.getItem(LAST_CODE) || ''; } catch (e) {}
+		codePick = (codeList.find((c) => c.id === last) || codeList.find((c) => c.id === settings.code_pick) || codeList[0] || {}).id || '';
+	}
+	return codeList.find((c) => c.id === codePick) || null;
+}
+function pickCodeTarget(anchor) {
+	popMenu(anchor, codeList.map((c) => [codeLabel(c.id, c.name, c.base, c.host).nm + ' \u00b7 ' + (c.base || c.name),
+		() => { codePick = c.id; settings.code_pick = c.id; saveSettings(); renderChooser(); renderPills(); input.focus(); }]));
+}
 function renderChooser() {
 	const el = $('chooser');
 	if (!el) return;
 	el.hidden = !codeLanding();
 	if (el.hidden) { input.placeholder = PLACEHOLDER; return; }
 	el.textContent = '';
-	if (!codeList.some((c) => c.id === codePick)) codePick = (codeList.find((c) => c.id === settings.code_pick) || codeList[0] || {}).id || '';
+	const target = codeTarget();
 	if (!codeList.length) el.appendChild(Object.assign(document.createElement('div'), { className: 'note',
 		textContent: 'no code sessions open. on a computer, run hako in the folder you want to reach, then :remote on.' }));
 	for (const c of codeList) {
 		const b = document.createElement('button');
 		b.type = 'button';
-		b.className = 'pick' + (c.id === codePick ? ' sel' : '');
+		b.className = 'pick';
+		b.dataset.code = c.id;
+		const car = carriers.get(c.id), a = car ? car.att : null;
+		b.dataset.att = !a ? '' : a.asks.size ? 'ask' : a.busy ? 'busy' : a.fresh ? 'fresh' : '';
 		b.appendChild(iconEl('device'));
-		const nm = Object.assign(document.createElement('span'), { className: 'nm', textContent: c.name });
-		nm.appendChild(Object.assign(document.createElement('span'), { className: 'sub', textContent: '  ' + c.host }));
-		b.append(nm, Object.assign(document.createElement('span'), { className: 'ok', textContent: '✓' }));
-		b.title = c.host + (c.dir ? ' · ' + c.dir : '');
-		b.addEventListener('click', () => { codePick = c.id; settings.code_pick = c.id; saveSettings(); renderChooser(); renderPills(); input.focus(); });
+		const L = codeLabel(c.id, c.name, c.base, c.host);
+		const txt = Object.assign(document.createElement('span'), { className: 'txt' });
+		txt.append(Object.assign(document.createElement('span'), { className: 'nm' + (L.quiet ? ' quiet' : ''), textContent: L.nm }),
+			Object.assign(document.createElement('span'), { className: 'sub', textContent: L.sub }));
+		b.appendChild(txt);
+		b.title = 'open: ' + c.host + (c.dir ? ' \u00b7 ' + c.dir : '');
+		b.addEventListener('click', () => { closeNav(); showSession(c.id); });
 		el.appendChild(b);
 	}
 	const add = document.createElement('button');
@@ -5447,10 +5947,11 @@ function renderChooser() {
 	add.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: '+ add a device' }));
 	add.addEventListener('click', () => window.hakoAccount.addDevice());
 	el.appendChild(add);
-	input.placeholder = codePick ? 'what should hako do in ' + (codeList.find((c) => c.id === codePick) || {}).name + '?' : 'pick a code session first';
+	input.placeholder = target ? 'what should hako do in ' + (target.base || target.name) + '?' : 'pick a code session first';
 }
 window.hakoCodeLanding = (list) => {
 	codeList = list || [];
+	warmSessions(codeList);
 	chromeWord = '';                  /* the wordmark too: code */
 	renderChrome(); loadFiles();
 };
@@ -5482,10 +5983,16 @@ function quietReply(text) {
 /* ---------- read aloud ----------
    The browser's own speech (speechSynthesis), and only a voice that runs on this
    device (localService): the text never leaves it. Code blocks are skipped. */
+/* In the iPhone app the phone's own speech reads (the app's "say" handler): a web view's
+   voice stops once the app is not in front, and the user listens while looking at something
+   else (12-08). The app calls hakoSaid(gen) when a reading ends. */
+const sayNative = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.say) || null;
+window.hakoSaid = (g) => { if (voice.gen === g) { voice.saying = false; if (voice.ended) voice.ended(); } };
 const voice = {
-	ok: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined',
+	native: sayNative, ended: null, saying: false,
+	ok: !!sayNative || (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined'),
 	/* asked for at load, so the list is there by the first tap */
-	prime() { if (this.ok) try { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', () => {}); } catch (e) {} },
+	prime() { if (this.ok && !this.native) try { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', () => {}); } catch (e) {} },
 	btn: null,
 	on() { return this.ok && (!!settings.voice || state.voice === 1); },
 	async voices() {
@@ -5496,11 +6003,15 @@ const voice = {
 		}
 		return vs;
 	},
-	pick(vs) {
-		const local = vs.filter((v) => v.localService);
-		const lang = (navigator.language || 'en-US').toLowerCase(), base = lang.split('-')[0];
-		const by = (l) => l.find((v) => (v.lang || '').toLowerCase() === lang) || l.find((v) => (v.lang || '').toLowerCase().startsWith(base));
-		return by(local) || local.find((v) => v.default) || local[0] || null;
+	/* A voice in the page's language, or none: then the utterance still says its language and
+	   the system's own voice for it reads. The first voice on the list (iOS: Arabic) or no
+	   language at all read numbers in another tongue (12-08, the user listening) */
+	lang() { return navigator.language || 'en-US'; },
+	pick(local) {
+		const lang = this.lang().toLowerCase(), base = lang.split('-')[0];
+		const in_ = (v) => (v.lang || '').toLowerCase().replace('_', '-');
+		return local.find((v) => in_(v) === lang && v.default) || local.find((v) => in_(v) === lang)
+			|| local.find((v) => in_(v).split('-')[0] === base) || null;
 	},
 	text(raw) {
 		return String(raw)
@@ -5528,29 +6039,96 @@ const voice = {
 	   loading) left it queued and silent until a second tap. So speak at once when
 	   the voices are known (they are asked for at load), and cancel only what is
 	   playing: WebKit can drop an utterance spoken right after a cancel. */
-	speak(raw, btn) {
+	speak(raw, btn, after, chained) {
 		if (!this.ok) return;
-		if (speechSynthesis.speaking || speechSynthesis.pending) this.stop(); else this.done();
+		const from = this.from;                            /* the run's place outlives the reset of what read before */
+		if (chained) this.release();                       /* a run goes on: the last reply's button is back */
+		else if (!this.native && (speechSynthesis.speaking || speechSynthesis.pending)) this.stop(); else this.done();   /* the app's say replaces its own */
+		this.from = from;
+		const g = ++this.gen;                              /* this reading; a stop or a new one moves it on */
 		const parts = this.chunks(this.text(raw));
-		if (!parts.length) return;
+		if (!parts.length) { if (after) after(); return; }
 		this.mark(btn);
-		const go = (vs) => {
-			if (this.btn !== (btn || null)) return;           /* stopped while the voices loaded */
-			const v = this.pick(vs);
-			if (!v && vs.length) { this.done(); flashStatus('no on-device voice in this browser'); return; }
+		const end = () => { if (this.gen === g) { if (after) after(); else this.done(); } };
+		if (this.native) {
+			this.ended = end;
 			const rate = state.voice_rate ? Math.min(2, Math.max(.5, state.voice_rate / 180)) : 1;
-			parts.forEach((p, i) => {
-				const u = new SpeechSynthesisUtterance(p);
-				if (v) { u.voice = v; u.lang = v.lang; }
-				u.rate = rate;
-				if (i === parts.length - 1) u.onend = u.onerror = () => { if (this.btn === (btn || null)) this.done(); };
-				speechSynthesis.speak(u);
+			this.saying = true;
+			this.native.postMessage({ op: 'say', gen: g, parts, lang: this.lang(), rate, title: currentTitle() || '' });
+			return;
+		}
+		const go = (vs) => {
+			if (this.gen !== g) return;                       /* stopped while the voices loaded */
+			const local = vs.filter((x) => x.localService);
+			if (!local.length && vs.length) { this.done(); flashStatus('no on-device voice in this browser'); return; }
+			const v = this.pick(local);
+			const rate = state.voice_rate ? Math.min(2, Math.max(.5, state.voice_rate / 180)) : 1;
+			let at = 0, q = 0;                                /* the part being read; the queue that counts */
+			const queue = (i0) => {
+				const my = ++q;
+				parts.slice(i0).forEach((p, k) => {
+					const u = new SpeechSynthesisUtterance(p);
+					u.lang = v ? v.lang : this.lang();
+					if (v) u.voice = v;
+					u.rate = rate;
+					u.onstart = () => { if (my === q) at = i0 + k; };
+					if (i0 + k === parts.length - 1) u.onend = u.onerror = () => { if (my === q) end(); };
+					speechSynthesis.speak(u);
+				});
+				try { speechSynthesis.resume(); } catch (e) {}  /* Safari can sit paused after a page sleeps */
+			};
+			queue(0);
+			if (!media.on) return;
+			const hush = () => { q++; try { speechSynthesis.cancel(); } catch (e) {} };
+			const again = (i) => { hush(); queue(i); media.playing(true); };
+			const mine = (f) => () => { if (this.gen === g) f(); };   /* a later reading's buttons are its own */
+			media.start(currentTitle(), {
+				pause: mine(() => { hush(); media.playing(false); }),
+				play: mine(() => again(at)),
+				next: mine(() => { if (at + 1 < parts.length) again(at + 1); else { hush(); end(); } }),
+				prev: mine(() => again(Math.max(0, at - 1))),
+				stop: () => this.stop(),
 			});
-			try { speechSynthesis.resume(); } catch (e) {}      /* Safari can sit paused after a page sleeps */
 		};
 		const now = speechSynthesis.getVoices() || [];
 		if (now.length) go(now);
 		else this.voices().then(go);
+	},
+	/* A tap reads from that reply to the end of the chat: a turn's pieces in one go, and what
+	   the turn says while it reads joins (12-07, the user on the phone: "so we don't have to
+	   play every little section to hear all of it") */
+	from: null, waiting: false, gen: 0,
+	run(el, chained) {
+		if (!sayText.has(el)) return;
+		this.from = el; this.waiting = false;
+		let text = sayText.get(el);
+		/* the app reads on with the page asleep behind it, so it is handed the rest at once */
+		if (this.native) for (let n = el.nextElementSibling; n; n = n.nextElementSibling)
+			if (sayText.has(n)) { text += '\n' + sayText.get(n); this.from = n; }
+		this.speak(text, replyButton(el), () => this.after(this.from || el), chained);
+	},
+	/* the chat was drawn again (a reconnect, a chat back from its replay): the run goes on
+	   in the new one, so reading never stops for a redraw (12-08, the user) */
+	moved(old, fresh) {
+		if (!this.from || this.from.parentNode !== old) return;
+		const i = [...old.children].indexOf(this.from), k = rowText(this.from), kids = fresh.children;
+		let at = kids[i] && rowText(kids[i]) === k ? kids[i] : null;
+		for (let d = 1; !at && d < kids.length; d++) at = [kids[i - d], kids[i + d]].find((c) => c && rowText(c) === k) || null;
+		if (!at) return;
+		this.from = at;
+		const b = at.querySelector('.sayrow .say');
+		if (this.btn && b) { this.btn = null; this.mark(b); }
+		if (this.waiting) { this.waiting = false; this.after(at); }
+	},
+	after(el) {
+		for (let n = el.nextElementSibling; n; n = n.nextElementSibling)
+			if (sayText.has(n)) return this.run(n, true);
+		if (busy && el.isConnected) this.waiting = true;   /* the turn goes on: its next reply is read too */
+		else this.done();
+	},
+	more(el) {                                             /* a reply just drawn */
+		if (this.waiting && this.from && this.from.isConnected && el.parentNode === this.from.parentNode) this.run(el, true);
+		else if (this.on() && !this.from && !replaying) this.run(el);
 	},
 	mark(btn) {
 		this.btn = btn || null;
@@ -5558,28 +6136,111 @@ const voice = {
 	},
 	stop() {
 		if (!this.ok) return;
-		try { speechSynthesis.cancel(); } catch (e) {}
+		this.gen++;
+		if (this.native) { if (this.saying) this.native.postMessage({ op: 'stop' }); this.saying = false; }
+		else try { speechSynthesis.cancel(); } catch (e) {}
 		this.done();
 	},
-	done() {
+	release() {
 		const b = this.btn;
 		this.btn = null;
 		if (b) { b.classList.remove('on'); b.innerHTML = ICO.speak; b.title = 'read aloud'; }
 	},
+	done() { this.release(); this.from = null; this.waiting = false; media.end(); },
 };
+/* Android: while it reads, the notification shade and the lock screen show it as a player
+   (12-10, the user, after Claude's "Reading aloud" card): the chat's name, pause and play,
+   the next or the last part. Chrome gives those only to a page playing sound, so a silent
+   track plays under the voice, which is still the device's own. Chrome on Android has no
+   working speechSynthesis.pause(), so pause stops and play reads that part again. */
+const media = {
+	on: /Android/i.test(navigator.userAgent) && 'mediaSession' in navigator && typeof Audio !== 'undefined',
+	el: null,
+	acts: ['play', 'pause', 'nexttrack', 'previoustrack', 'stop'],
+	/* ten seconds of 8 kHz silence: Chrome shows no player for a sound under five */
+	silence() {
+		const n = 80000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+		const put = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+		put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt ');
+		v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+		v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+		put(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+		return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+	},
+	start(title, h) {
+		if (!this.on) return;
+		try {
+			if (!this.el) { this.el = new Audio(this.silence()); this.el.loop = true; }
+			navigator.mediaSession.metadata = new MediaMetadata({ title: title || 'reading aloud', artist: 'hako',
+				artwork: [{ src: '/icon-180.png', sizes: '180x180', type: 'image/png' }] });
+			const fn = [h.play, h.pause, h.next, h.prev, h.stop];
+			this.acts.forEach((a, i) => navigator.mediaSession.setActionHandler(a, fn[i]));
+		} catch (e) {}
+		this.playing(true);
+	},
+	playing(on) {
+		if (!this.on || !this.el) return;
+		try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {}
+		if (on) this.el.play().catch(() => {}); else this.el.pause();
+	},
+	end() {
+		if (!this.on || !this.el) return;
+		this.el.pause();
+		try {
+			navigator.mediaSession.metadata = null;
+			navigator.mediaSession.playbackState = 'none';
+			for (const a of this.acts) navigator.mediaSession.setActionHandler(a, null);
+		} catch (e) {}
+	},
+};
+const sayText = new WeakMap();        /* a reply's element -> what reading it says */
 voice.prime();
+if (voice.ok) document.body.classList.add('say-ok');
+/* Under each reply: read aloud (where this browser can speak) and copy the whole reply as
+   it was written, markdown and all (12-10, the user: blocks had their own copy, a reply none) */
+/* A reply broken by its tool step is one reply: the row at its end reads and copies it
+   from its first piece (12-13, the user: "distinguish everything a lot better") */
+const replyText = new WeakMap();      /* a reply's piece -> what it said, as written */
+function replyHead(el) {
+	let head = el;
+	for (let n = el.previousElementSibling; n && !n.classList.contains('user'); n = n.previousElementSibling)
+		if (n.classList.contains('model') && n.nextElementSibling && n.nextElementSibling.classList.contains('work')) head = n;
+		else if (!n.classList.contains('work')) break;
+	return head;
+}
+function replyAll(el) {
+	const out = [];
+	for (let n = replyHead(el); n; n = n.nextElementSibling) {
+		if (replyText.has(n)) out.push(String(replyText.get(n)));
+		if (n === el) break;
+	}
+	return out.join('\n\n');
+}
+/* the button a piece is read under: its reply's last, the one that shows */
+function replyButton(el) {
+	let t = el;
+	const head = replyHead(el);
+	for (let n = el.nextElementSibling; n && !n.classList.contains('user'); n = n.nextElementSibling)
+		if (n.classList.contains('model')) { if (replyHead(n) === head) t = n; else break; }
+	return t.querySelector('.sayrow .say') || el.querySelector('.sayrow .say');
+}
 function addSay(el, text) {
-	if (!voice.ok || !el || !el.querySelector) return;
-	const who = el.querySelector('.who');
-	if (!who || !voice.text(text)) return;
+	if (!el || !el.querySelector) return;
+	const row = document.createElement('div');
+	row.className = 'sayrow';
+	el.appendChild(row);                   /* every reply has the row: the height it streamed in with */
+	if (!String(text || '').trim()) return;
+	replyText.set(el, text);
+	if (!voice.ok || !voice.text(text)) { row.appendChild(copyButton('copyr', 'copy this reply', () => replyAll(el))); return; }
+	sayText.set(el, text);
 	const b = document.createElement('button');
 	b.type = 'button';
 	b.className = 'say';
 	b.title = 'read aloud';
 	b.setAttribute('aria-label', 'read aloud');
 	b.innerHTML = ICO.speak;
-	b.addEventListener('click', () => { if (voice.btn === b) voice.stop(); else voice.speak(text, b); });
-	who.appendChild(b);
+	b.addEventListener('click', () => { if (voice.btn === b) voice.stop(); else voice.run(sayText.has(replyHead(el)) ? replyHead(el) : el); });
+	row.append(b, copyButton('copyr', 'copy this reply', () => replyAll(el)));
 }
 
 /* ---------- the command menu ----------
@@ -5701,13 +6362,14 @@ function applySearch() {
 	const box = $('search');
 	const q = box && !$('searchbox').hidden ? (box.value || '').trim().toLowerCase() : '';
 	if (!document.querySelectorAll) return;
-	for (const row of document.querySelectorAll('#project-list > .sess'))
+	for (const row of document.querySelectorAll('#project-list > .sessrow'))
 		row.hidden = !!q && !(row.textContent || '').toLowerCase().includes(q);
 }
 
 /* ---------- input ---------- */
 const UNSAFE = /^[:/](models?|providers?|theme|login(\s+api)?)\s*$/i;
 const CLEARING = /^[:/](clear|sessions?\s+clear|session\s+new)\b/i;
+const DESK_CHATS = /^[:/](sessions\s+clear|session\s+new|resume|join)\b/i;   /* what hako refuses a device in a chat a terminal shares */
 
 form.addEventListener('submit', (e) => {
 	e.preventDefault();
@@ -5759,7 +6421,8 @@ function sendText(text) {
 	}
 	if (text.startsWith(':') || text.startsWith('/')) {
 		/* starting over brings the greeting back, not the command that did it */
-		if (CLEARING.test(text)) { wantSlide = false; clearLog(); quietSlash(text); post('/api/reset', ''); setBusy(false); state.session_name = ''; renderChrome(); }
+		if (DESK_CHATS.test(text) && deskOnly()) { add('turn system', '', DESK_ONLY); }
+		else if (CLEARING.test(text)) { wantSlide = false; clearLog(); quietSlash(text); post('/api/reset', ''); setBusy(false); state.session_name = ''; renderChrome(); }
 		else post('/api/slash', text);
 	} else {
 		/* said is shown: the line goes in now, faint until the agent's echo of it
@@ -5826,13 +6489,13 @@ input.addEventListener('keydown', (e) => {
 input.addEventListener('input', () => { if (input.value !== menuShut) menuShut = null; syncInput(); });
 input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) cmdmenu.hidden = true; }, 120));
 
-$('burger').addEventListener('click', () => { if (narrow()) document.body.classList.toggle('nav'); else setSide(false); });
+$('burger').addEventListener('click', () => { if (narrow()) document.body.classList.toggle('nav'); else setSide(false); refreshLocal(); });
 $('btn-side').addEventListener('click', () => { if (narrow()) closeNav(); else setSide(true); });
 $('btn-dir').addEventListener('click', () => { closeNav(); openBrowser(); });
 $('tab-chat').addEventListener('click', () => { closeNav(); $('mode-chat').click(); });
 $('tab-code').addEventListener('click', () => { closeNav(); $('mode-code').click(); });
 $('tab-new').addEventListener('click', () => $('btn-new').click());
-$('tab-recents').addEventListener('click', () => document.body.classList.toggle('nav'));
+$('tab-recents').addEventListener('click', () => { document.body.classList.toggle('nav'); refreshLocal(); });
 $('tab-files').addEventListener('click', () => { closeNav(); openBrowser(); });
 $('tab-you').addEventListener('click', (e) => { e.stopPropagation(); closeNav(); openUserMenu($('tab-you')); });
 $('btn-search').addEventListener('click', () => {
@@ -5883,6 +6546,7 @@ renderUser();
 $('btn-new').addEventListener('click', () => {
 	closeNav();
 	if (codeLanding()) { input.focus(); return; }
+	if (deskOnly()) { add('turn system', '', DESK_ONLY); return; }
 	voice.stop(); clearLog(); quietSlash(':session new'); post('/api/reset', '');
 	state.session_name = ''; renderChrome();
 	if (!narrow()) input.focus();
@@ -5892,8 +6556,91 @@ $('btn-new').addEventListener('click', () => {
 document.addEventListener('click', (e) => {
 	if (e.target === document.body && document.body.classList.contains('nav')) closeNav();
 });
+/* ---------- find in this chat (12-09, an idea from the field: OpenCode's find in session) ----------
+   On a phone, the way back to a line said an hour ago. Matches are painted with the
+   CSS highlight API, so the chat's own nodes are never touched (its markdown, read
+   aloud's text, the place memory keep theirs); where that API is missing the row is
+   marked instead. It starts at the newest match and enter goes older, as one searches
+   back through a chat. Steps folded away are not searched. */
+const finder = { hits: [], at: -1, q: '', open: false, soon: 0 };
+const findHl = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+const findHead = (c, on) => { const h = document.querySelector('header'); if (h) h.classList.toggle(c, on); };
+function findPaint() {
+	const now = finder.hits[finder.at];
+	if (findHl) {
+		CSS.highlights.set('find', new Highlight(...finder.hits));
+		CSS.highlights.set('find-now', now ? new Highlight(now) : new Highlight());
+	} else {
+		document.querySelectorAll('.turn.findhit').forEach((t) => t.classList.remove('findhit'));
+		const row = now && now.startContainer.parentElement && now.startContainer.parentElement.closest('.turn');
+		if (row) row.classList.add('findhit');
+	}
+	$('fcount').textContent = !finder.q ? '' : finder.hits.length ? (finder.at + 1) + ' of ' + finder.hits.length : 'no match';
+}
+function findRun(keep) {
+	const q = ($('find').value || '').trim().toLowerCase(), was = finder.hits.length - finder.at;
+	finder.q = q; finder.hits = [];
+	if (q) {
+		const shown = (n) => { const p = n.parentElement; return p && p.closest('.turn') && !p.closest('.sayrow, .who, .act') && p.getClientRects().length; };
+		const w = document.createTreeWalker(log, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (shown(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+		for (let n; (n = w.nextNode()); ) {
+			const t = n.data.toLowerCase();
+			for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + q.length)) {
+				const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); finder.hits.push(r);
+			}
+		}
+	}
+	/* kept: the same match counted from the newest, as rows arrive below */
+	finder.at = !finder.hits.length ? -1 : keep ? Math.max(0, finder.hits.length - Math.max(1, was)) : finder.hits.length - 1;
+	findPaint();
+	if (!keep) findShow();
+}
+function findShow() {
+	const r = finder.hits[finder.at];
+	if (!r) return;
+	const b = r.getBoundingClientRect(), lb = log.getBoundingClientRect();
+	follow = false;
+	log.scrollTop += b.top - lb.top - lb.height * .35;
+	syncToBottom();
+}
+function findGo(d) {
+	const n = finder.hits.length;
+	if (!n) return;
+	finder.at = (finder.at + d + n) % n;
+	findPaint(); findShow();
+}
+function findOpen() {
+	if (landing) return;
+	finder.open = true;
+	findHead('finding', true);
+	$('findbar').hidden = false;
+	const f = $('find'); f.focus(); if (f.select) f.select();
+	if (f.value) findRun();
+}
+function findClose() {
+	finder.open = false; finder.hits = []; finder.at = -1; finder.q = '';
+	findHead('finding', false);
+	$('findbar').hidden = true;
+	findPaint();
+}
+$('find-btn').addEventListener('click', findOpen);
+$('find-close').addEventListener('click', findClose);
+$('find-up').addEventListener('click', () => findGo(-1));
+$('find-down').addEventListener('click', () => findGo(1));
+$('find').addEventListener('input', () => { clearTimeout(finder.soon); finder.soon = setTimeout(() => findRun(), 120); });
+$('find').addEventListener('keydown', (e) => {
+	if (e.key === 'Enter') { e.preventDefault(); clearTimeout(finder.soon); if (finder.q !== ($('find').value || '').trim().toLowerCase()) findRun(); else findGo(e.shiftKey ? 1 : -1); }
+	else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); findClose(); }
+});
 document.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape') closeNav();
+	/* ctrl+f (cmd+f on a Mac) finds in the chat, not in the page around it */
+	if ((e.key === 'f' || e.key === 'F') && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !document.querySelector('.modal') && !landing) {
+		const t = e.target || {}, field = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT';
+		if (e.ctrlKey && !e.metaKey && field && /Mac|iPhone|iPad/.test(navigator.platform || '')) return;   /* a Mac field's ctrl+f: forward one character */
+		e.preventDefault();
+		findOpen();
+	}
 	/* ctrl+b (cmd+b on a Mac) folds the menu away and brings it back. In a Mac
 	   text field ctrl+b is "back one character", so there it is cmd+b only. */
 	if ((e.key === 'b' || e.key === 'B') && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
