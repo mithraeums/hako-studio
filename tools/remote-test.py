@@ -83,7 +83,7 @@ time.sleep(0.8)
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(PROJ)
-    os.execve(HAKO, [HAKO], dict(os.environ, HOME=HOME, HAKO_HAKM=FAKE, TERM="xterm-256color",
+    os.execve(HAKO, [HAKO], dict(os.environ, HOME=HOME, HAKO_HAKM=FAKE, FAKE_LOG=W + "/engine.log", TERM="xterm-256color",
               HAKO_RELAY_URL="http://127.0.0.1:%d" % RP, HAKO_STUDIO_URL=STUDIO, HAKO_NO_BROWSER="1"))
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 400, 0, 0))
 atexit.register(lambda: os.kill(pid, signal.SIGKILL))
@@ -126,7 +126,7 @@ if not m and os.environ.get("DEBUG"): print("TTY0:", [l.strip()[:200] for l in r
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={'width': 1280, 'height': 800})
+    ctx = b.new_context(bypass_csp=True, viewport={'width': 1280, 'height': 800})
     pg = ctx.new_page()
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
@@ -204,7 +204,7 @@ with sync_playwright() as p:
     fs = pg.evaluate("""(() => { const m = document.querySelector('.modal'), cr = [...m.querySelectorAll('.crumbs:not(.places) .crumb')].map((b) => b.textContent);
         const rows = [...m.querySelectorAll('.opt, button')].map((b) => b.textContent.trim());
         return [cr, rows.includes('../'), rows.includes('home'), m.querySelector('h2').textContent, m.innerText.includes('/Users') || m.innerText.includes(HOME_HINT)]; })()""".replace("HOME_HINT", repr(os.path.basename(W))))
-    ck(fs[0][:1] == ["proj"] and "/" not in fs[0] and not fs[1] and not fs[2] and fs[3] == "files \u00b7 proj" and not fs[4],
+    ck(fs[0] == [] and not fs[1] and not fs[2] and fs[3] == "files \u00b7 proj" and not fs[4],
        "page: in code, files starts at the shared folder: no path above it, no ../ out, no home %s" % fs)
     pg.locator('.modal button:has-text("close")').last.click(); pg.wait_for_timeout(300)
     ck("proj" in pg.inner_text('#project-list'), "page: the menu lists the project (the shared folder)")
@@ -265,6 +265,17 @@ with sync_playwright() as p:
         ck(False, "page: a turn on the computer, through the relay (%s)" % str(e)[:60])
         if os.environ.get("DEBUG"): print("LOG:", pg.inner_text('#log')[-1500:]); print("META:", pg.inner_text('#meta')); pump(3); print("LOG2:", pg.inner_text('#log')[-800:]); print("HTML:", pg.inner_html('#log')[-1500:])
     ck(until(rb"hey from the relay") is not None, "desktop: the prompt shows in the terminal session")
+    # 12-22: a long prompt from the page, over the relay and into the terminal session, whole: hako
+    # cut it at 4 KB. Before v0.4.9 it still does
+    long = 'here is "this" \u2014\n' + "\n".join("%04d  a line of a log somebody pasted on a phone" % i for i in range(3000)) + "\nTHE-END"
+    n0 = pg.locator('.turn.model').count()
+    pg.wait_for_function("!document.querySelector('.thinking')", timeout=20000)
+    pg.evaluate("(t) => { const i = document.querySelector('#input'); i.value = t; i.dispatchEvent(new Event('input', { bubbles: true })); }", long)   # as a paste: playwright types a long one for minutes
+    t0 = time.time(); pg.click('#send')
+    try: pg.wait_for_function("(n) => document.querySelectorAll('.turn.model').length > n && !document.querySelector('.thinking')", arg=n0, timeout=40000)
+    except Exception: pass
+    got = open(W + "/engine.log").read() if os.path.exists(W + "/engine.log") else ""
+    ck("[user] " + long + "\n" in got, "page: a prompt of %d KB, over the relay and through the terminal, reaches the model whole (%.1f s)" % (len(long) // 1024, time.time() - t0))
     # 11-04 on the iPhone: remote turns finished on the computer and the page still said thinking
     pg.wait_for_timeout(1500)
     ck(not pg.locator('.thinking').count() and pg.inner_text('#send').strip() == 'send',
@@ -569,7 +580,7 @@ with sync_playwright() as p:
     K = pg.evaluate("(async () => hex(await kvGet('k')))()")
     # a profile on disk, as Safari's is: an in-memory one refuses the page its storage
     # (OPFS, UnknownError) on a box short of memory, which failed every check below (12-04)
-    wb = p.webkit.launch_persistent_context(W + "/webkit", viewport={'width': 390, 'height': 844}); wp = wb.new_page()
+    wb = p.webkit.launch_persistent_context(W + "/webkit", bypass_csp=True, viewport={'width': 390, 'height': 844}); wp = wb.new_page()
     werrs = []; wp.on('pageerror', lambda e: werrs.append(str(e)))
     wlog = []
     if os.environ.get("DEBUG"):
@@ -587,8 +598,15 @@ with sync_playwright() as p:
        "desktop: :remote pair prints its link, no QR until asked")
     if pm:
         wp.goto(pm.group(1).decode())
-        try: wp.wait_for_function("location.hash.startsWith('#remote=')", timeout=15000); wp.wait_for_load_state(); wp.wait_for_timeout(1500)
-        except Exception: pass
+        # asked from here, not with wait_for_function: it evals in the page, which the page's policy
+        # refuses in WebKit even with bypass_csp, and the check then read the page at once (12-22)
+        end = time.time() + 15
+        while time.time() < end:
+            try:
+                if wp.evaluate("location.hash.startsWith('#remote=')"): break
+            except Exception: pass          # between two pages
+            time.sleep(0.2)
+        wp.wait_for_load_state(); wp.wait_for_timeout(1500)
         ck(wp.evaluate("(async () => hex(await kvGet('k') || new Uint8Array(0)))()") == K and '#pair=' not in wp.url,
            "webkit: the code hands this browser the account key, and leaves the address bar")
         ck(('#remote=' + base64.urlsafe_b64decode(pm.group(2) + b'==').hex() + '/') in wp.url, "webkit: and opens that session, by its stream (%s)" % wp.url[-50:])
@@ -650,7 +668,7 @@ with sync_playwright() as p:
         return asked === 1 && r.status === 200 ? [] : ['challenges ' + asked, 'status ' + r.status];
     })()""")
     ck(raced == [], "page: sign-ins at once share one, and keep the token the relay holds %s" % raced[:3])
-    ic = b.new_context(viewport={'width': 390, 'height': 844}); ip = ic.new_page()
+    ic = b.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}); ip = ic.new_page()
     ip.goto(STUDIO + "/#invite=abcde-fghij")
     try: ip.wait_for_selector('.modal', timeout=10000); ip.wait_for_timeout(1500)
     except Exception: pass
@@ -667,7 +685,7 @@ with sync_playwright() as p:
             return (await relay.req('POST', '/v1/' + p + '/verify', code + ' ' + st + ' -')).text;
         })""", [sp, scode])
         ck(added.split(" ")[0] == pg.evaluate("relay.acct") and added.endswith("old"), "%s: a signed-in browser adds %s to its account" % (sp, sname))
-        gc = b.new_context(viewport={'width': 390, 'height': 844}); gp = gc.new_page()
+        gc = b.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}); gp = gc.new_page()
         gerrs = []; gp.on('pageerror', lambda e: gerrs.append(str(e)))
         os.write(fd, b":remote pair\r"); time.sleep(1.5)
         gm = re.findall(rb"http://localhost:\d+/#pair=[\w-]{22}\.[\w-]{22}(?![\w-])", seen)
@@ -706,7 +724,7 @@ with sync_playwright() as p:
     GH["code"] = "fresh"
     nerrs = []
     def fresh():
-        c = b.new_context(viewport={'width': 390, 'height': 844}); q = c.new_page()
+        c = b.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}); q = c.new_page()
         q.on('pageerror', lambda e: nerrs.append(str(e))); return c, q
     nc, np_ = fresh()
     np_.goto(STUDIO + "/#signin")

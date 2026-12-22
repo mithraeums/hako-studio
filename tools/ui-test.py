@@ -6,7 +6,7 @@ one name, a desktop and a phone viewport, and no JS errors anywhere.
 
 Needs python3 + `pip install playwright && playwright install chromium`, and a
 built ../hako-code/hako. Usage: python3 tools/ui-test.py [path/to/hako]"""
-import base64, os, sys, time, json, shutil, subprocess, tempfile, urllib.request
+import base64, os, re, sys, time, json, shutil, subprocess, tempfile, urllib.request
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -41,6 +41,22 @@ def idle(pg, secs=20):
     return False
 st = json.load(urllib.request.urlopen(U + "/api/state"))
 ck(all(k in st for k in ("version", "dir", "provider")), f"/api/state has version/dir/provider ({st.get('version')}, {st.get('provider')})")
+# Apple's floor is a 44 pt target: a tap anywhere in 44 x 44 around a control's middle
+# lands on it (elementFromPoint 21 px up, down, left and right of its center)
+TAPS44 = """(sel) => {
+    const bad = [];
+    for (const el of document.querySelectorAll(sel)) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !el.offsetParent && el.id !== 'tobottom') continue;
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        for (const [dx, dy] of [[0, -21], [0, 21], [-21, 0], [21, 0]]) {
+            const x = Math.min(Math.max(cx + dx, 0), innerWidth - 1), y = Math.min(Math.max(cy + dy, 0), innerHeight - 1);
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || !el.contains(hit)) { bad.push((el.id || el.className || el.innerText.trim()) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); break; }
+        }
+    }
+    return bad;
+}"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     # a home-screen app on iOS 26 (428x926): the window can claim the whole screen while fixed layers stop a status bar short
@@ -53,6 +69,40 @@ with sync_playwright() as p:
         && [...r.cssRules].some((c) => c.selectorText === 'html' && c.style.height === '100vh')))"""), "home-screen app: the root height is 100vh, not 100% or dvh")
     ck('#probe' not in pg.content(), "the viewport probe is gone")
     ck(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('header')).paddingTop)") >= 26, "home-screen app: the header clears the blur under the status bar")
+    pg.close()
+    # 12-22, the user's phone: a code session's chat ran past from its first line each time the app
+    # loaded it, a screen at a time as the past came down the line. It is drawn out of sight and shown
+    # once it is all in, on its last line; one quiet line says it is on its way
+    pg = b.new_page(viewport={'width': 390, 'height': 700}, has_touch=True)
+    pg.goto(U); pg.wait_for_timeout(1200)
+    past = pg.evaluate("""async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ev = (o) => esIncoming({ data: JSON.stringify(o) }), seen = () => document.querySelectorAll('#log .turn').length;
+        es.close(); REMOTE_ID = '0'.repeat(32); log.textContent = ''; esOpen(); await wait(30);
+        ev({ type: 'replay', n: 41 }); const out = [];
+        for (let i = 0; i < 20; i++) { ev({ type: 'message', role: 'user', text: 'line ' + i }); ev({ type: 'message', role: 'ai', text: 'answer ' + i }); if (i % 7 === 3) { await wait(220); out.push(seen()); } }
+        await wait(500);
+        const w = document.querySelector('#log .thinking'), wr = w && w.getBoundingClientRect();
+        out.push(w ? w.childNodes[1].data.trim() : 'no word', !!w && wr.top > 200 && wr.top < 500, getComputedStyle(w || document.body).opacity);
+        ev({ type: 'done', turn: 20 });
+        const l = document.getElementById('log'); out.push(seen(), l.scrollHeight - l.scrollTop - l.clientHeight < 3 && l.scrollHeight > l.clientHeight, !!document.querySelector('#log .thinking'));
+        return out; }""")
+    ck(past[:3] == [0, 0, 0] and past[6] == 40, f"a code session's past shows once it is all in, not a screen at a time (rows seen on the way {past[:3]}, then {past[6]})")
+    ck(past[3] == 'catching up' and past[4] and past[5] == '1', f"meanwhile one quiet line in the middle says so ({past[3:6]})")
+    ck(past[7] and not past[8], "then the chat is at its last line, and that word is gone")
+    # a session that cannot be reached: a chat kept on the phone stays to read, with no error over it,
+    # and is tried again once there is a network; with nothing to show, the error says why
+    gone = pg.evaluate("""async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), id = REMOTE_ID, real = showSession, out = [];
+        const none = (e) => { const ready = Promise.reject(e); ready.catch(() => {}); carriers.set(id, { id, ready, last: {}, att: { asks: new Set() }, up: () => false, keep() {}, close() {} }); watchRemote(id); };
+        let asked = ''; window.showSession = (x) => { asked = x; };
+        none(new TypeError('Load failed')); await wait(60);
+        out.push(document.querySelectorAll('.modal').length, $('meta').textContent, document.querySelectorAll('#log .turn').length);
+        window.dispatchEvent(new Event('online')); await wait(30); out.push(asked === id);
+        log.textContent = ''; waiting(); none(new Error('that computer is not answering. is :remote on?')); await wait(60);
+        out.push(document.querySelectorAll('.modal').length, !!document.querySelector('#log .thinking'));
+        window.showSession = real; return out; }""")
+    ck(gone[:4] == [0, 'offline', 40, True], f"with no network the chat stays to read, says offline, and connects when there is one ({gone[:4]})")
+    ck(gone[4:] == [1, False], f"with no chat to show, the reason is said and nothing goes on waiting ({gone[4:]})")
     pg.close()
     # 2026-11-17, a day on the phone: a reply's markdown went in after add() scrolled, so once
     # the chat overflowed it stopped following, and a reconnect rebuilt it at its top.
@@ -92,6 +142,38 @@ with sync_playwright() as p:
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'message', role: 'user', text: 'said at once' }) })"); pg.wait_for_timeout(100)
     sent = pg.evaluate("[...document.querySelectorAll('#log .turn.user')].filter(e => e.textContent.includes('said at once')).map(e => e.className)")
     ck(sent == ['turn user'], "and its echo confirms it, no second copy (%r)" % sent)
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })")
+    # 12-21 ("show them instantly always"): the pickers' lists were fetched behind the page once
+    # the session said its provider, so even a page's first open of each draws at once
+    slow('/api/models', 1500)
+    pg.evaluate("() => { openModelPicker(); }"); pg.wait_for_timeout(150)
+    first = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
+    ck('loading' not in first and 'hako-sho' in first, "a page's first model picker draws at once: its list came behind the page (%r)" % first[:60])
+    pg.wait_for_timeout(1700); fast()
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    slow('/api/providers', 1500)
+    pg.evaluate("() => { openProviderPicker(); }"); pg.wait_for_timeout(150)
+    first = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
+    ck('loading' not in first and 'mithraeum' in first, "and its first provider picker too (%r)" % first[:60])
+    pg.wait_for_timeout(1700); fast()
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    # and the files sheet: the folder it opens on came behind the page too
+    slow('/api/dirs', 1500)
+    pg.evaluate("$('tab-files').click()"); pg.wait_for_timeout(150)
+    rows = pg.evaluate("[...document.querySelectorAll('.modal .opt')].map((e) => e.textContent)")
+    ck(any('alpha.txt' in r for r in rows), "a page's first files sheet draws at once (%r)" % rows[:3])
+    pg.wait_for_timeout(1700); fast()
+    pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
+    # the turn so far, as hako's spinner has it: on the thinking line, then one line under the reply
+    pg.evaluate("setBusy(true)")
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'usage', text: '2 calls \\u00b7 \\u2191~15k \\u2193' + '50' }) })")
+    use = pg.evaluate("(document.querySelector('#log .thinking .use') || {}).textContent || ''")
+    ck('2 calls' in use and '\u2191~15k' in use, "a running turn's calls and tokens show on its thinking line (%r)" % use)
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done', use: '2 calls \\u00b7 \\u2191' + '14k \\u2193' + '80 \\u00b7 $0.04' }) })")
+    rec = pg.evaluate("[...document.querySelectorAll('#log .receipt')].map(e => e.textContent)")
+    ck(rec == ['2 calls \u00b7 \u219114k \u219380 \u00b7 $0.04'], "and the turn's total stays under its reply when it ends (%r)" % rec)
+    pg.evaluate("setBusy(true)")
+    ck(pg.evaluate("document.querySelectorAll('#log .receipt').length") == 0, "until the next turn starts")
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })")
     # the pickers open on the list they last showed, then refresh: "loading…" was the wait
     pg.evaluate("openModelPicker()"); pg.wait_for_function("document.querySelector('.modal') && !document.querySelector('.modal').textContent.includes('loading')", timeout=10000)
@@ -144,6 +226,8 @@ with sync_playwright() as p:
     pg.press('#input', 'Enter'); pg.wait_for_timeout(100)
     ck(pg.is_visible('#queued') and 'and then the tests' in pg.inner_text('#queued') and not pg.input_value('#input')
        and not pg.evaluate("__posts.length"), "Enter queues it on the page and sends nothing yet")
+    # its × was read as a multiplication sign (12-21)
+    ck(pg.get_attribute('#queued .rm', 'aria-label') == 'remove from the queue', "the queued line's × says what it does to VoiceOver")
     ck(pg.inner_text('#send').strip() == 'stop', "the field empty again, the button stops")
     pg.fill('#input', ':mode auto'); pg.press('#input', 'Enter'); pg.wait_for_timeout(100)
     ck(pg.evaluate("JSON.stringify(__posts)") == '[["/api/slash",":mode auto"]]', "a command mid-turn goes now (%s)" % pg.evaluate("JSON.stringify(__posts)"))
@@ -206,9 +290,11 @@ with sync_playwright() as p:
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'message', role: 'user', text: ':say lunch?' }) }); esMessage({ data: JSON.stringify({ type: 'message', role: 'chat', by: 'koi', text: 'lunch?' }) })")
     ck(pg.locator('.turn.chat').count() == 1 and 'koi' in pg.inner_text('.turn.chat .who').lower() and ':say' not in pg.inner_text('#log'),
        "a :say line shows once, as a line between people, not as the command")
+    was = pg.viewport_size; pg.set_viewport_size({'width': 1000, 'height': 700})      # how many pages is a desk's business (12-22)
     pg.evaluate("agentsNow = { me: 'sho', route: '', agents: [{ name: 'sho', me: true, state: 'busy' }, { name: 'koi' }] }; state.watching = 3; renderPresence()")
     ck(pg.locator('#presence .av').count() == 2 and pg.locator('#presence .av.busy').count() == 1 and '3 open' in pg.inner_text('#presence'),
        "the header shows who is on the chat, who is working, and how many pages are open")
+    pg.set_viewport_size(was)
     pg.evaluate("""() => { agentsNow = { me: 'sho', route: '', agents: [{ name: 'sho', me: true, provider: 'mithraeum', model: 'hako-sho' },
         { name: 'claude', provider: 'nous', model: 'anthropic/claude-haiku-5.5' }, { name: 'gpt', provider: 'chatgpt', model: 'gpt-6-luna' },
         { name: 'x', provider: 'somewhere', model: 'claude-haiku-5-5' }] };
@@ -239,6 +325,135 @@ with sync_playwright() as p:
     ck(pg.locator('#log > .work').count() == 1 and not pg.locator('#log > .ask').count()
        and pg.locator('#log > .work .wbody .ask.settled').count() == 1 and '1 step' in head,
        "an answered approval folds into its turn's one row (%d rows, %r)" % (pg.locator('#log > .work').count(), head))
+    pg.evaluate(r'''esMessage({ data: JSON.stringify({ type: 'tool_request', id: 9, name: 'mcp__demo__send', subject: '{"to": "a list"}', kind: 'tool' }) });''')
+    card = pg.inner_text('#log > .ask')
+    ck('{"to": "a list"}' in card and 'always run this tool' in card, "an MCP server's tool shows what it is given, and always means that tool (%r)" % card)
+    pg.click('#log > .ask .row button.primary'); pg.wait_for_timeout(50)
+    # 12-21 (the user's phone): back on a page left mid-turn, "thinking 12s" ran on over a turn that
+    # was over, went, and the reply came. It says it is catching up, and holds until the replay is in
+    pg.evaluate(r'''(() => { clearLog(); setBusy(false); REMOTE_ID = 'away-test';
+        const f = (o) => esMessage({ data: JSON.stringify(o) }); f({ type: 'message', role: 'user', text: 'a long one' });
+        window.__hide = (h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); };
+        __hide(true); })()''')
+    pg.wait_for_timeout(2300)
+    line = "(() => { const e = document.querySelector('#log .thinking'); return e ? e.innerText.replace(/\\s+/g, ' ').trim().replace(/^\\S+ /, '') : ''; })()"
+    pg.evaluate("__hide(false)"); back = pg.evaluate(line)
+    pg.evaluate(r'''(() => { const seen = window.__seen = []; esOpen();
+        const look = () => { const l = document.getElementById('log'); seen.push([l.querySelector('.thinking') ? l.querySelector('.thinking').innerText.replace(/\s+/g, ' ') : '', /all of it/.test(l.innerText)]);
+            if (seen.length < 60) requestAnimationFrame(look); }; look();
+        const f = (o) => esIncoming({ data: JSON.stringify(o) });
+        setTimeout(() => { f({ type: 'message', role: 'user', text: 'a long one' }); f({ type: 'message', role: 'ai', text: 'all of it' }); f({ type: 'done' }); }, 120); })()''')
+    pg.wait_for_timeout(1400)
+    seen = pg.evaluate("__seen")
+    gap = [x for x in seen if not x[0] and not x[1]]; stale = [x for x in seen if 'thinking' in x[0]]
+    ck(back == 'catching up' and not stale and not gap and seen[-1] == ['', True],
+       f"back on a page left mid-turn it says it is catching up until the reply is there, never thinking, no gap ({back!r}, {len(stale)} frames thinking, {len(gap)} with neither)")
+    # 12-22: an older hako's finished message was cut at 4 KB and took the place of the whole text streamed before it
+    whole = pg.evaluate(r'''(() => { const f = (o) => esMessage({ data: JSON.stringify(o) }), all = Array.from({ length: 120 }, (x, i) => 'Paragraph ' + i + ' has words enough to fill a line of a reply.').join('\n\n');
+        clearLog(); setBusy(false); f({ type: 'message', role: 'user', text: 'long' });
+        for (let i = 0; i < all.length; i += 700) f({ type: 'delta', text: all.slice(i, i + 700) });
+        f({ type: 'message', role: 'ai', text: all.slice(0, 3900) }); f({ type: 'done' });
+        const n = (document.querySelector('#log .turn.model').innerText.match(/Paragraph/g) || []).length;
+        f({ type: 'message', role: 'user', text: 'other' }); f({ type: 'delta', text: 'x'.repeat(6000) }); f({ type: 'message', role: 'ai', text: 'Another reply. ' + 'y'.repeat(3000) }); f({ type: 'done' });
+        const last = [...document.querySelectorAll('#log .turn.model')].pop().innerText;
+        return [n, /Another reply/.test(last)]; })()''')
+    ck(whole == [120, True], f"a long reply keeps all it streamed when an older hako's finished copy is cut, and only then ({whole})")
+    pg.evaluate("REMOTE_ID = ''")
+    # 12-22: the stream's first word on a reopen. "resumed": the chat on screen stays and what came
+    # meanwhile is added; "replay", or no word (an older hako): drawn over, shown when all of it is in
+    picked = pg.evaluate(r'''(async () => { const f = (o) => esIncoming({ data: JSON.stringify(o) }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const shown = () => document.getElementById('log');
+        const words = () => ['first', 'second', 'third', 'fourth'].filter((w) => shown().innerText.includes(w)).join(' ');
+        const say = (t) => { f({ type: 'message', role: 'ai', text: t }); f({ type: 'done' }); }, ask = () => f({ type: 'message', role: 'user', text: 'q' });
+        clearLog(); setBusy(false); ask(); say('first'); await wait(200);
+        const node = shown().querySelector('.turn'), out = [], look = (n) => out.push(n.isConnected + ' ' + words());
+        esOpen(); f({ type: 'resumed', n: 2 }); say('second'); await wait(300); look(node);
+        esOpen(); await wait(1900); f({ type: 'resumed', n: 0 }); await wait(3300); look(node);      /* its first word late: still the same chat */
+        esOpen(); f({ type: 'replay', n: 3 }); ask(); await wait(500); look(node);      /* a slow line: two more on their way */
+        say('third'); await wait(400); look(node);
+        const n2 = shown().querySelector('.turn');
+        esOpen(); ask(); say('fourth'); await wait(400); look(n2);
+        return out.join(' / '); })()''')
+    ck(picked == 'true first second / true first second / true first second / false third / false fourth',
+       f"a reopened stream that picks up adds to the chat; one that replays shows once all of it is in ({picked})")
+    pg.evaluate(r'''(() => { clearLog(); setBusy(false); esMessage({ data: JSON.stringify({ type: 'message', role: 'system', text: '\u25aa worked for 41s \u00b7 6 calls' }) }); })()''')
+    ck(pg.inner_text('#log .turn.system').strip().startswith('worked for 41s'), "an older hako's black square before \"worked for\" (an emoji on iOS) is left out (%r)" % pg.inner_text('#log .turn.system'))
+    # 12-21: an edit's diff came with its question and was never drawn, and one that ran
+    # unasked (auto mode) came as "wrote" alone: the page shows what changes, as hako's terminal does
+    pg.evaluate(r'''const f = (o) => esMessage({ data: JSON.stringify(o) }); clearLog(); setBusy(true);
+        f({ type: 'message', role: 'user', text: 'fix it' }); f({ type: 'tool_start', display: 'edit_file a.c' });
+        f({ type: 'tool_request', id: 8, name: 'edit_file', subject: 'a.c', kind: 'write',
+            diff: '      ... 2 unchanged lines above\n    - int x = 1;\n    + int x = 2;\n' });''')
+    dq = pg.evaluate("""(() => { const d = document.querySelector('#log > .ask .diff'), row = document.querySelector('#log > .ask .row');
+        if (!d) return 'no diff';
+        const c = (k) => { const e = d.querySelector('.' + k); return e ? e.textContent + '|' + getComputedStyle(e).color : '-'; };
+        return [c('same'), c('del'), c('add'), !!(d.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)].join(' / '); })()""")
+    cols = [part.split('|')[-1] for part in dq.split(' / ')[:3]]
+    ck(dq.lstrip().startswith('... 2 unchanged lines above|') and '- int x = 1;|' in dq and '+ int x = 2;|' in dq and dq.endswith('true')
+       and len(set(cols)) == 3, f"an edit's approval shows its diff above the buttons, each kind of line its own color ({dq})")
+    pg.click('#log > .ask .row button.primary'); pg.wait_for_timeout(50)
+    pg.evaluate(r'''const f = (o) => esMessage({ data: JSON.stringify(o) });
+        f({ type: 'tool_end', display: 'wrote a.c' });
+        f({ type: 'tool_start', display: 'write_file b.txt' });
+        f({ type: 'tool_end', display: 'wrote 3 bytes to b.txt (new file, 1 lines)', diff: '    + hi\n' });
+        f({ type: 'message', role: 'ai', text: 'Done.' }); f({ type: 'done' });''')
+    wd = pg.evaluate("""(() => [...document.querySelectorAll('#log > .work .wbody > .tool.result.diff')]
+        .map((d) => [...d.children].map((e) => e.className + ':' + e.textContent).join(',')))()""")
+    ck(wd == ['add:+ hi'], f"an edit that ran unasked shows its diff under its result, once, in its turn's row ({wd})")
+    pg.close()
+    # 12-22 (the user): pictures and sound in a reply, enlarged and saved. A file of the project
+    # comes through hako, by its bytes; one on the web is not asked for until it is tapped
+    import base64, struct, zlib
+    def png(w, h):
+        raw = b"".join(b"\0" + b"".join(bytes([(x * 255) // w, (y * 255) // h, 90]) for x in range(w)) for y in range(h))
+        ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+        return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+    open(PROJ + "/chart one.png", "wb").write(png(240, 150)); open(PROJ + "/notes.png", "w").write("KEY=FAKE\n")
+    open(PROJ + "/beep.wav", "wb").write(b"RIFF" + struct.pack("<I", 36 + 4000) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8) + b"data" + struct.pack("<I", 4000) + b"\x80" * 4000)
+    pg = b.new_page(viewport={'width': 390, 'height': 844}, has_touch=True)
+    asked = []; pg.on('request', lambda r: asked.append(r.url))
+    pg.route('**://pics.example/**', lambda r: r.fulfill(body=png(60, 40), content_type='image/png'))
+    pg.goto(U); pg.wait_for_timeout(1200)
+    say = lambda t, kind='message': pg.evaluate("([k, t]) => esMessage({ data: JSON.stringify(k === 'delta' ? { type: 'delta', text: t } : { type: 'message', role: 'ai', text: t }) })", [kind, t])
+    pg.evaluate("clearLog(); esMessage({ data: JSON.stringify({ type: 'message', role: 'user', text: 'draw it' }) })")
+    say("Here: ![live](chart%20one.png) and", 'delta'); pg.wait_for_timeout(400)
+    ck(not [u for u in asked if '/api/media' in u] and '\u25a3 live' in pg.inner_text('#log'), "a reply still being written names its picture and does not load it at each word")
+    say("Here you go.\n\n![the chart](chart%20one.png)\n\n![beep](./beep.wav)\n\n![notes](notes.png)\n\n![a cat](https://pics.example/cat.png?q=what-you-said)\n\n"
+        "![dot](data:image/png;base64," + base64.b64encode(png(9, 9)).decode() + ")\n\n<img src=x onerror=alert(1)>")
+    pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })"); pg.wait_for_timeout(900)
+    got = pg.evaluate("""(() => { const q = (x) => document.querySelector('#log .turn.model ' + x);
+        return { chart: q('.media.img img[alt="the chart"]') ? q('.media.img img[alt="the chart"]').naturalWidth : 0, beep: q('audio') ? q('audio').duration : 0,
+            dot: q('img[alt="dot"]') ? q('img[alt="dot"]').naturalWidth : 0, imgs: document.querySelectorAll('#log .turn.model img').length, text: q('').innerText }; })()""".replace("q('')", "document.querySelector('#log .turn.model')"))
+    ck(got['chart'] == 240 and 0.4 < got['beep'] < 0.6 and got['dot'] == 9, f"a reply's picture and sound from the project are there to see and play, and one written into the reply ({got['chart']}, {got['beep']}, {got['dot']})")
+    ck('notes.png is not a picture' in got['text'] and got['imgs'] == 2 and '<img src=x' in got['text'], "a file that is no picture says so, and a reply's HTML stays text (%d pictures)" % got['imgs'])
+    ck('from pics.example, tap to show' in got['text'] and not [u for u in asked if 'pics.example' in u], "a picture on the web is not asked for, only named with its site")
+    pg.screenshot(path=os.environ.get("SHOTS", W) + "/media-chat.png")
+    pg.tap('#log .media.ask'); pg.wait_for_timeout(500)
+    ck([u for u in asked if 'pics.example' in u] and pg.evaluate("[...document.querySelectorAll('#log .turn.model img')].some((i) => i.alt === 'a cat' && i.naturalWidth === 60)"), "a tap shows it")
+    pg.tap('#log .media.img >> nth=0'); pg.wait_for_timeout(300)
+    big = pg.evaluate("(() => { const i = document.querySelector('.viewer img'); return i ? [i.alt, Math.round(i.getBoundingClientRect().width)] : null; })()")
+    pg.touchscreen.tap(195, 420); pg.touchscreen.tap(195, 420); pg.wait_for_timeout(200)
+    big2 = pg.evaluate("(() => { const i = document.querySelector('.viewer img'); return i ? Math.round(i.getBoundingClientRect().width) : 0; })()")
+    pg.screenshot(path=os.environ.get("SHOTS", W) + "/media-viewer.png")
+    ink = pg.evaluate("(() => { const c = (e, k) => getComputedStyle(e)[k].match(/[\\d.]+/g).slice(0, 3).reduce((a, x) => a + +x, 0); return c(document.querySelector('.viewer .vbar button'), 'color') - c(document.querySelector('.viewer'), 'backgroundColor'); })()")
+    ck(ink > 400, f"the viewer's buttons read on its dark ground ({ink})")
+    pg.evaluate("navigator.canShare = () => true; navigator.share = (d) => { window.__shared = d.files[0].name + ' ' + d.files[0].type + ' ' + d.files[0].size; return Promise.resolve(); }; 0")
+    pg.tap('.viewer .vbar button:has-text("save")'); pg.wait_for_timeout(200)
+    shared = pg.evaluate("window.__shared || ''")
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    ck(big and big[0] == 'the chart' and big2 > big[1] * 2 and not pg.locator('.viewer').count(), f"a tap enlarges a picture, two taps closer, escape closes it ({big}, {big2})")
+    ck(shared.startswith('the chart.png image/png '), f"save hands the picture itself to the phone's share sheet ({shared})")
+    # 12-22: one the turn made and the reply only names is shown under it, once; one that is
+    # only talked about, there since before the question, is not
+    open(PROJ + "/logo.png", "wb").write(png(20, 20)); os.utime(PROJ + "/logo.png", (1.7e9, 1.7e9)); os.makedirs(PROJ + "/out", exist_ok=True)
+    now = int(time.time()); at = lambda o: pg.evaluate("(o) => esMessage({ data: JSON.stringify(o) })", o)
+    at({'type': 'message', 'role': 'user', 'text': 'plot it', 'at': now - 30})
+    open(PROJ + "/out/new plot.png", "wb").write(png(33, 22)); open(PROJ + "/tone.wav", "wb").write(open(PROJ + "/beep.wav", "rb").read())
+    at({'type': 'message', 'role': 'ai', 'text': 'I made `out/new plot.png` and ./tone.wav, next to logo.png. See https://pics.example/web.png too.', 'at': now + 1}); pg.wait_for_timeout(700)
+    at({'type': 'message', 'role': 'ai', 'text': 'So `out/new plot.png` is ready.', 'at': now + 2}); at({'type': 'done'}); pg.wait_for_timeout(700)
+    named = pg.evaluate("""(() => { const t = [...document.querySelectorAll('#log .turn.model')].slice(-2);
+        return t.map((e) => [...e.querySelectorAll('.media img')].map((i) => i.alt + ' ' + i.naturalWidth).join() + '|' + e.querySelectorAll('audio').length).join(' / '); })()""")
+    ck(named == 'new plot.png 33|1 / |0', f"a picture and a sound the turn made show under the reply that names them, once, and an old one it mentions does not ({named})")
     pg.close()
     for name, vp in (("desk", {'width': 1280, 'height': 800}), ("phone", {'width': 390, 'height': 844})):
         pg = b.new_page(viewport=vp, has_touch=(name == "phone"))
@@ -254,7 +469,7 @@ with sync_playwright() as p:
         rd = pg.evaluate("""(() => { const b = document.getElementById('tobottom'); if (!b) return null;
             b.classList.add('show'); const r = b.getBoundingClientRect(); b.classList.remove('show');
             return [Math.round(r.width), Math.round(r.height), matchMedia('(pointer: coarse)').matches]; })()""")
-        ck(rd and rd[0] == rd[1] and rd[0] >= (40 if rd[2] else 30), f"[{name}] the button to the newest is round, a thumb's size on a touch screen {rd}")
+        ck(rd and rd[0] == rd[1] and rd[0] >= 30, f"[{name}] the button to the newest is round, and big enough to find {rd[:2]}")       # its tap is 44 (TAPS44)
         ck(pg.locator('#cmodel').is_visible() == (name == "phone"), f"[{name}] the model sits in the box on a phone only (the pill row has it on a desk)")
         # 11-28 (the user, after Claude's app): on a phone the controls float over the chat as
         # pills, the bar along the bottom is a pill off the edges, the menu pushes the page aside
@@ -347,7 +562,26 @@ with sync_playwright() as p:
             pg.click('#btn-side'); pg.wait_for_timeout(350)
             pg.click('#tab-files'); pg.wait_for_timeout(500)
             ck(pg.locator('.modal.sheet').is_visible(), "[phone] files in the tab bar opens the folder browser")
+            # its path field sat beside new folder, home, close and open, which left it 18 px wide (12-21)
+            fw = pg.evaluate("(() => { const i = document.querySelector('.modal.sheet .foot input'); return i ? Math.round(i.getBoundingClientRect().width) : 0; })()")
+            ck(fw >= 200, f"[phone] the folder browser's path field is wide enough to type in ({fw} px)")
+            # VoiceOver reads a button by its label or its text: "/" and "../" came out as
+            # punctuation (12-21). Every button in the sheet says a word
+            mute = pg.evaluate("""(() => [...document.querySelectorAll('.modal.sheet button')]
+                .filter((b) => b.offsetParent && !/[\\p{L}\\p{N}]/u.test(b.getAttribute('aria-label') || b.innerText || ''))
+                .map((b) => (b.className || b.tagName) + ' ' + JSON.stringify(b.innerText.trim())))()""")
+            nup = pg.evaluate("document.querySelectorAll('.modal.sheet .crumb').length + ' crumbs, up row ' + !!document.querySelector('.modal.sheet .opt[aria-label]')")
+            ck(not mute and 'up row true' in nup, f"[phone] each button in the folder browser has a name VoiceOver can say ({mute or nup})")
+            # its crumbs were 23 px wide for "/" and 40 tall, as were its buttons (12-21)
+            short = pg.evaluate(TAPS44, '.modal.sheet .crumb, .modal.sheet .foot button')
+            ck(not short, f"[phone] the folder browser's crumbs and buttons take a tap anywhere in 44 x 44 around their middle ({short or 'all'})")
             pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            # Apple's floor is a 44 pt target: a tap anywhere in 44 x 44 around a control's
+            # middle lands on it (the composer, the header, the pills, the to-newest ring)
+            pg.evaluate("$('tobottom').classList.add('show')")
+            taps = pg.evaluate(TAPS44, '.pill, #attach, #send, header .ib, #tobottom, #cmodel')
+            pg.evaluate("$('tobottom').classList.remove('show')")
+            ck(not taps, f"[phone] each control takes a tap anywhere in 44 x 44 around its middle ({taps or 'all'})")
             pg.click('#tab-you'); pg.wait_for_timeout(300)
             ck(pg.locator('.pop button', has_text='settings').is_visible(), "[phone] you in the tab bar offers profile and settings")
             pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
@@ -364,14 +598,52 @@ with sync_playwright() as p:
             wm = pg.evaluate("(() => { const s = document.querySelector('#hmark svg'); return s ? s.getBoundingClientRect().right : 0; })()")
             tl = pg.evaluate("document.getElementById('title').getBoundingClientRect().left")
             ck(pg.locator('#hmark').is_hidden() or (wm and wm <= tl + 0.5), f"[phone] a long session title never runs under the wordmark ({wm:.0f} <= {tl:.0f})")
-            # 11-29 on the iPhone: the title pill sat shorter than the menu circle, its shadow on the
-            # circle's edge, and the chat read through between the pills
-            pg.evaluate("document.getElementById('title').textContent = 'garden'"); pg.wait_for_timeout(100)
-            pill = pg.evaluate("""(() => { const r = (id) => $(id).getBoundingClientRect(), b = r('burger'), t = r('title'), e = document.querySelector('header .hend').getBoundingClientRect();
-                const bg = getComputedStyle(document.querySelector('header')).backgroundImage;
-                return [Math.round(b.height), Math.round(t.height), Math.round(e.height), Math.round(t.left - b.right), /calc|\\d+(\\.\\d+)?px/.test(bg) && !/45%/.test(bg)]; })()""")
-            ck(pill[0] == pill[1] == pill[2] and pill[3] >= 8 and pill[4],
-               f"[phone] the header pills stand one height, apart, on a solid band (heights {pill[:3]}, gap {pill[3]}, solid {pill[4]})")
+            # 12-22, the user's phone: the menu, the name and the marks each had a pill, and the marks
+            # ran off the screen ("remot"). Words and marks on the page's own ground now, all of them on
+            # the screen at any width, whatever there is to say; only a long name is cut
+            pg.evaluate("""() => { window.__was = [JSON.stringify(state), agentsNow, renderChrome];
+                Object.assign(state, { remote: true, watching: 3, turns: 41, update: { latest: 'v0.5.0', current: 'v0.4.9' },
+                    limits: { main: 0, windows: [{ name: '5 hours', used: 1, limit: 1, pct: 100, reset: 0 }] } });
+                agentsNow = { me: 'sho', route: '', agents: [{ name: 'sho', me: true, state: 'busy' }, { name: 'koi', state: 'idle' }] };
+                document.body.classList.remove('landing'); }""")
+            off = []
+            for w in (320, 375, 390, 430):
+                pg.set_viewport_size({'width': w, 'height': 844})
+                for name_ in ('garden', 'why the frost warning comes a day late in the north beds'):
+                    for say in ('', 'reconnecting: that computer is not answering. is :remote on?'):
+                        got = pg.evaluate("""([name, say]) => { renderInd(); renderUsage(); renderPresence(); metaHold = 0; renderMeta(); if (say) { $('meta').textContent = say; $('meta').classList.remove('turns'); }
+                            const h = document.querySelector('header'), t = $('title'), e = h.querySelector('.hend'), W = innerWidth; t.textContent = name;
+                            const seen = [...h.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('svg'));
+                            const out = seen.filter((x) => { const r = x.getBoundingClientRect(); return r.left < -0.5 || r.right > W + 0.5; }).map((x) => x.id || x.className || x.textContent);
+                            const tr = t.getBoundingClientRect(), er = e.getBoundingClientRect(), marks = [...e.children].filter((x) => x.getClientRects().length);
+                            for (let k = 1; k < marks.length; k++) if (marks[k].getBoundingClientRect().left < marks[k - 1].getBoundingClientRect().right - 1) out.push('over ' + (marks[k].id || marks[k].className));
+                            if (tr.right > er.left + 0.5) out.push('the name under the marks');
+                            if (tr.width < Math.min(t.scrollWidth, 55)) out.push('no room for the name: ' + Math.round(tr.width));
+                            if (name === 'garden' && t.scrollWidth > t.clientWidth + 1) out.push('a short name cut');
+                            const plain = [$('burger'), t, e].every((x) => getComputedStyle(x).boxShadow === 'none' && /, 0\\)$|transparent/.test(getComputedStyle(x).backgroundColor));
+                            if (!plain) out.push('a pill'); return out; }""", [name_, say])
+                        if got: off.append((w, name_[:8], bool(say), got[:3]))
+            ck(not off, f"[phone] the header's name and marks are all on the screen, apart, with no pills ({off[:3] or 'four widths, short and long names, connected and not'})")
+            pg.set_viewport_size(vp)
+            pg.evaluate("() => { state = JSON.parse(__was[0]); agentsNow = __was[1]; metaHold = 0; renderChrome(); renderMeta(); }")
+            band = pg.evaluate("getComputedStyle(document.querySelector('header')).backgroundImage")
+            ck(re.search(r"calc|\d+(\.\d+)?px", band) is not None, "[phone] and the band behind them is solid, so the chat never reads through")
+            # the ring back to the newest sat over the end of a line of the chat; and the model's name was
+            # cut in its chip with half the row empty
+            low = pg.evaluate("""async () => { const was = JSON.stringify(state); document.body.classList.remove('landing');
+                Object.assign(state, { provider: 'nous', model: 'deepseek/deepseek-v3.2-exp' }); renderPills();
+                const tb = $('tobottom'); tb.classList.add('show'); await new Promise((r) => setTimeout(r, 250));
+                const r = tb.getBoundingClientRect(), l = $('log').getBoundingClientRect(), box = document.querySelector('.cbox').getBoundingClientRect(), n = $('cmodel').querySelector('.nm');
+                const last = [...$('pills').children].pop().getBoundingClientRect();
+                const out = [r.top >= l.bottom - 1 && r.top >= box.bottom - 1, last.right <= r.left, n.textContent, n.scrollWidth <= n.clientWidth + 1];
+                tb.classList.remove('show'); state = JSON.parse(was); renderPills(); return out; }""")
+            ck(low[0] and low[1], f"[phone] the ring back to the newest covers none of the chat, nor the row it is in {low[:2]}")
+            ck(low[2] == 'deepseek-v3.2-exp' and low[3], f"[phone] a model from a router is named whole, without its maker ({low[2]}, whole {low[3]})")
+            wk = pg.evaluate("""() => { const w = document.createElement('div'); w.className = 'work'; w.innerHTML = '<button class="whead"><span class="car">\u203a</span><span class="lbl">worked \u00b7 1 step</span></button>';
+                $('log').appendChild(w); document.body.classList.remove('landing'); w.scrollIntoView({ block: 'center' }); const h = w.firstChild.getBoundingClientRect().height; return Math.round(h); }""")
+            tap = pg.evaluate(TAPS44, '.work > .whead')
+            pg.evaluate("() => { $('log').querySelector(':scope > .work').remove(); setLanding(!landing); setLanding(!landing); }")
+            ck(wk <= 34 and not tap, f"[phone] a row of work is as tall as its words, its tap as tall as a thumb ({wk} px, {tap or 'taps right'})")
             # 11-04 on the iPhone: the keyboard came up over the profile sheet and its name field
             # sat under it: the sheet was laid out on the whole screen, not the visible box, and once
             # the page undoes iOS's scroll the box is back at the top (offset 0, 420 tall)
@@ -488,8 +760,12 @@ with sync_playwright() as p:
             say = pg.locator('.turn.model .say').first
             say.click(); pg.wait_for_timeout(200)
             on = pg.locator('.turn.model .say.on').count()
+            on_name = say.get_attribute('aria-label')
             say.click(); pg.wait_for_timeout(200)
             ck(on == 1 and pg.locator('.turn.model .say.on').count() == 0, "each reply has a read-aloud button; a second tap stops it")
+            # its title turned to "stop reading" and its spoken name stayed "read aloud" (12-21)
+            ck(on_name == 'stop reading' and say.get_attribute('aria-label') == 'read aloud',
+               f"VoiceOver hears what the read-aloud button will do: stop while it reads ({on_name!r}, then {say.get_attribute('aria-label')!r})")
             # iOS speaks only from inside the tap: an await before speak() (the voice
             # list) left it silent until a second tap (12-01, the user's phone)
             sync = pg.evaluate("""(() => {
@@ -520,6 +796,12 @@ with sync_playwright() as p:
                 return { foreign: ok(foreign), none: ok(none), seen: JSON.stringify([foreign[0], none[0]]) };
             })()""")
             ck(tongue["foreign"], f"read aloud never takes a voice in another language ({tongue['seen']})")
+            best = pg.evaluate("""(() => { const l = (navigator.language || 'en-US'), b = l.split('-')[0];
+                const v = (name, lang, d) => ({ name, lang, localService: true, default: !!d, voiceURI: '' });
+                const small = v('small', l, 1), enh = v('Ava (Enhanced)', l), prem = v('Zoe (Premium)', b + '-ZZ'), other = v('Kyoko (Premium)', 'xx-XX');
+                const n = (list) => (voice.pick(list) || {}).name;
+                return [n([small, enh, other]), n([small, enh, prem, other]), n([other, v('first', l), small])].join(' / '); })()""")
+            ck(best == 'Ava (Enhanced) / Zoe (Premium) / small', f"read aloud takes the best voice installed in your language, else the device's own ({best})")
             ck(tongue["none"], f"read aloud says its language before the voice list has loaded ({tongue['seen']})")
             # 12-07, the phone: a turn came in pieces and each had to be played on its own.
             # The button is under each reply; a tap reads from there on, and what the turn
@@ -736,6 +1018,33 @@ with sync_playwright() as p:
             marks: [...document.querySelectorAll('#log .turn.model .who .av')].map((v) => v.dataset.provider || '') }))()""")
         ck(hv['work'] >= 1 and not hv['endline'], "a chat opened from the list is drawn as it ran: its steps fold and open, no end-of-history line (%r)" % hv)
         ck(hv['marks'] and all(m == 'mithraeum' for m in hv['marks']), "and each reply wears the provider that wrote it (%r)" % hv['marks'])
+        # 12-21: a chat seen in this page is back on screen at once when switched to, and the
+        # replay takes its place in one go: no empty screen for a round trip, no doubled rows
+        n0 = pg.evaluate("document.querySelectorAll('#log .turn').length")
+        slow('/api/history', 1500)
+        pg.evaluate("() => { resumeSession(state.session); }"); pg.wait_for_timeout(150)
+        n1 = pg.evaluate("document.querySelectorAll('#log .turn').length")
+        pg.wait_for_timeout(2600); fast()
+        n2 = pg.evaluate("document.querySelectorAll('#log .turn').length")
+        ck(n0 > 0 and n1 == n0, "a chat seen in this page is back on screen at once when switched to (%d rows, %d at 150 ms)" % (n0, n1))
+        ck(n2 == n0, "and its replay takes its place, no row doubled (%d after)" % n2)
+        # and its history is asked for as the switch starts, beside the :resume, once: not a
+        # round trip after it (a copy one row short, the "resumed" line, is the same chat)
+        slow('/api/slash', 1500)
+        pg.evaluate("""() => { const f = window.fetch, t0 = performance.now(); window.__hq = [];
+            window.fetch = (u, o) => { if (String(u).includes('/api/history')) window.__hq.push(Math.round(performance.now() - t0)); return f(u, o); };
+            resumeSession(state.session); }""")
+        pg.wait_for_timeout(2800); fast()
+        hq = pg.evaluate("window.__hq"); n3 = pg.evaluate("document.querySelectorAll('#log .turn').length")
+        ck(len(hq) == 1 and hq[0] < 100 and n3 == n0, "a switch asks for its chat's history as it starts, once (%r, %d rows)" % (hq, n3))
+        # a chat's replay that lands after the page switched on to another chat is not drawn
+        # into that one (two quick taps: the first chat's rows came in over the second's)
+        slow('/api/history', 600)
+        lr = pg.evaluate("""async () => { const s0 = state.session, n = log.querySelectorAll('.turn').length;
+            const p = renderHistory(s0); state.session = 'switched-away'; await p; state.session = s0;
+            return [n, log.querySelectorAll('.turn').length]; }""")
+        fast()
+        ck(lr[0] > 0 and lr[0] == lr[1], "a chat's replay that lands after a switch away is not drawn there (%r rows before and after)" % lr)
         pm = pg.evaluate("""(() => { esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', text: 'from claude', provider: 'anthropic', model: 'claude-haiku-5-5' }) });
             const v = [...document.querySelectorAll('#log .turn.model .who .av')].pop(); return [v.dataset.mark || '', v.parentNode.textContent.trim()]; })()""")
         ck(pm[0] == 'anthropic' and pm[1].lower().startswith('claude'), "a reply from another provider wears its mark and name, not the current one's (%r)" % pm)
@@ -876,6 +1185,8 @@ with sync_playwright() as p:
             $('input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()""")
         pg.wait_for_timeout(300)
         ck("▣ pasted-" in pg.inner_text('#tray'), "a pasted image shows as an image chip on the tray")
+        rmn = pg.get_attribute('#tray .rm', 'aria-label') or ''
+        ck(rmn.startswith('remove pasted-'), f"its × names what it removes to VoiceOver ({rmn!r})")
         pg.fill('#input', 'what is this'); pg.click('#send'); pg.wait_for_timeout(2500)
         imgs = os.popen(f"ls {HOME}/.hako/projects/*/images/ 2>/dev/null").read().split()
         ck("what is this [image #1]" in pg.inner_text('#log') and any(i.endswith("-1.png") for i in imgs) and not pg.inner_text('#tray').strip(),
@@ -943,7 +1254,7 @@ with sync_playwright() as p:
                 a.querySelector('.sayrow .say').click(); cancelled = 0;
                 esOpen();
                 const kept = shown().children.length > 20;
-                for (const d of msgs) esMessage({ data: d });
+                for (const d of msgs) esIncoming({ data: d });          /* no first word: an older hako, which replays */
                 await wait(600);
                 const b = find(), at1 = b ? b.getBoundingClientRect().top - shown().getBoundingClientRect().top : 1e9;
                 const reading = !!voice.btn && voice.btn.isConnected && cancelled === 0;
@@ -957,5 +1268,7 @@ with sync_playwright() as p:
         ck(not errs, f"no JS errors through the whole session {errs[:2]}")
     b.close()
 srv.kill()
-print("\n".join(res)); print("RESULT:", "PASS" if all(r.startswith("ok") for r in res) else "FAIL")
+passed = all(r.startswith("ok") for r in res)
+print("\n".join(res)); print("RESULT:", "PASS" if passed else "FAIL")
 shutil.rmtree(W, ignore_errors=True)
+sys.exit(0 if passed else 1)      # a failed check fails make test (it printed FAIL and exited 0, to 12-21)

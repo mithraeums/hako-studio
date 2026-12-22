@@ -139,8 +139,8 @@ struct WebView: UIViewRepresentable {
 	let url: URL
 	let shell: Shell
 
-	final class Coordinator { var tint: NSKeyValueObservation? }
-	func makeCoordinator() -> Coordinator { Coordinator() }
+	final class Coordinator { var tint: NSKeyValueObservation?; var asked: URL; init(_ u: URL) { asked = u } }
+	func makeCoordinator() -> Coordinator { Coordinator(url) }
 
 	func makeUIView(context: Context) -> WKWebView {
 		let cfg = WKWebViewConfiguration()
@@ -163,7 +163,11 @@ struct WebView: UIViewRepresentable {
 		return w
 	}
 
+	/// Only when the shell asks for another page. The page changes its own address as it goes
+	/// (#remote=...), and measured against that, any redraw of the app loaded it again.
 	func updateUIView(_ view: WKWebView, context: Context) {
-		if view.url != url { view.load(URLRequest(url: url)) }
+		guard context.coordinator.asked != url else { return }
+		context.coordinator.asked = url
+		view.load(URLRequest(url: url))
 	}
 }

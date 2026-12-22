@@ -192,7 +192,10 @@ final class FolderServer {
 					if u.lastPathComponent.hasPrefix(".") { e.skipDescendants(); continue }
 					let full = u.standardizedFileURL.path
 					let rootPath = root.standardizedFileURL.path
-					out.append("/" + root.lastPathComponent + String(full.dropFirst(rootPath.count)))
+					// from the folder's own top: the page puts the folder's name before it. Named here
+					// too, everything in Downloads read as Downloads/Downloads/..., and the files
+					// sheet and the agent saw one folder that is not there (12-22, on the phone)
+					out.append(String(full.dropFirst(rootPath.count)))
 					if out.count > 5000 { break }
 				}
 			}
