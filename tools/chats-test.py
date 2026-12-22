@@ -25,8 +25,15 @@ DIST = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 
 SP, FP = 18897, 18898
 asked = []
 
+WORK = [("write_file", {"path": "notes.md", "content": '# notes\n\nhello "there"\n'}), ("read_file", {"path": "notes.md"}),
+        ("edit_file", {"path": "notes.md", "old": "hello", "new": "goodbye"}), ("read_file", {"path": "notes.md", "start": 3, "end": 3}),
+        ("grep", {"pattern": "goodbye"}), ("glob", {"pattern": "*.md"}), ("list_dir", {"path": "."}), ("read_file", {"path": "missing.txt"}),
+        ("write_file", {"path": "AGENTS.md", "content": "Answer like a sailor.\n"}), ("remember", {"text": "the boat is called Ida"}),
+        ("write_file", {"path": "log/may/first.md", "content": "calm sea\n"}), ("read_file", {"path": "log/may/first.md"}), ("list_dir", {"path": ".."})]
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12"/></svg>'
 class Model(http.server.BaseHTTPRequestHandler):
-    """the provider: says "noted" to everything, and keeps what it was sent"""
+    """the provider: says "noted" to everything, and keeps what it was sent. Asked to DRAW it
+    writes a file, then names it; asked to WORK it calls each file tool in turn"""
     def log_message(self, *a): pass
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -36,11 +43,20 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.send_response(204); self.cors(); self.end_headers()
     def do_GET(self):
         self.send_response(200); self.cors(); self.send_header("Content-Type", "application/json"); self.end_headers()
-        self.wfile.write(b'{"data":[{"id":"fake"}]}')
+        self.wfile.write(json.dumps({"data": [{"id": "fake"}] + [{"id": "model-%03d" % i} for i in range(120)]}).encode())
     def do_POST(self):
         asked.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
         self.send_response(200); self.cors(); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-        self.wfile.write(b'data: {"choices":[{"delta":{"content":"noted"}}]}\n\ndata: [DONE]\n\n')
+        sent = json.loads(asked[-1])["messages"]; last = sent[-1]
+        say = {"content": "noted"}
+        at = max([i for i, m in enumerate(sent) if m["role"] == "user" and "WORK" in str(m["content"])], default=-1)
+        done = sum(1 for m in sent[at:] if m["role"] == "tool") if at >= 0 and (last["role"] == "tool" or at == len(sent) - 1) else len(WORK)
+        if last["role"] == "user" and "DRAW" in str(last["content"]):
+            say = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": "logo.svg", "content": SVG})}}]}
+        elif done < len(WORK):
+            say = {"tool_calls": [{"index": 0, "id": "w%d" % done, "type": "function", "function": {"name": WORK[done][0], "arguments": json.dumps(WORK[done][1])}}]}
+        elif at < 0 and "wrote " in str(last["content"]): say = {"content": "I drew `logo.svg`."}
+        self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": say}]}).encode() + b"\n\ndata: [DONE]\n\n")
 
 if not os.path.exists(os.path.join(DIST, "hako.wasm")): sys.exit("no site at " + DIST + " (make chats-test builds one)")
 model = http.server.ThreadingHTTPServer(("127.0.0.1", FP), Model)
@@ -56,7 +72,8 @@ def ck(c, what): res.append(("ok   " if c else "FAIL ") + what)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch()
-        pg = b.new_context(viewport={"width": 1200, "height": 820}).new_page()
+        ctx = b.new_context(bypass_csp=True, viewport={"width": 1200, "height": 820})
+        pg = ctx.new_page()
         pg.on("pageerror", lambda e: errors.append(str(e)))
         # a returning visitor's store: a key for the fake model, the first-visit notice read
         pg.goto(U + "/favicon.ico")
@@ -100,6 +117,27 @@ try:
         say("more in the first")
         ck(has("more in the first") and has("the first chat"), "it goes on where it was")
 
+        # 12-22: a line with a letter of two bytes or more (\u00e9, the \u2019 an iPhone types by itself, an
+        # emoji) never reached hako, and the page went on thinking. Since hako v0.4.3
+        last = lambda: json.loads(asked[-1])["messages"][-1]["content"]
+        odd = "don\u2019t skip the caf\u00e9 \U0001F600"
+        say(odd); ck(last() == odd, "a curly apostrophe, an accent and an emoji are asked as typed (%r)" % last())
+        # and from hako v0.4.9: quotes and line breaks without their JSON escapes, and a line over 4 KB at all
+        at = pg.evaluate("async () => (await (await fetch('/api/state')).json()).version") or ""
+        at = [int(n) for n in at.split(" ")[0].split(".") if n.isdigit()]
+        if at and tuple(at) >= (0, 4, 9):
+            for t, what in (('say "hi" to C:\\new\nand on', "quotes, a backslash and a line break too"), ("long " * 1500 + '"end"', "and a line of 7 KB, whole")):
+                say(t); ck(last() == t, what)
+            # the picker had the first forty of a provider's models, and each look at one was kept in the chat
+            seen = pg.evaluate("""async () => { const get = async (p) => (await fetch(p)).json(), rows = async () => (await get('/api/history?id=' + state.session)).messages;
+                const before = await rows(), m = await get('/api/models'), pr = await get('/api/providers'), after = await rows();
+                return [m.catalog.length, pr.providers.length > 5, after.length - before.length, after.filter((r) => /^resumed: /.test(r.content || '')).length]; }""")
+            ck(seen == [121, True, 0, 0], "the picker has all of a provider's 121 models, and looking leaves nothing in the chat %s" % seen)
+        else:                                  # an older one reads no line over 4 KB: said, not thought about for good
+            pg.fill('#input', "long " * 1500); pg.keyboard.press('Enter')
+            pg.wait_for_selector('#log .turn.error', timeout=20000)
+            ck("too long" in pg.inner_text('#log .turn.error') and not pg.evaluate("() => busy"), "with hako %s a line of 7 KB is refused in words" % at)
+
         # another folder, as the folder picker opens one, then every folder's chats
         pg.evaluate("() => post('/api/open', '/workspace/other-place')"); pg.wait_for_timeout(2000)
         ck(not users(), "another folder with no chats yet: an empty chat")
@@ -127,9 +165,14 @@ try:
             pg.locator('.modal button:has-text("close")').last.click(); pg.wait_for_timeout(300)
             return v
         fw = files_view()
-        ck(fw == [["workspace"], False, False, "files \u00b7 workspace"], "files starts at the chat's folder: no / above it, no home %s" % fw)
+        ck(fw == [[], False, False, "files \u00b7 workspace"], "files starts at the chat's folder, which its title names: no / above it, no home %s" % fw)
+        pg.evaluate("() => post('/api/mkdir', '/workspace/beds').then(() => openBrowser())"); pg.wait_for_timeout(1200)
+        pg.locator('.modal .opt:has-text("beds/")').last.click(); pg.wait_for_timeout(600)
+        sub = pg.evaluate("() => [[...document.querySelectorAll('.modal .crumbs:not(.places) .crumb')].map((b) => b.textContent), [...document.querySelectorAll('.modal .opt')].some((b) => b.textContent.trim() === '../')]")
+        ck(sub == [["workspace", "beds"], True], "in a folder of it the path is there, back up to the top %s" % sub)
+        pg.locator('.modal button:has-text("close")').last.click(); pg.wait_for_timeout(300)
         fa = files_view("() => { state.dir = '/Downloads'; state.home = '/workspace'; }")
-        ck(fa == [["Downloads"], False, False, "files \u00b7 Downloads"], "in the app's folder too, outside the workspace %s" % fa)
+        ck(fa == [[], False, False, "files \u00b7 Downloads"], "in the app's folder too, outside the workspace %s" % fa)
 
         # 12-11, the user: the app's menu has every chat. Here the phone's own, from every folder
         ap = pg.context.new_page(); ap.on("pageerror", lambda e: errors.append(str(e)))
@@ -149,6 +192,55 @@ try:
         ck("chat=" not in pg.url and "load=3" in pg.url, "and leaves the address without it")
         boot()
         ck(has("the first chat"), "a reload after it stays in that chat")
+        # 12-22: a drawing in the browser's own folder, by the name a reply gives it
+        # (by hako's own words for it: an event made up here once hid that the page looked for others)
+        say("DRAW me a logo"); pg.wait_for_timeout(900)
+        svg = pg.evaluate('''async () => {
+            const r = await fetch('/api/media?path=logo.svg'), n = await fetch('/api/media?path=nothing.svg');
+            const im = [...document.querySelectorAll('#log .media img')].pop();
+            return [r.status, r.headers.get('content-type'), n.status, im ? im.alt + ' ' + im.naturalWidth : 'none']; }''')
+        ck(svg == [200, 'image/svg+xml', 404, 'logo.svg 24'], f"a drawing the turn wrote in the browser's own folder shows under its reply ({svg})")
+        # 12-22: the page's own agent can write a file and never could read one back (hako's read_file
+        # asked the system for it, and a browser has none), nor its project's notes, nor its memory
+        if at and tuple(at) >= (0, 4, 9):
+            say("WORK on the notes"); got = [m["content"] for m in json.loads(asked[-1])["messages"] if m["role"] == "tool"][-len(WORK):]
+            want = ["wrote ", 'hello "there"', "wrote ", 'goodbye "there"', "notes.md", "notes.md", "notes.md", "error: no such file", "wrote ", "",
+                    "wrote ", "calm sea", "error: path outside project"]
+            off = [(WORK[i][0], g[:80]) for i, g in enumerate(got) if want[i] not in g or (g.startswith("error") and not want[i].startswith("error"))]
+            ck(len(got) == len(WORK) and not off, "the page's own agent: each file tool does its work %s" % off)
+            say("and now"); body = json.loads(asked[-1]); sys_ = json.dumps(body["messages"][0]); tools = {t["function"]["name"] for t in body["tools"]}
+            ck("read_file" in tools and not tools & {"run_shell", "delegate"} and "no shell" in sys_, "its model is offered nothing a page cannot do, and told there is no shell (%s)" % sorted(tools))
+            ck("Answer like a sailor" in sys_ and "the boat is called Ida" in sys_, "and it reads the folder's notes and what it was told to remember (%s, %s)" % ("sailor" in sys_, "Ida" in sys_))
+        # 12-22: the built page runs its own two scripts and no other: their fingerprints are in its
+        # policy (embed.sh --csp). The other pages here go round it, since playwright waits with eval;
+        # this one does not: a whole chat, the worker, wasm on the page (the relay's sealing), then
+        # scripts planted by a tag, a handler, an address and another site, which must not run
+        ctx = b.new_context(viewport={"width": 1200, "height": 820}); ctx.add_init_script("window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => __csp.push(e.effectiveDirective + ' ' + e.blockedURI))")
+        cp = ctx.new_page(); cp.on("pageerror", lambda e: errors.append(str(e)))
+        def until(js, secs=20):
+            end = time.time() + secs
+            while time.time() < end:
+                if cp.evaluate(js): return True
+                time.sleep(0.1)
+            return False
+        cp.goto(U + "/favicon.ico")
+        cp.evaluate('''async (rc) => { const root = await navigator.storage.getDirectory(), d = await root.getDirectoryHandle('hako', { create: true });
+            const f = await d.getFileHandle('.hakorc', { create: true }), w = await f.createWritable(); await w.write(rc); await w.close();
+            localStorage.setItem('hako.studio.settings', JSON.stringify({ browser_notice: true })); }''', RC)
+        cp.goto(U + "/index.html")
+        up = until("typeof state === 'object' && caps.has && caps.has('wasm')")
+        time.sleep(1)
+        cp.fill('#input', 'under the policy'); cp.keyboard.press('Enter')
+        said = until("[...document.querySelectorAll('#log .turn.model')].some((e) => /noted/.test(e.textContent))")
+        wasm = cp.evaluate("(async () => { try { await WebAssembly.compile(await (await fetch('hako.wasm')).arrayBuffer()); return 'ok'; } catch (e) { return e.message; } })()")
+        blocked = cp.evaluate("__csp.slice()")
+        ck(up and said and wasm == 'ok' and not blocked, f"under its policy the page starts, chats and compiles its wasm ({up}, {said}, {wasm}, blocked {blocked[:3]})")
+        cp.evaluate('''() => { const s = document.createElement('script'); s.textContent = 'window.__planted = "a tag"'; document.body.appendChild(s);
+            const d = document.createElement('div'); d.innerHTML = '<img src="data:," onerror="window.__planted = 1"><a id="jsa" href="javascript:void(window.__planted = 2)">x</a>'; document.body.appendChild(d);
+            const r = document.createElement('script'); r.src = 'https://evil.example/x.js'; document.body.appendChild(r); document.getElementById('jsa').click(); }''')
+        time.sleep(0.6)
+        after = cp.evaluate("[window.__planted === undefined ? '' : String(window.__planted), __csp.filter((x) => x.startsWith('script-src')).length]")
+        ck(after[0] == '' and after[1] >= 4, f"a script planted in the page does not run: a tag, a handler, a link, another site's ({after})")
         b.close()
 except Exception as e:
     ck(False, "the run stopped: " + str(e).split("\n")[0])
@@ -183,7 +275,7 @@ if os.path.exists(HAKO) and os.path.exists(FAKE):
     try:
         with sync_playwright() as p:
             b = p.chromium.launch()
-            pg = b.new_context(viewport={"width": 1200, "height": 820}).new_page()
+            pg = b.new_context(bypass_csp=True, viewport={"width": 1200, "height": 820}).new_page()
             pg.on("pageerror", lambda e: errors.append(str(e)))
             texts = lambda: pg.eval_on_selector_all('#log .turn.user, #log .turn.model', "els => els.map(e => e.innerText)")
             pg.goto(D); pg.wait_for_timeout(3000)

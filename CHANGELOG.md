@@ -4,6 +4,46 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built from the hako-code release `agent.pin` names) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
+## [v0.2.7] - 2026-12-22
+
+### added
+- the app, and the page on a home screen, keep each code session's chat on the phone. iOS ends a page it wants the memory of, and every return went through the whole chat again: 150 turns ran past for more than four seconds on a slow line. The chat is there at once now, on the line you were reading, and only what came since is fetched (with hako v0.4.9; an older one sends it all, which takes the chat's place once it is in). With no network it is there to read. The app opens in the session it was left in. Signing out removes the chats; a tab in a browser keeps none
+- the page runs its own scripts and no other: each build writes their fingerprints into a content policy, so a script planted in the page any other way (a tag, a handler, a link, another site) does not run, and no frame, plugin or other site's form either
+- pictures, sound and video in a reply: `![a chart](chart.png)` shows the file from the project (with hako v0.4.9), tap it to see it whole (pinch, drag, double tap), save it or share it; audio and video get a player. A picture on the web says which site it is from and loads when you tap it, never by itself, since an address can carry part of a chat away. In the browser's own chats, drawings (SVG) from the folder show too. One a turn made and its reply only names (`chart.png`) is shown under the reply; an older one it talks about is not
+- read aloud takes the best voice on the device for your language, one downloaded as Premium or Enhanced before the small one it starts with, and settings says where an iPhone or a Mac keeps them
+- an edit shows what it changes, as hako's terminal does: in the card asking to allow it, and under its result when it ran without asking (auto mode); removed lines in red, added ones in full ink
+- the turn so far on the thinking line, as hako's own spinner has it (`thinking 12s · 2 calls · ↑~15k ↓50 · $0.008`): calls, tokens up and down, and the price, with a call on its way counted at once and marked `~`; when the turn ends its total stays as one faint line under the reply until the next turn starts. Needs hako-code v0.4.9 on the other end; an older one sends nothing and nothing shows
+
+### changed
+- the hako in the page is v0.4.9: in the chats that run there it reads and edits files (it could only write them), keeps the folder's `AGENTS.md` and what it was told to remember in mind, takes messages of any length with their quotes and line breaks, and lists all of a provider's models
+- on a phone the header is the chat's name and its marks on the page's own ground. Each part had a pill, and the marks ran off the screen; what is only worth knowing at a desk (how many screens are open, how many turns, that a code session is remote) is not there, and a word shows only while it is not connected
+- on a phone the model is named whole, without the maker's name a router puts before it, and with no chip around it; the button back to the newest sits in the row under the message box, where it covers none of the chat; a row of work is as tall as its words, and `code` in a line of text can be told from the text
+- the files sheet: the path is words, not a row of boxes, and is not there at the top of the folder, which the title names; its buttons fit in a row and stand clear of an iPhone's home bar
+- the card asking to allow a tool of an MCP server shows what the tool is given and offers "always run this tool" (with hako v0.4.9), and one for a web page says "always fetch from the web"
+- the model and provider lists, and the folder the files sheet opens on, are fetched behind the page once a session says its provider and folder, so a page's first picker or files sheet draws at once instead of waiting a round trip (over the relay, a phone's wait: about 0.3 s on a 150 ms line); not for this browser's own agent, where the fetch would hold the one thread a first prompt needs
+- the files sheet opens on what each folder showed last, then the fresh listing in its place if it changed; a folder tapped while another was still loading no longer gets drawn over by the earlier one
+- switching to a chat seen in this page puts it back on screen at once, as it was left and on the reader's row, and hako's replay takes its place in one go when it lands; a chat not seen yet asks for its history as the switch starts, beside hako's resume, not a round trip after it (on a 150 ms line a first switch went from about 0.8 s to under half a second, a second from about 0.8 s to at once)
+
+### fixed
+- a tool's call reads `→ read_file(notes.md)`: it had hako's mark for a terminal without color in front (`→ r read_file(notes.md)`), gone once the chat was read back
+- a code session opened for the first time shows its chat once all of it is in, on its last line, with one quiet line until then: it was drawn from the first line on, a screen at a time
+- a session shown again while its line was down came back with only what had been said since
+- the iPhone app's files sheet and its own agent see what is in the folder: a folder called Downloads read as one folder called Downloads with nothing in it (`ios/FolderServer.swift` named the folder in each path, and the page put it there again)
+- the iPhone app's shell loads a page when it asks for another, not whenever the page's address differs from the one it opened: the page gives itself a new one as it goes (`ios/HakoApp.swift`)
+- in the chats that run in the page itself (hako.mithraeum.studio with no computer linked, and the app's own), a message with an accent, an emoji or the curly apostrophe an iPhone types by itself never reached the model, and the page went on thinking. Every character arrives now
+- a message over 4,000 characters in those chats was lost, and the page went on thinking. All of it goes now, up to 256 KB, and a longer one is answered with what to do instead
+- a long reply keeps all of its text when the hako on that computer is older than v0.4.9, which sent the finished copy cut at about 4000 characters
+- back in the app, the chat stays as it is and only what is new is added (with hako v0.4.9): the page was sent the whole recent chat again and drew it over. After a network change it is caught up in 2.5 s, not 4.4, since the wait for a dead line follows how fast the line answers; a message sent on a dead line goes as fast
+- back in the app after leaving mid-reply, the page kept saying "thinking 12s" over a turn that was already over, then dropped the line, then showed the reply: it says it is catching up, and that line stays until the reply takes its place
+- the small black square before "worked for" is left out: iOS draws it as an emoji (hako itself drops it from v0.4.9)
+- on a phone the files sheet's path field was squeezed to a sliver beside its buttons: it takes a row of its own now, and the buttons fit their names on one line
+- on a phone the composer's buttons, the pills under it, the header's buttons and the to-newest ring take a tap anywhere in 44 x 44 points around them (Apple's floor; they were 32 to 42), with no change to how they look
+- on a phone the model chip takes a tap across 44 points too, and every other button is at least 44 tall (was 40): the folder browser's crumbs, a sheet's buttons, the menu's; a crumb for "/" or a one-letter folder is as wide as it is tall (was 23 points)
+- the model and folder fields in the sheets are named for VoiceOver
+- VoiceOver says what the rest of the buttons do: the × that removes a queued line or an attachment read as a multiplication sign, the folder browser's "/" and "../" as punctuation, and read aloud kept saying "read aloud" while it read (now "stop reading")
+- a chat's replay that came in after the page had moved on to another chat drew its rows into that one (two quick taps)
+- `tools/chaosproxy.py` delays each chunk one way, as a line does: it slept the delay per chunk in turn, so a reply in two chunks paid two trips and every timing over it read about a trip slow; `make phone-test` checks the proxy first
+
 ## [v0.2.6] - 2026-12-20
 
 ### changed

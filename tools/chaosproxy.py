@@ -4,7 +4,8 @@ then refuses new ones for a second or three (a phone between networks), for
 chaos-test.py: chaosproxy.py <listen port> <target port> <one-way ms> <min s> <max s> <seed>.
 Drops only while the file in CHAOS_FLAG exists; each is logged to stdout with a time.
 With CHAOS_CTL set, by hand too: <ctl>.cut drops every live connection, <ctl>.mute
-leaves them open with nothing passing (a phone that changed networks); phone-test.py."""
+leaves them open with nothing passing (a phone that changed networks), and while
+<ctl>.hold is there everything waits, new connections too; phone-test.py."""
 import asyncio, os, random, sys, time
 LP, TP, D, LO, HI, SEED = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]) / 1000, float(sys.argv[4]), float(sys.argv[5]), int(sys.argv[6])
 rng = random.Random(SEED)
@@ -12,17 +13,32 @@ live = set()
 held = set()          # muted: open, silent
 down_until = 0.0
 async def pipe(r, w, pair=None):
+    # each chunk goes on D after it came in, as a line delays it: a burst pays the trip
+    # once. It slept D per chunk in turn, so a reply in two chunks paid two trips and
+    # every timing over this proxy read a trip slow (12-21)
+    q = asyncio.Queue()
+    async def deliver():
+        try:
+            while True:
+                at, d = await q.get()
+                if d is None: break
+                if at > time.monotonic(): await asyncio.sleep(at - time.monotonic())
+                while CTL and os.path.exists(CTL + ".hold"): await asyncio.sleep(0.05)
+                if pair in held: continue
+                w.write(d)
+                await w.drain()
+        except Exception: pass
+        try: w.close()
+        except Exception: pass
+    out = asyncio.ensure_future(deliver())
     try:
         while True:
             d = await r.read(65536)
             if not d: break
-            if D: await asyncio.sleep(D)
-            if pair in held: continue
-            w.write(d)
-            await w.drain()
+            q.put_nowait((time.monotonic() + D, d))
     except Exception: pass
-    try: w.close()
-    except Exception: pass
+    q.put_nowait((0, None))
+    await out
 async def handle(cr, cw):
     if time.time() < down_until:
         cw.transport.abort(); return

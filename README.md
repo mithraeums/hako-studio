@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.6-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.6"/>
+  <img src="https://img.shields.io/badge/version-v0.2.7-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.7"/>
   <img src="https://img.shields.io/badge/license-GPL--3.0-ece7da?style=flat-square&labelColor=14130f" alt="GPL-3.0"/>
   <img src="https://img.shields.io/badge/UI-single%20file-ece7da?style=flat-square&labelColor=14130f" alt="single file UI"/>
   <img src="https://img.shields.io/badge/deps-none-ece7da?style=flat-square&labelColor=14130f" alt="no dependencies"/>
@@ -358,7 +358,9 @@ Running from the binary, on that machine's disk:
 ~/.hako/credentials                        provider keys and OAuth tokens
 ~/.hako/models/<id>/<id>.mlf2              local weights
 browser localStorage                       theme, spinner, model search paths, menu folded
-browser IndexedDB (hako-account)           when signed in: this device's key and your account key
+browser IndexedDB (hako-account)           when signed in: this device's key and your account key; in the
+                                           app or on a home screen, also the chats of the last eight code
+                                           sessions as you last saw them. Signing out removes all of it
 ```
 
 Running in a browser, in that origin's private storage: the same paths, in a

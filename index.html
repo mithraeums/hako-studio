@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' blob: data: https:; media-src 'self' blob: data: https:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ece7da">
 <meta name="description" content="The hako coding agent, compiled to WebAssembly and running in your browser tab. No account, no backend, no install; your key goes straight to the provider.">
@@ -272,7 +273,7 @@
 	.usage.warn .fill { stroke: var(--gold); }
 	.usage.full .fill { stroke: var(--err); }
 	.usage .n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-	.usage.text { width: auto; height: auto; border: 1px solid var(--line); border-radius: 99px; padding: .05rem .5rem; font-size: 11px; color: var(--dim); }
+	.usage.text { width: auto; height: auto; padding: .05rem .25rem; font-size: 11px; color: var(--dim); }
 	@media (prefers-reduced-motion: reduce) { .usage .fill { transition: none; } }
 	.lim { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .35rem .7rem; align-items: center; font-size: 13px; }
 	.lim .nm { color: var(--bone); }
@@ -284,12 +285,9 @@
 	.lim .head { color: var(--gold); }
 	.limnote { margin-top: .8rem; color: var(--dim); font-size: 12px; }
 	.ind { display: flex; gap: .35rem; }
-	.ind > * {
-		border: 1px solid var(--line); border-radius: 99px; padding: .05rem .5rem; font-size: 11px;
-		color: var(--dim); background: transparent; white-space: nowrap;
-	}
+	.ind > * { border: 0; padding: .05rem .25rem; font-size: 11px; color: var(--dim); background: transparent; white-space: nowrap; }
 	.ind .on::before { content: '\25CF\00a0'; color: var(--phos); font-size: 8px; vertical-align: 1px; }
-	@media (hover: hover) { .ind button:hover { color: var(--gold); border-color: var(--gold-dim); } }
+	@media (hover: hover) { .ind button:hover { color: var(--gold); } }
 
 	.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 	#log {
@@ -299,6 +297,15 @@
 	.thinking { color: var(--gold); margin: 0 0 1rem; }
 	.thinking .frame { display: inline-block; width: 1.2em; }
 	.thinking .elapsed { color: var(--faint); }
+	/* the turn so far: its own small line under "thinking", so a phone does not wrap the price */
+	.thinking .use { display: block; color: var(--faint); font-size: 0.8em; margin: 2px 0 0 1.5em; }
+	.thinking .use:empty { display: none; }
+	.thinking.away .elapsed, .thinking.away .use { display: none; }   /* catching up: how long it had run says nothing now */
+	/* nothing of the chat here yet: one quiet line in the middle, and only if it takes more than a moment */
+	.thinking.away:only-child { position: absolute; left: 0; right: 0; top: 42%; text-align: center; animation: appear .2s .35s both; }
+	@keyframes appear { from { opacity: 0; } }
+	.receipt { color: var(--faint); font-size: 12px; text-align: right; margin: -0.5rem 0 1rem; }
+	.sayrow .receipt { margin: 0 0 0 auto; }
 	.turn { margin: 0 0 1rem; white-space: pre-wrap; word-break: break-word; }
 	.turn .who { display: flex; align-items: center; gap: .4rem; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: .25rem; }
 	.user { background: var(--panel); border-radius: 12px; padding: .55rem .8rem .6rem; width: fit-content; max-width: 100%; margin-left: auto; }
@@ -343,6 +350,22 @@
 	@media (hover: hover) { .sayrow .copyr:hover { color: var(--gold); background: var(--panel); } }
 	.md > :has(+ .sayrow) { margin-bottom: 0; }
 	.turn.md.live { padding-bottom: 30px; }
+	/* pictures, sound and video in a reply, and the screen one is looked at on */
+	.media { display: block; margin: .5rem 0; max-width: 100%; }
+	.media.note { padding: 0; }
+	.media.img { cursor: zoom-in; width: fit-content; }
+	.media.img img { display: block; max-width: 100%; max-height: 22rem; border-radius: 8px; background: var(--panel); }
+	.media.audio, .media.video { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+	.media audio { flex: 1 1 14rem; min-width: 0; }
+	.media video { max-width: 100%; max-height: 24rem; border-radius: 8px; background: #000; }
+	.media.ask { text-align: left; padding: .6rem .8rem; border: 1px dashed var(--line-2); border-radius: 8px; background: var(--panel); color: var(--bone); font: inherit; cursor: pointer; }
+	.media.ask small { display: block; color: var(--dim); font-size: .85em; margin-top: .15rem; overflow-wrap: anywhere; }
+	.viewer { position: fixed; inset: 0; z-index: 60; background: rgba(4,4,2,.97); display: flex; flex-direction: column; }
+	.viewer .vbar { display: flex; align-items: center; gap: .5rem; padding: calc(env(safe-area-inset-top, 0px) + .5rem) .7rem .5rem; }
+	.viewer button { color: #e6e0d1; background: rgba(230,224,209,.12); border-color: rgba(230,224,209,.35); }   /* its ground is dark in every theme */
+	.viewer .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e6e0d1; }
+	.viewer .stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); }
+	.viewer .stage img { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; }
 	.say.on { color: var(--gold); background: var(--panel); }
 	@media (hover: hover) { .say:hover { color: var(--gold); background: var(--panel); } }
 	.system { color: var(--dim); }
@@ -359,6 +382,11 @@
 		font-size: 12.5px; border-radius: 0 6px 6px 0;
 	}
 	.ask { border: 1px solid var(--gold-dim); border-radius: 8px; background: var(--panel); padding: .65rem; margin: 0 0 .9rem; }
+	/* an edit's diff, as hako's terminal shows it: removed lines in the error color, added ones in the strongest ink */
+	.tool.result.diff > .add { color: var(--gold); }
+	.tool.result.diff > .del { color: var(--err); }
+	.tool.result.diff > .same { color: var(--faint); }   /* "... 3 unchanged lines": not .note, a sheet's padded paragraph */
+	.ask .tool.result.diff { margin: 0 0 .6rem; }
 	.ask .head { color: var(--gold); }
 	.ask .subj { display: block; color: var(--dim); margin: .2rem 0 .6rem; word-break: break-all; white-space: pre-wrap; }
 	.ask .row { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -452,7 +480,7 @@
 	.turn.md.live::after { content: none; }
 	/* under a reply the spinner says nothing the reply's caret does not; hidden, its removal
 	   when the turn ends no longer pulls the chat down by its height (12-07) */
-	#log > .turn.model + .thinking { display: none; }
+	#log > .turn.model + .thinking:not(.away) { display: none; }
 	.turn.md.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
 	.turn.md.live > :is(ul, ol):last-child > li:last-child::after { content: '\258f'; margin-left: 1px; color: var(--gold-dim); animation: blink 1.05s steps(1) infinite; }
 	.scrim { animation: fadein .16s ease-out; }
@@ -660,8 +688,9 @@
 		white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 	}
 	.modal .body { overflow-y: auto; overscroll-behavior: contain; padding: .45rem; }
-	.modal .foot { padding: .5rem; border-top: 1px solid var(--line); display: flex; gap: .4rem; align-items: center; }
+	.modal .foot { padding: .5rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 	.modal .foot .grow { flex: 1; }
+	.modal .foot .field { flex: 1 1 12rem; }   /* a sheet's text field: on a phone the files sheet's buttons left its path 18 px (12-21), so it takes a row */
 	.dev { display: flex; align-items: center; gap: .5rem; padding: .3rem .55rem; font-size: 13px; }
 	.dev .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.dev .sub { flex: none; color: var(--faint); font-size: 11px; }
@@ -733,19 +762,18 @@
 	}
 	/* Breadcrumbs: every ancestor one tap away, wrapping on narrow screens. */
 	.crumbs { display: flex; flex-wrap: wrap; gap: .15rem; padding: .1rem .2rem .45rem; }
-	.crumb {
-		border: 1px solid var(--line); background: var(--panel-2); color: var(--dim);
-		font: inherit; font-size: 11px; padding: .2rem .45rem; border-radius: 5px; cursor: pointer;
-	}
-	@media (hover: hover) { .crumb:hover { color: var(--gold); border-color: var(--gold-dim); } }
+	.crumb { border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; padding: .2rem .3rem; border-radius: 5px; cursor: pointer; }
+	.crumb:not([aria-label]) + .crumb:not(.place)::before { content: '/'; color: var(--faint); margin-right: .5rem; }
+	.crumbs:not(.places) .crumb:last-child { color: var(--bone); }
+	@media (hover: hover) { .crumb:hover { color: var(--gold); } }
 	.places { border-bottom: 1px solid var(--line); margin-bottom: .35rem; padding-bottom: .5rem; }
-	.crumb.place { color: var(--gold); border-color: var(--gold-dim); }
+	.crumb.place { color: var(--gold); }
 	.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(128,128,128,.25); }
 
 	/* Fingers, not cursors: hover styling never fires, so every target has to be
 	   big enough to hit and legible without it. */
 	@media (pointer: coarse) {
-		button { min-height: 40px; }
+		button { min-height: 44px; }   /* Apple's floor, 44 pt: 40 left the sheets' buttons and crumbs short (12-21) */
 		.tobottom { width: 40px; height: 40px; top: -50px; }      /* round, and a thumb's size */
 		.ib, .modes .ib { min-height: 0; width: 40px; height: 36px; }
 		.navrow, .sess { padding: .55rem .55rem; }
@@ -755,6 +783,21 @@
 		.pill { min-height: 32px; }
 		.attach, .say, .sayrow .copyr, .codebox > .copy { min-height: 0; }
 		.say, .sayrow .copyr { width: 30px; height: 26px; }
+		/* Apple's floor is a 44 pt target. These keep their look and take taps across
+		   44 x 44 around their middle, an empty ::after laid over them; side by side ones
+		   (the modes, the find arrows, the pills) only grow taller, so none takes a tap
+		   meant for its neighbor (12-21) */
+		.ib, .attach, #send, .pill { position: relative; }
+		.ib::after, .attach::after, .tobottom::after, #send::after, .pill::after {
+			content: ''; position: absolute; left: 50%; top: 50%;
+			width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+		}
+		.modes .ib::after, .findbar .ib::after, .pill::after { width: 100%; }
+		.crumb { min-width: 44px; }   /* "/" and one-letter folders were 23 px wide */
+		/* the model chip clips its name with an ellipsis and draws its caret with ::after,
+		   so its 44 pt band is a ::before, as tall as the others and no wider than the chip */
+		.cmodel { position: relative; }
+		.cmodel::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 	}
 
 	/* desktop: the menu folds away entirely and a button in the header brings it back */
@@ -799,7 +842,6 @@
 		header .burger, header .hmark { display: inline-flex; }
 		header { padding-left: max(.5rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
 		header .meta { font-size: 11px; max-width: 34%; }
-		.ind > * { padding: .05rem .4rem; }
 		#log { padding: .5rem max(.7rem, env(safe-area-inset-right)) 1rem max(.7rem, env(safe-area-inset-left)); }
 		form { padding-left: max(.6rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
 		.cmdmenu { left: .6rem; right: .6rem; }
@@ -808,6 +850,7 @@
 		textarea, .modal input, .searchbox input { font-size: 16px; }
 		.modal { width: 100%; max-height: min(88dvh, 100%); }
 		.scrim { padding: .5rem; align-items: flex-end; }
+		body:not(.kb) .modal .foot { padding-bottom: max(.5rem, calc(env(safe-area-inset-bottom) - .4rem)); }      /* its buttons clear of the home bar */
 		body.kb .pills { display: none; }
 		/* the box on a phone: + and the model at the left, send a round arrow at the right,
 		   lifted off the chat; the pill row under it keeps the folder, hakos and mode */
@@ -815,10 +858,10 @@
 		textarea { padding: .7rem .95rem .1rem; min-height: 2.6rem; }
 		.crow { padding: .2rem .4rem .4rem; gap: .2rem; }
 		.cmodel:not([hidden]) {
-			display: inline-flex; align-items: center; min-height: 0; height: 30px; max-width: 46vw; padding: 0 .6rem;
-			border: 0; border-radius: 15px; background: none; color: var(--dim); font-size: 13px;
-			overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+			display: inline-flex; align-items: center; min-height: 0; height: 30px; min-width: 0; flex: 0 1 auto; padding: 0 .6rem;
+			border: 0; border-radius: 15px; background: none; color: var(--dim); font-size: 13px; white-space: nowrap;
 		}
+		.cmodel .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the name in a box of its own: the chip's tap band is outside it */
 		.cmodel:not([hidden])::after { content: '\2304'; margin-left: .3rem; font-size: 11px; position: relative; top: -2px; }
 		.cmodel:active { background: var(--panel-2); }
 		.pills .p-model { display: none; }
@@ -840,31 +883,36 @@
 	}
 	/* header's right side: one group (a pill of its own on a phone) */
 	.hend { display: contents; }
-	/* A phone, the way apps feel there: the controls float over the chat as pills and the
-	   chat scrolls under them, the composer is a raised surface, the bar along the bottom
-	   is a pill of its own, and the menu pushes the page aside instead of covering it. */
+	/* A phone, the way apps feel there: the header is words and marks on the page's own ground,
+	   the chat fading out under it; the composer is a raised surface, the bar along the bottom
+	   a pill of its own, and the menu pushes the page aside instead of covering it. The header
+	   had a pill each for the menu, the name and the marks, and the last ran off the screen
+	   (12-22, the user: "I'm wondering if we even need pills in some spots") */
 	@media (max-width: 720px) {
 		main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
 		header {
 			position: absolute; top: 0; left: 0; right: 0; z-index: 6; gap: .55rem; min-height: 0;
 			padding-bottom: 1.1rem; pointer-events: none;
-			/* solid behind the pills, so the chat never reads through between them, then a short fade */
+			/* solid behind the words, so the chat never reads through between them, then a short fade */
 			background: linear-gradient(var(--bg) calc(100% - 1.5rem), color-mix(in srgb, var(--bg) 60%, transparent) calc(100% - .7rem), transparent);
 			-webkit-backdrop-filter: none; backdrop-filter: none;
 		}
 		header > * { pointer-events: auto; }
-		header .burger { width: 42px; height: 42px; border-radius: 50%; background: var(--panel); color: var(--bone); box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+		header { gap: .3rem; }
+		header .burger { width: 42px; height: 42px; color: var(--bone); }
+		header .burger svg.i { width: 20px; height: 20px; }
 		header .hmark { padding: 0 .35rem; }
 		header:has(.title:not(:empty)) .hmark { display: none; }
-		header .title:not(:empty) {
-			flex: 0 1 auto; display: block; box-sizing: border-box; height: 42px; line-height: 42px; padding: 0 1.05rem; border-radius: 21px; background: var(--panel);
-			box-shadow: 0 2px 10px rgba(0,0,0,.14); font-size: 15px;
-		}
-		header .hend {
-			display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 52%; height: 42px; padding: 0 .85rem;
-			border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14);
-		}
-		header .hend .meta { max-width: none; }
+		header .title:not(:empty) { flex: 0 1 auto; display: block; height: 42px; line-height: 42px; padding: 0; font-size: 17px; }
+		/* the name gives way to the marks, never the other way round: they are the ones that ran off */
+		header .hend { display: inline-flex; align-items: center; gap: .55rem; flex: none; max-width: 62%; height: 42px; padding: 0 .3rem 0 .5rem; }
+		header .hend .meta { max-width: none; min-width: 0; }
+		header .findbtn { width: 30px; height: 30px; color: var(--dim); }
+		header .findbtn svg.i { width: 18px; height: 18px; }
+		/* all of code is remote here, and how many screens or turns is a desk's business */
+		header .ind .on, header .presence .dev, header .meta.turns { display: none; }
+		header .presence:not(:has(.av)), header .dot.on { display: none; }
+		header .hend:has(.meta:not(.turns):not(:empty)) .ind { display: none; }      /* a word on the connection comes before a new version */
 		header .findbar { height: 42px; padding: 0 .35rem 0 .65rem; border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14); }
 		header .findbar input { font-size: 16px; }   /* under 16 px iOS zooms the page on focus */
 		#log { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
@@ -876,8 +924,11 @@
 		.cbox:focus-within { border-color: transparent; box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 0 0 1px var(--line-2); }
 		textarea { padding: .85rem 1.05rem .15rem; }
 		.crow { padding: .3rem .5rem .5rem; gap: .35rem; }
+		/* back to the newest: at the end of the row under the box, where it covers no words */
+		body:not(.landing) .pills { padding-right: 46px; }
+		.tobottom { width: 32px; height: 32px; top: auto; bottom: .45rem; right: calc(max(.6rem, env(safe-area-inset-right)) + .6rem); box-shadow: none; }
 		.attach { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line-2); font-size: 20px; }
-		.cmodel:not([hidden]) { height: 36px; border-radius: 18px; padding: 0 .85rem; border: 1px solid var(--line-2); color: var(--bone); }
+		.cmodel:not([hidden]) { height: 36px; padding: 0 .4rem; color: var(--bone); }
 		#send { width: 40px; height: 40px; }
 
 		/* the bar along the bottom: a pill, off the edges, the open tab filled */
@@ -923,12 +974,17 @@
 		.turn .who, .turn .md code, .turn .md pre { font-family: var(--mono); }
 		.turn .md code { font-size: .86em; }
 		.turn .md pre { font-size: 13px; }
+		.turn .md code, .md code { background: color-mix(in srgb, var(--bone) 9%, transparent); }
+		.turn .md pre code { background: none; }
+		.work > .whead { min-height: 0; padding: .32rem .7rem; position: relative; }
+		.work > .whead::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 		/* the bar along the bottom, lighter */
 		.tabbar { padding: .22rem; box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
 		.tabbar button { min-height: 46px; gap: 2px; font-size: 10px; letter-spacing: .02em; }
 		.tabbar svg.i { width: 21px; height: 21px; }
 	}
 	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } }
+	@media (max-width: 360px) { header .presence { display: none; } }      /* the row under the box says how many hakos, and who */
 	@media (prefers-reduced-motion: reduce) {
 		aside, .cbox, form, .greet { transition: none !important; animation: none !important; }
 	}
@@ -1069,6 +1125,15 @@ const HASH = SSO_BACK ? SSO_BACK.hash : typeof location === 'object' ? location.
 /* the code session this page shows, '' for this browser's own chat; changes without a reload */
 const REMOTE_RE = /^#remote=([0-9a-f]{32}(?:\/[0-9a-z]{1,12})?)$/;
 let REMOTE_ID = (HASH.match(REMOTE_RE) || [])[1] || '';
+/* iOS ends the app as well as its page: opened again it is in the code session it was left in,
+   not on the landing. BACK: it went there by itself, so one that is gone is not an error. A
+   chat or a folder the app was asked for (?chat=, its second ?load=) comes first */
+const SHOWN = 'hako-shown';
+let BACK = false;
+if (ONE_LIST && !HASH && !SSO_BACK) try {
+	const q = new URLSearchParams(location.search), id = localStorage.getItem(SHOWN) || '';
+	if (!q.get('chat') && +(q.get('load') || 1) < 2 && REMOTE_RE.test('#remote=' + id)) { REMOTE_ID = id; BACK = true; }
+} catch (e) {}
 const INVITE = (HASH.match(/^#invite=([a-z0-9-]{10,16})$/i) || [])[1] || '';
 
 /* a test turns this on (window.hakoDebug) to see the streams; off, it costs nothing */
@@ -1142,6 +1207,24 @@ const kv = (mode, fn) => new Promise((resolve) => {
 const kvGet = (k) => kv('readonly', (st) => st.get(k));
 const kvSet = (k, v) => kv('readwrite', (st) => st.put(v, k));
 const kvClear = () => kv('readwrite', (st) => st.clear());
+const kvDel = (k) => kv('readwrite', (st) => st.delete(k));
+/* The app keeps each code session's chat as it last had it, here beside the account's keys
+   and gone with them at sign-out: iOS ends a page it wants the memory of, and each return
+   went through the whole chat again (12-22, the user). A tab in a browser keeps none. */
+const KEPT = 'hako-kept', KEEPS = ONE_LIST;
+const keptList = () => { try { return JSON.parse(localStorage.getItem(KEPT) || '[]'); } catch (e) { return []; } };
+function keepChatOf(id, rec) {
+	const now = Date.now(), had = keptList(), old = had.filter((x) => x[0] !== id && now - x[1] < 14 * 86400000).slice(1 - CARRIERS);
+	for (const x of had) if (x[0] !== id && !old.includes(x)) kvDel('chat:' + x[0]);
+	try { localStorage.setItem(KEPT, JSON.stringify([...old, [id, now]])); } catch (e) { return Promise.resolve(); }
+	return kvSet('chat:' + id, rec);
+}
+/* signed out, or on no account any more: what this device knew of the computers goes too */
+function forgetChats() {
+	for (const x of keptList()) kvDel('chat:' + x[0]);
+	try { for (const k of [KEPT, CODE_TITLES, LAST_CODE, SHOWN]) localStorage.removeItem(k); } catch (e) {}
+	codeTitles.clear();
+}
 
 /* One device key per browser. Each window opens its own stream on the relay, named
    by a tag, so two windows never take each other's place. A duplicated tab copies
@@ -1582,12 +1665,13 @@ const carriers = new Map();            /* session id -> carrier, the most recent
 const CARRIERS = 8;                    /* hako.wasm's session slots (HKW_SESS) */
 const hkUse = (k) => (hk.ex.hkw_use ? hk.ex.hkw_use(k) === 0 : k === 0);   /* an older hako.wasm holds one */
 const remoteFatal = (m) => Object.assign(new Error(m), { fatal: true });
+const SAYS_STATE = '/api/state?for=studio', SAYS_CHATS = '/api/sessions';   /* what hako says of itself, and of its chats */
 
 /* This window's stream on the relay, shared by every carrier. A phone back from
    sleep can hold one that died without a word: the relay writes every 25 s, so a
    longer silence means it is gone. */
 const mux = {
-	gen: 0, reader: null, heard: 0, opening: null,
+	gen: 0, reader: null, heard: 0, opening: null, took: 0,
 	open() {
 		if (this.reader) return Promise.resolve();
 		return this.opening || (this.opening = this.start().finally(() => { this.opening = null; }));
@@ -1632,28 +1716,32 @@ const mux = {
 		const c = REMOTE_ID && carriers.get(REMOTE_ID), rd = this.reader, h0 = this.heard;
 		if (!rd || !c || !c.up() || this.checking || document.hidden) return;
 		this.checking = true;
-		c.fetch('/api/state').catch(() => {});
+		c.fetch('/api/state').then(() => catchingUp(false)).catch(() => {});   /* alive: what came while away was read before this */
 		setTimeout(() => {
 			this.checking = false;
 			if (this.reader !== rd || this.heard !== h0 || document.hidden) return;
 			if (window.hakoDebug) hakoTrace('[remote] nothing came down: connect again');
 			this.drop();
-		}, MUX_CHECK);
+		}, muxCheck());
 	},
 };
-const MUX_CHECK = 3000;   /* a phone line answers well inside: four one-way trips (~150 ms each on cellular) and the computer's own; a slower one only costs a reconnect the chat stays up through */
+/* How long an answer may take before the stream counts as dead: three times what the last small
+   one took, within 1 to 3 s. A flat 3 s was most of the 4.4 s a return after a network change
+   took, and being wrong costs little since the stream picks up where it was (12-22). */
+const muxCheck = () => (mux.took ? Math.min(3000, Math.max(1000, 3 * mux.took + 300)) : 3000);
 /* Back in front after a while: a phone's stream can be dead with no error (the OS
    closed the socket while the app slept, the network changed), and the page waited
    40 s to notice, a reply in the meantime lost. Buffered pings are read first; then a
    stream that heard nothing for longer than the relay's ping (25 s) is dropped and
    opened again at once (12-04, snappy). */
 let hiddenAt = 0;
+window.addEventListener('pagehide', () => { for (const c of carriers.values()) c.keep(); });
 document.addEventListener('visibilitychange', () => {
-	if (document.hidden) { hiddenAt = Date.now(); return; }
+	if (document.hidden) { hiddenAt = Date.now(); for (const c of carriers.values()) c.keep(); return; }
 	mux.stale();
 	if (hiddenAt && Date.now() - hiddenAt > 5000)
 		setTimeout(() => { if (mux.reader && !document.hidden && Date.now() - mux.heard > 27000) mux.drop(); }, 1500);
-	if (hiddenAt && Date.now() - hiddenAt > 2000) mux.check();
+	if (hiddenAt && Date.now() - hiddenAt > 2000) { if (REMOTE_ID) catchingUp(true); mux.check(); }
 	hiddenAt = 0;
 });
 window.addEventListener('online', () => { mux.stale(); for (const c of carriers.values()) c.retry(); mux.check(); });
@@ -1764,6 +1852,7 @@ function makeCarrier(id, slot) {
 		if (window.hakoDebug) hakoTrace('[remote] connect', id);
 		await relay.signIn();
 		const K = await kvGet('k');
+		if (!relay.acct) forgetChats();        /* the relay answered: this device is on no account now */
 		if (!relay.acct || !K) throw remoteFatal('sign in on this device first');
 		await mux.open();                      /* the relay lists the stream before it answers, so frames can go now */
 		if (closed) throw remoteFatal('closed');
@@ -1825,8 +1914,8 @@ function makeCarrier(id, slot) {
 		for (let o = 0; o < req.length || o === 0; o += 48000) { sendOp(sid, 1, req.subarray(o, o + 48000)); if (!req.length) break; }
 		return sid;
 	};
-	const reqHead = (method, url, n, once) => method + ' ' + url + ' HTTP/1.1\r\nHost: relay\r\nContent-Type: text/plain\r\n'
-		+ (once ? 'X-Hako-Once: ' + once + '\r\n' : '') + 'Content-Length: ' + n + '\r\n\r\n';
+	const reqHead = (method, url, n, once, last) => method + ' ' + url + ' HTTP/1.1\r\nHost: relay\r\nContent-Type: text/plain\r\n'
+		+ (once ? 'X-Hako-Once: ' + once + '\r\n' : '') + (last ? 'Last-Event-ID: ' + last + '\r\n' : '') + 'Content-Length: ' + n + '\r\n\r\n';
 
 	const asking = new Map();   /* GETs on their way: the page asks for the same list from several places at once */
 	c.fetch = async (input, init) => {
@@ -1834,7 +1923,10 @@ function makeCarrier(id, slot) {
 		const method = (init && init.method) || 'GET';
 		if (method !== 'GET') return carry(method, url, init);
 		let p = asking.get(url);
-		if (!p) { p = carry(method, url, init).finally(() => asking.delete(url)); asking.set(url, p); }
+		if (!p) {
+			p = carry(method, url, init).finally(() => asking.delete(url)); asking.set(url, p);
+			if (KEEPS && (url === SAYS_STATE || url === SAYS_CHATS)) p.then((r) => r.clone().text()).then((t) => { c.last[url] = t; keepSoon(); }, () => {});
+		}
 		return (await p).clone();
 	};
 	/* A request the carrier lost on the way (the network dropped, the computer's link
@@ -1849,10 +1941,10 @@ function makeCarrier(id, slot) {
 		/* a line sent on a dead stream: its answer would never come. Not an upload: it takes
 		   longer than the check to go up on a slow line, and would be cut and sent again forever */
 		if (once && shown() && (!body || body.length < 16384)) mux.check();
-		const head = reqHead(method, url, body ? body.length : 0, once), until = Date.now() + 120000;
-		let parts;
+		const head = reqHead(method, url, body ? body.length : 0, once), from = Date.now(), until = from + 120000;
+		let parts, tries = 0;
 		for (;;) {
-			parts = [];
+			parts = []; tries++;
 			try {
 				await new Promise((resolve, reject) => {
 					open(head, body, (d) => parts.push(d.slice()), (lost) => (lost ? reject(new Error('connection lost')) : resolve()))
@@ -1864,6 +1956,7 @@ function makeCarrier(id, slot) {
 				if (window.hakoDebug) hakoTrace('[remote] again', id, method, url);
 			}
 		}
+		if (tries === 1 && url.startsWith('/api/state')) mux.took = Date.now() - from;      /* small, and asked at each connection and check */
 		const all = cat(...parts), text = bin(all.subarray(0, Math.min(all.length, 4096)));
 		const he = text.indexOf('\r\n\r\n');
 		const status = parseInt(text.slice(9, 12), 10) || 502;
@@ -1877,11 +1970,11 @@ function makeCarrier(id, slot) {
 	   last shown. The replay on (re)connect rebuilds the asks; only live events
 	   mark a finish. */
 	let replayTill = 0;
-	const seen = (data) => {
+	const seen = (data, ours) => {
 		const a = c.att;
 		let m;
 		try { m = JSON.parse(data); } catch (e) { return; }
-		if (!shown() && (m.type === 'done' || m.type === 'state')) learnTitle(id);
+		if (!ours && !shown() && (m.type === 'done' || m.type === 'state')) learnTitle(id);
 		switch (m.type) {
 			case 'tool_request': a.asks.add('t' + m.id); break;
 			case 'tool_decision': a.asks.delete('t' + m.id); break;
@@ -1891,7 +1984,7 @@ function makeCarrier(id, slot) {
 			case 'message': if (m.role === 'user' && !m.by) { a.busy = true; a.asks.delete('in'); } break;
 			case 'done': case 'error':
 				a.busy = false; a.asks.clear();
-				if (!shown() && Date.now() > replayTill) a.fresh = true;
+				if (!ours && !shown() && Date.now() > replayTill) a.fresh = true;
 				break;
 			default: return;
 		}
@@ -1902,28 +1995,69 @@ function makeCarrier(id, slot) {
 	   this session is shown, the mark always. Kept as the computer sends it, so
 	   showing this session again replays what a fresh connection would. */
 	const ring = [], subs = new Set();
-	let evOpen = false, evSid = 0;
-	const events = () => {
-		let buf = '', head = true;
+	let evOpen = false, evSid = 0, lastId = '';
+	/* While the stream is not up, what is here already goes to the page as ours ("kept"): the
+	   copy this phone kept, or, on a line that just dropped, all but what comes next. Told
+	   nothing, a chat shown again meanwhile came back as only what was said since. */
+	const feed = (s) => { s.msg('{"type":"' + (evOpen ? 'replay' : 'kept') + '","n":' + ring.length + '}'); for (const d of ring) s.msg(d); };
+	let unkept = false, keepTimer = 0;
+	c.last = {};
+	c.keep = () => {
+		clearTimeout(keepTimer); keepTimer = 0;
+		if (!unkept || closed) return;
+		unkept = false;
+		let at = ring.length;
+		for (let size = 0; at && (size += ring[at - 1].length) < 3e6; ) at--;      /* the newest 3 MB, from a line of yours */
+		while (at && at < ring.length && !/^\{"type":"message","role":"user"/.test(ring[at])) at++;
+		keepChatOf(id, { v: 1, last: c.last, lastId, ring: ring.slice(at) });
+	};
+	const keepSoon = (ms) => {
+		if (!KEEPS) return;
+		unkept = true;
+		if (ms) { clearTimeout(keepTimer); keepTimer = 0; }
+		if (!keepTimer) keepTimer = setTimeout(c.keep, ms || 30000);      /* a turn's end, the app put away: at once; mid-turn now and then */
+	};
+	const kept = KEEPS ? kvGet('chat:' + id).then((k) => {
+		if (!k || k.v !== 1 || !k.ring.length || closed || ring.length || evOpen) return;
+		Object.assign(c.last, k.last); lastId = k.lastId; ring.push(...k.ring);
+		for (const d of ring) seen(d, true);
+		for (const s of subs) feed(s);
+	}).catch(() => {}) : null;
+	const events = async () => {
+		if (kept) await Promise.race([kept, new Promise((r) => setTimeout(r, 1500))]);     /* storage that never answers must not hold the chat */
+		let buf = '', head = true, first = true;
 		const td = new TextDecoder();
 		const fail = () => { evOpen = false; for (const s of subs) s.fail(); };
-		open(reqHead('GET', '/api/events', 0), null, (d) => {
+		open(reqHead('GET', '/api/events', 0, '', lastId), null, (d) => {
 			buf += td.decode(d, { stream: true });
 			if (head) {
 				const i = buf.indexOf('\r\n\r\n');
 				if (i < 0) return;
 				buf = buf.slice(i + 4); head = false;
-				ring.length = 0; evOpen = true; replayTill = Date.now() + 1500;
-				c.att.asks.clear(); c.att.busy = false;
+				evOpen = true;
 				for (const s of subs) s.open();
 			}
 			let i;
 			while ((i = buf.indexOf('\n\n')) >= 0) {
 				const ev = buf.slice(0, i); buf = buf.slice(i + 2);
-				const data = ev.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n');
+				const lines = ev.split('\n'), at = lines.find((l) => l.startsWith('id: '));
+				const data = lines.filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n');
 				if (!data) continue;
+				if (at) lastId = at.slice(4);
+				const word = FIRST_WORD.exec(data);
+				if (first) {
+					first = false;
+					const resumed = !!word && word[1] === 'resumed';
+					replayTill = resumed ? 0 : Date.now() + 1500;
+					if (!resumed) { ring.length = 0; c.att.asks.clear(); c.att.busy = false; if (!at) lastId = ''; }
+				}
+				if (word) { for (const s of subs) s.msg(data); continue; }
 				ring.push(data);
+				/* the turn is over: the pieces its replies came in are nothing now */
+				const over = data.startsWith('{"type":"done"');
+				if (over) { let n = 0; for (const d of ring) if (!/^\{"type":"(delta|usage)"/.test(d)) ring[n++] = d; ring.length = n; }
 				if (ring.length > 2048) ring.shift();         /* hako's own ring (HS_RING) */
+				keepSoon(over ? 300 : 0);
 				seen(data);
 				for (const s of subs) s.msg(data);
 			}
@@ -1942,7 +2076,8 @@ function makeCarrier(id, slot) {
 			setTimeout(() => {                     /* the handlers come after the constructor */
 				if (this.closed) return;
 				subs.add(this.sub);
-				if (evOpen) { this.sub.open(); for (const d of ring) this.sub.msg(d); }
+				if (evOpen) this.sub.open();
+				if (evOpen || ring.length) feed(this.sub);
 			}, 0);
 		}
 		close() { this.closed = true; subs.delete(this.sub); }
@@ -1951,6 +2086,7 @@ function makeCarrier(id, slot) {
 	/* gone for good: the computer stops its streams, and no key stays in the page */
 	c.close = () => {
 		if (closed) return;
+		c.keep();
 		if (evSid && !coming) try { sendOp(evSid, 3); } catch (e) {}
 		closed = true;
 		carriers.delete(id);
@@ -2105,10 +2241,11 @@ window.hakoAccount = {
 			relay.token = ''; relay.at = 0; await relay.signIn();
 			if (relay.acct && relay.id) await relay.req('POST', '/v1/revoke', relay.id);
 		} catch (e) {}
+		for (const c of [...carriers.values()]) c.close();
+		forgetChats();
 		await kvClear();
 		Object.assign(relay, { token: '', id: '', acct: '', s: null, at: 0 });
 		relay.keep(null);
-		for (const c of [...carriers.values()]) c.close();
 		mux.drop();
 		if (REMOTE_ID) showSession('');          /* shows chat, and the menu without code */
 		else if (this.show) await this.show(false);
@@ -2431,7 +2568,7 @@ window.hakoAccount = {
 			const n = document.createElement('div'); n.className = 'note'; n.textContent = e.detail || ''; m.body.appendChild(n);
 			const b = document.createElement('button'); b.textContent = 'reconnect'; b.addEventListener('click', () => { m.close(); showSession(REMOTE_ID); }); m.foot.appendChild(b);
 		});
-		window.addEventListener('hako-remote-retry', (e) => { meta.textContent = 'reconnecting: ' + e.detail; });
+		window.addEventListener('hako-remote-retry', (e) => sayMeta('reconnecting: ' + e.detail));
 		window.addEventListener('hako-remote-back', () => refreshState());
 		if (LINK) this.open(LINK);
 		else if (PAIR) this.open(null, PAIR);
@@ -2649,7 +2786,7 @@ function bootLocal() {
 			return r || { path: workDir, dirs: [], files: [] };
 		},
 		'/api/models': async () => {
-			const lines = await runCollect(':models list');
+			const lines = await runCollect(':models all');      /* hako before v0.4.9 lists forty either way */
 			const catalog = lines
 				.map((l) => l.trim().replace(/^[◎●*>]\s*/, ''))
 				.filter((l) => l && !/\s/.test(l));
@@ -2807,6 +2944,11 @@ function bootLocal() {
 			const r = await ask('file-delete', { path: body });
 			return json({ ok: !!(r && r.ok) });
 		}
+		if (path === '/api/media') {                      /* files here are text: a drawing (SVG) is the one kind there is */
+			const p = query.get('path') || '', r = await ask('file-read', { path: p.startsWith('/') ? p : workDir.replace(/\/$/, '') + '/' + p });
+			return r && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg[\s>]/.test(r.text || '')
+				? new Response(r.text, { headers: { 'Content-Type': 'image/svg+xml' } }) : new Response('', { status: 404 });
+		}
 		if (path === '/api/file') {
 			const r = await ask('file-read', { path: query.get('path') || '' });
 			if (!r || r.text === null || r.text === undefined) return new Response('', { status: 404 });
@@ -2925,6 +3067,13 @@ let log = $('log');                    /* the chat shown: each session keeps its
 /* After hako's history mark, what follows waits until the rows before it are drawn, so
    the chat reads in order (held). drawnFor: the chat whose stored rows are on screen. */
 let held = null, histGen = 0, drawnFor = '';
+/* Chats this page has drawn, kept as they were left (their own nodes, so every button
+   in them still works): switching back puts one on screen at once, and the replay hako
+   sends takes its place in one go when it lands. A switch stood empty about a second on
+   a 150 ms line, a chat seen a minute before as long as a new one (12-21). Its history is
+   asked for as the switch starts, beside the :resume, not a round trip after it. */
+const keptChats = new Map();          /* REMOTE_ID|session -> DocumentFragment, the last four */
+let showingKept = false, histAhead = null;
 const meta = $('meta'), dot = $('dot'), form = $('form');
 const input = $('input'), send = $('send'), sessionsEl = $('sessions');
 const filesEl = $('files');
@@ -3190,20 +3339,24 @@ function takeState(j) {
 	if ('theme' in j || 'theme_slots' in j) { const [n, sl] = effectiveTheme(); paintTheme(n, sl); }
 	renderChrome();
 }
+function takeCore(j) {
+	caps = new Set(j.caps || []);
+	state.provider = j.provider || ''; state.model = j.model || '';
+	state.turns = j.turns || 0; state.dir = j.dir || ''; state.version = j.version || '';
+	state.home = j.home || '';
+	state.places = j.places || [];
+	state.folder = j.folder || '';
+	state.root = j.root || '';
+	takeState(j);
+}
 async function handshake() {
 	const at = REMOTE_ID;                 /* a reply from a session no longer shown is dropped */
 	try {
-		const j = await (await fetch('/api/state?for=studio')).json();
+		const j = await (await fetch(SAYS_STATE)).json();
 		if (at !== REMOTE_ID) return;
-		caps = new Set(j.caps || []);
-		state.provider = j.provider || ''; state.model = j.model || '';
-		state.turns = j.turns || 0; state.dir = j.dir || ''; state.version = j.version || '';
-		state.home = j.home || '';
-		state.places = j.places || [];
-		state.folder = j.folder || '';
-		state.root = j.root || '';
-		takeState(j);
+		takeCore(j);
 		renderMeta();
+		warmPickers();
 		/* A reload mid-prompt: the core still wants an answer, so ask again. */
 		if (j.awaiting_input) askInput({ prompt: j.input_prompt, hidden: j.input_hidden });
 		if (j.busy) setBusy(true);                      /* a reload mid-turn: still running there */
@@ -3218,7 +3371,7 @@ async function refreshState() {
 }
 const closeNav = () => document.body.classList.remove('nav');
 
-function clearLog() { stopThinking(); log.textContent = ''; syncToBottom(); follow = true; askBoxes.clear(); live = null; work = null; setLanding(!swapping); mine.length = 0; drawnFor = ''; lastSaid = 0; }
+function clearLog() { stopThinking(); log.textContent = ''; syncToBottom(); follow = true; askBoxes.clear(); live = null; work = null; setLanding(!swapping); mine.length = 0; drawnFor = ''; lastSaid = 0; showingKept = false; }
 /* A line said after a long quiet gets the time above it, as a chat app marks one (12-06,
    the user: "showing time stamps after period like claude"): half an hour or more since
    anything was said here. History and hako's own lines carry when they were said; a line
@@ -3251,7 +3404,7 @@ function paintLive() {
 	if (!live) return;
 	const stick = atBottom(), who = live.querySelector('.who');
 	while (live.lastChild && live.lastChild !== who) live.lastChild.remove();
-	live.appendChild(md(liveText));
+	mdLive = true; live.appendChild(md(liveText)); mdLive = false;
 	boxCode(live);
 	if (stick) log.scrollTop = log.scrollHeight;
 }
@@ -3353,23 +3506,26 @@ function freshLog() {
 }
 function finishSwap() {
 	if (!swapping) return;
-	const { shown, fresh } = swapping;
+	const { shown, fresh } = swapping, had = talk(shown);
 	swapping = null; clearTimeout(swapTimer);
-	const top = shown.scrollTop, p = placeOf(shown);
+	if (livePaint) { cancelAnimationFrame(livePaint); paintLive(); }       /* a reply half in comes with its words */
+	const top = shown.scrollTop, p = had ? placeOf(shown) : places[placeKey()] || null;
 	shown.replaceWith(fresh);
-	if (!applyPlace(fresh, p)) fresh.scrollTop = follow ? fresh.scrollHeight : top;
+	if (!applyPlace(fresh, p)) fresh.scrollTop = follow || !had ? fresh.scrollHeight : top;
 	voice.moved(shown, fresh);
 	syncToBottom();
-	setLanding(![...fresh.children].some((c) => CONVERSATION.test(c.className)));
+	setLanding(!talk(fresh));
 }
 /* What makes a conversation: anything but a system notice. Until one arrives the
    page is the landing, the greeting with the composer under it. */
 const CONVERSATION = /\b(user|model|tool|ask|error|chat|work)\b/;
+const talk = (el) => [...el.children].some((c) => CONVERSATION.test(c.className));
 /* Markdown for the model's replies, built as DOM nodes only: nothing the model writes is
    ever parsed as HTML. Links are http(s) only. Blocks: fences, headings, lists (task boxes,
    one level of nesting), quotes, rules, tables, paragraphs with their line breaks kept. */
-const MD_INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^*\s][^*\n]*?)\*|(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])/g;
+const MD_INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^*\s][^*\n]*?)\*|(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])|!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g;
 function mdInline(parent, text) {
+	text = text.replace(/\[(!\[[^\]\n]*\]\([^()\n]*\))\]\([^()\n]*\)/g, '$1');      /* a picture that is a link: the picture */
 	let at = 0, m;
 	const re = new RegExp(MD_INLINE.source, 'g');
 	const el = (tag, inner, code) => { const e = document.createElement(tag); if (code) e.textContent = inner; else mdInline(e, inner); parent.appendChild(e); return e; };
@@ -3382,6 +3538,7 @@ function mdInline(parent, text) {
 		else if (m[4] !== undefined) el('del', m[4]);
 		else if (m[5] !== undefined) el('em', m[5]);
 		else if (m[7] !== undefined) el('em', m[7]);
+		else if (m[12] !== undefined) parent.appendChild(mediaEl(m[11], m[12]));
 		else {
 			const a = el('a', m[8] !== undefined ? m[8] : m[10], m[8] === undefined);
 			a.href = m[8] !== undefined ? m[9] : m[10]; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -3389,6 +3546,114 @@ function mdInline(parent, text) {
 		at = re.lastIndex;
 	}
 	if (at < text.length) parent.appendChild(document.createTextNode(text.slice(at)));
+}
+/* ---------- pictures, sound and video in a reply ----------
+   ![alt](src). A file of the project comes through hako as bytes (GET /api/media), over the
+   relay sealed like the rest. Something on the web loads only once it is tapped, with its site
+   named: a page a model read can have it write an address that carries part of the chat, and a
+   picture that loads by itself would send it (12-22, the user asked to see them, enlarge them,
+   save them, and hear audio). */
+let mdLive = false;                               /* a reply still being written: named, not loaded at each word */
+const mediaGot = new Map();                       /* path -> the bytes on their way, or here; let go when a new line is asked */
+const mediaKind = (type, name) => /^audio/.test(type) || (!type && /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac)([?#]|$)/i.test(name)) ? 'audio'
+	: /^video/.test(type) || (!type && /\.(mp4|webm|mov|m4v)([?#]|$)/i.test(name)) ? 'video' : 'img';
+function mediaDraw(box, name, url, type, blob) {
+	const kind = mediaKind(type, url), el = document.createElement(kind);
+	if (kind === 'img') { el.alt = name; el.referrerPolicy = 'no-referrer'; box.tabIndex = 0; box.setAttribute('role', 'button'); box.setAttribute('aria-label', name + ', enlarge');
+		box.onclick = () => viewMedia(name, url, blob); box.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); box.onclick(); } }; }
+	else { el.controls = true; el.preload = 'metadata'; el.setAttribute('aria-label', name); if (kind === 'video') el.playsInline = true; }
+	const stick = atBottom();
+	el.addEventListener(kind === 'img' ? 'load' : 'loadedmetadata', () => { if (stick) log.scrollTop = log.scrollHeight; }, { once: true });
+	el.onerror = () => { box.onclick = box.onkeydown = null; for (const a of ['tabindex', 'role', 'aria-label']) box.removeAttribute(a); box.className = 'media note'; box.textContent = '\u25a3 ' + name + ' did not load'; };
+	box.className = 'media ' + kind; box.textContent = ''; box.appendChild(el);
+	if (kind !== 'img') box.appendChild(mb('save ' + name, 'mini', () => saveMedia(name, url, blob)));
+	el.src = url;
+}
+const mediaSeen = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((es) => {
+	for (const e of es) if (e.isIntersecting) { mediaSeen.unobserve(e.target); e.target.hakoLoad(); }
+}, { rootMargin: '500px' });
+function mediaEl(alt, raw) {
+	let src = raw.trim().replace(/^<(.*)>$/, '$1').replace(/\s+(["']).*\1$/, '');
+	const box = document.createElement('span'), web = /^https?:\/\//i.test(src), data = /^data:(image|audio|video)\/[\w.+-]+[;,]/i.exec(src);
+	const name = (alt || '').trim() || (data ? data[1] : decodeURIComponent((src.split(/[?#]/)[0].split('/').pop() || 'picture').replace(/%(?![0-9a-f]{2})/gi, '%25')));
+	box.className = 'media note'; box.textContent = '\u25a3 ' + name;
+	if (mdLive) return box;
+	if (data) { mediaDraw(box, name, src, src.slice(5).split(/[;,]/)[0]); return box; }
+	if (web) {
+		let host = ''; try { host = new URL(src).host; } catch (e) { return box; }
+		const go = document.createElement('button');
+		go.type = 'button'; go.className = 'media ask';
+		go.append('\u25a3 ' + name, Object.assign(document.createElement('small'), { textContent: 'from ' + host + ', tap to ' + (mediaKind('', src) === 'img' ? 'show' : 'load') }));
+		go.onclick = () => { const b = document.createElement('span'); go.replaceWith(b); mediaDraw(b, name, src.replace(/^http:/i, 'https:'), ''); };
+		return go;
+	}
+	src = src.replace(/^(file:\/\/|sandbox:)/, '').replace(/^\.\//, '');
+	try { src = decodeURIComponent(src); } catch (e) {}
+	if (!caps.has('media') && !isWasmNow()) { box.textContent += ' (hako on that computer is older than pictures here)'; return box; }
+	box.hakoLoad = async () => {
+		const key = REMOTE_ID + '|' + state.dir + '|' + src;
+		if (!mediaGot.has(key)) mediaGot.set(key, fetch('/api/media?path=' + encodeURIComponent(src)).then((r) => (r.ok ? r.blob() : null)).then((b) => b && { blob: b, url: URL.createObjectURL(b) }).catch(() => null));
+		const got = await mediaGot.get(key);
+		if (got) mediaDraw(box, name, got.url, got.blob.type, got.blob);
+		else { mediaGot.delete(key); box.textContent = '\u25a3 ' + name + ' (' + src + ' is not a picture or sound in this folder)'; }
+	};
+	if (mediaSeen) mediaSeen.observe(box); else box.hakoLoad();
+	return box;
+}
+/* A picture or a sound this turn made and its reply only names (`chart.png`): shown under the
+   reply. Only one written between the question and that reply, by the computer's own clock, so
+   talk about a logo does not draw it; the browser's own files keep no times, there it is what
+   hako says this turn wrote. Once a turn (12-22). */
+let turnAt = 0, turnWrote = new Set(), turnShown = new Set();
+const MEDIA_EXT = '\\.(?:png|jpe?g|gif|webp|avif|svg|mp3|wav|m4a|ogg|flac|mp4|webm|mov)';
+const NAMED = new RegExp('`([^`\\n]+' + MEDIA_EXT + ')`|(?:^|[\\s"\'(\\[*])((?:\\.{0,2}/)?[\\w@+-][\\w@.+-]*(?:/[\\w@.+-]+)*' + MEDIA_EXT + ')(?=$|[\\s"\'),.:;!?\\]*])', 'gim');
+function namedMedia(el, text, at) {
+	const wasm = isWasmNow(), since = turnAt, wrote = turnWrote, shown = turnShown;
+	if (wasm ? !wrote.size : !since || !at || !caps.has('media')) return;
+	const own = (x) => x.trim().replace(/^\.\//, '');
+	const drawn = new Set([...text.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((m) => own(m[1])));
+	const names = [...new Set([...text.replace(/https?:\/\/\S+/g, ' ').matchAll(NAMED)].map((m) => own(m[1] || m[2])))]
+		.filter((n) => !drawn.has(n) && (!wasm || wrote.has(n))).slice(0, 4);
+	if (!names.length) return;
+	el.hakoLoad = async () => {
+		for (const n of names) {
+			if (shown.has(n)) continue;
+			const b = await fetch('/api/media?path=' + encodeURIComponent(n) + (wasm ? '' : '&since=' + since + '&until=' + at)).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+			if (!b || shown.has(n)) continue;
+			shown.add(n);
+			const box = document.createElement('span');
+			el.insertBefore(box, el.querySelector(':scope > .sayrow'));
+			mediaDraw(box, n.split('/').pop(), URL.createObjectURL(b), b.type, b);
+		}
+	};
+	if (mediaSeen) mediaSeen.observe(el); else el.hakoLoad();
+}
+/* One picture, the whole screen: pinch or the wheel, drag, double tap; save and close on top */
+function viewMedia(name, url, blob) {
+	const v = document.createElement('div'), bar = document.createElement('div'), stage = document.createElement('div'), img = document.createElement('img');
+	const back = document.activeElement;
+	v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', name);
+	bar.className = 'vbar'; stage.className = 'stage'; img.src = url; img.alt = name; img.referrerPolicy = 'no-referrer'; img.draggable = false;
+	const close = () => { v.remove(); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus({ preventScroll: true }); };
+	const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+	const shut = mb('close', '', close);
+	bar.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: name }), mb('save', '', () => saveMedia(name, url, blob)), shut);
+	let z = 1, x = 0, y = 0, d0 = 0, z0 = 1, tapAt = 0, moved = 0;
+	const at = new Map(), apart = () => { const [a, b] = [...at.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+	const put = () => { z = Math.min(8, Math.max(1, z)); if (z === 1) x = y = 0; img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'; };
+	stage.addEventListener('pointerdown', (e) => { at.set(e.pointerId, [e.clientX, e.clientY]); try { stage.setPointerCapture(e.pointerId); } catch (x2) {} if (at.size === 1) moved = 0; if (at.size === 2) { d0 = apart(); z0 = z; moved = 99; } });
+	stage.addEventListener('pointermove', (e) => {
+		const p0 = at.get(e.pointerId); if (!p0) return;
+		const dx = e.clientX - p0[0], dy = e.clientY - p0[1]; moved += Math.abs(dx) + Math.abs(dy);
+		at.set(e.pointerId, [e.clientX, e.clientY]);
+		if (at.size === 2) z = z0 * apart() / d0; else if (z > 1) { x += dx; y += dy; }
+		put();
+	});
+	const up = (e) => { if (!at.delete(e.pointerId) || at.size || moved > 8) return; if (Date.now() - tapAt < 320) { z = z > 1 ? 1 : 2.5; x = y = 0; put(); tapAt = 0; } else tapAt = Date.now(); };
+	stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', (e) => at.delete(e.pointerId));
+	stage.addEventListener('wheel', (e) => { e.preventDefault(); z *= Math.exp(-e.deltaY / 300); put(); }, { passive: false });
+	stage.appendChild(img); v.append(bar, stage); document.body.appendChild(v);
+	document.addEventListener('keydown', key, true); shut.focus({ preventScroll: true });
 }
 function mdLines(parent, lines) {                 /* a paragraph or a cell: inline, breaks kept */
 	lines.forEach((l, i) => { if (i) parent.appendChild(document.createElement('br')); mdInline(parent, l); });
@@ -3607,7 +3872,7 @@ function workRow() {
 	el.append(head, body);
 	head.addEventListener('click', () => { const o = el.classList.toggle('open'); head.setAttribute('aria-expanded', String(o)); });
 	if (spinEl) log.insertBefore(el, spinEl); else log.appendChild(el);
-	work = { el, lbl, now, body, steps: 0, fails: 0, t0: Date.now(), timed: !replaying };
+	work = { el, lbl, now, body, steps: 0, fails: 0, t0: Date.now(), timed: !replaying && !past };
 	paintWork(work);
 	return work;
 }
@@ -3652,6 +3917,7 @@ let metaHold = 0;                     /* a flashStatus word is showing until the
 function renderMeta() {
 	if (Date.now() < metaHold) return;
 	meta.textContent = state.turns ? 'turn ' + state.turns : '';
+	meta.classList.add('turns');
 	renderChrome();
 }
 /* ---------- thinking indicator ----------
@@ -3678,20 +3944,58 @@ function startThinking() {
 	const label = document.createTextNode(' thinking ');
 	const t = document.createElement('span');
 	t.className = 'elapsed';
-	spinEl.append(f, label, t);
+	const u = document.createElement('span');
+	u.className = 'use';
+	receipt('');                          /* the last turn's line goes as this one starts */
+	useText = '';
+	spinEl.append(f, label, t, u);
 	log.appendChild(spinEl);
 	if (stick) log.scrollTop = log.scrollHeight;
 
 	spinStart = Date.now();
 	let i = 0;
-	const tick = () => {
-		if (!spinEl) return;
-		if (frames) f.textContent = frames[i++ % frames.length];
+	const el = spinEl, tick = () => {
+		if (spinEl !== el && !el.isConnected) { clearInterval(timer); return; }   /* its chat was replaced: a replay took over */
+		if (frames) f.textContent = frames[i % frames.length];
+		i++;
 		const s = Math.floor((Date.now() - spinStart) / 1000);
 		t.textContent = s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's';
 	};
+	const timer = spinTimer = setInterval(tick, frames ? 90 : 1000);
 	tick();
-	spinTimer = setInterval(tick, frames ? 90 : 1000);
+}
+/* Back on a page that was away mid-turn: the turn may be over and its reply still on the
+   way down, and "thinking 12s" said it was not (12-21, the user's phone). The line says
+   it is catching up until the computer has answered, or the replay takes this chat's place. */
+function waiting() { if (!spinEl) startThinking(); catchingUp(true); }      /* a chat on its way, nothing of it here yet */
+function catchingUp(on) {
+	if (!spinEl || spinEl.classList.contains('away') === on) return;
+	spinEl.classList.toggle('away', on);
+	spinEl.childNodes[1].data = on ? ' catching up' : ' thinking ';
+}
+/* The turn so far, as hako's own spinner has it (calls, tokens up and down, price; a
+   call on its way counts at once, marked ~): on the thinking line while it runs, then
+   one faint line under the reply until the next turn starts (12-21) */
+let useText = '', useEl = null;
+function showUse(t) {
+	useText = t || '';
+	const u = spinEl && spinEl.querySelector('.use');
+	if (u) u.textContent = useText;
+}
+function receipt(t) {
+	if (useEl) { useEl.remove(); useEl = null; }
+	if (!t) return;
+	/* at the end of the reply's own row (read aloud, copy) when the turn ended on a
+	   reply; a line of its own when it ended on its tools */
+	const last = log.lastElementChild;
+	const row = last && last.classList.contains('model') ? last.querySelector(':scope > .sayrow') : null;
+	useEl = document.createElement(row ? 'span' : 'div');
+	useEl.className = 'receipt';
+	useEl.textContent = t;
+	if (row) { row.appendChild(useEl); return; }
+	const stick = atBottom();
+	log.appendChild(useEl);
+	if (stick) log.scrollTop = log.scrollHeight;
 }
 function stopThinking() {
 	if (spinTimer) { clearInterval(spinTimer); spinTimer = null; }
@@ -3744,6 +4048,7 @@ function renderQueued() {
 		}
 		const rm = document.createElement('button');
 		rm.className = 'rm'; rm.type = 'button'; rm.textContent = '×'; rm.title = 'remove';
+		rm.setAttribute('aria-label', 'remove from the queue');   /* VoiceOver read the × as a multiplication sign */
 		rm.addEventListener('click', () => { queued.splice(i, 1); renderQueued(); });
 		chip.append(rm);
 		q.appendChild(chip);
@@ -3799,8 +4104,9 @@ function modal(title) {
 }
 
 /* A word in the header's status line for a moment, never in the chat. */
+function sayMeta(t) { meta.textContent = t; meta.classList.remove('turns'); }
 function flashStatus(text) {
-	meta.textContent = text;
+	sayMeta(text);
 	metaHold = Date.now() + 2500;
 	setTimeout(() => { metaHold = 0; renderMeta(); }, 2500);
 }
@@ -3865,9 +4171,21 @@ function mb(label, cls, fn) {
 const fmtGB = (n) => (n / 1073741824).toFixed(1) + ' GB';
 
 /* ---------- approvals ---------- */
-const ALWAYS_LABEL = { write: 'always write in this project', shell: 'always run exactly this', read: 'always read in this project' };
+const ALWAYS_LABEL = { write: 'always write in this project', shell: 'always run exactly this', read: 'always read in this project',
+                       net: 'always fetch from the web', tool: 'always run this tool' };   /* tool: an MCP server's */
 const VERDICT = { y: 'allowed once', n: 'denied', a: 'allowed for this session' };
 
+/* An edit's diff from hako (tool_request and tool_end carry one): its lines as hako
+   writes them, "    - old", "    + new", "      ... 3 unchanged lines above" */
+function fillDiff(el, text) {
+	el.classList.add('diff');
+	for (const ln of String(text).split('\n')) {
+		const s = ln.replace(/^ {4}/, '');
+		if (!s.trim()) continue;
+		el.appendChild(Object.assign(document.createElement('div'), { className: s[0] === '+' ? 'add' : s[0] === '-' ? 'del' : 'same', textContent: s }));
+	}
+	return el;
+}
 function askApproval(m) {
 	const stick = atBottom();
 	const box = document.createElement('div');
@@ -3882,7 +4200,9 @@ function askApproval(m) {
 	mk('primary', 'allow once', 'y');
 	mk('', 'deny', 'n');
 	mk('', ALWAYS_LABEL[m.kind] || 'always allow', 'a');
-	box.append(head, subj, row);
+	box.append(head, subj);
+	if (m.diff) box.append(fillDiff(Object.assign(document.createElement('div'), { className: 'tool result' }), m.diff));   /* what you allow, before you allow it */
+	box.append(row);
 	box.tool = true;
 	if (spinEl) log.insertBefore(box, spinEl);   /* in order, above the spinner */
 	else log.appendChild(box);
@@ -3972,7 +4292,9 @@ function askInput(m) {
 }
 
 /* The core's display string sometimes already carries its own arrow. */
-const arrowed = (mark, text) => /^\s*[→←]/.test(text) ? text.trim() : mark + ' ' + text;
+/* hako marks a call for a terminal with no color ("w write_file(a.txt)"): here the arrow says it,
+   as it does once the chat is read back */
+const arrowed = (mark, text) => /^\s*[→←]/.test(text) ? text.trim() : mark + ' ' + text.replace(/^[a-z$>] (?=[\w-]+\()/, '');
 
 function settle(box, ans) {
 	box.classList.add('settled');
@@ -4078,6 +4400,29 @@ function setModel(id, localModel) {
 	renderMeta();
 }
 const modelsSeen = new Map();   /* REMOTE_ID|provider -> the last /api/models answer */
+const modelsQuery = () => '/api/models?search=' + encodeURIComponent(settings.modelPaths.join(','));
+const dirsSeen = new Map();     /* REMOTE_ID|path -> the last /api/dirs answer: the files sheet */
+/* What the pickers will show, fetched behind the page once the session says its
+   provider: the first open of a page is then as quick as the next (12-21, "show them
+   instantly always"; over the relay "loading…" was a round trip). Not for this
+   browser's own agent: there a fetch holds the one thread a first prompt needs. */
+function warmPickers() {
+	if (HAKO_WASM_MODE && !REMOTE_ID) return;
+	const at = REMOTE_ID, prov = state.provider, key = at + '|' + prov;
+	if (prov && prov !== 'none' && !modelsSeen.has(key))
+		fetch(modelsQuery()).then((r) => r.json()).then((j) => {
+			if (at === REMOTE_ID && (!j.provider || j.provider === prov) && !modelsSeen.has(key)) modelsSeen.set(key, j);
+		}).catch(() => {});
+	if (!providersSeen.has(at))
+		fetch('/api/providers').then((r) => r.json()).then((j) => {
+			if (at === REMOTE_ID && !providersSeen.has(at)) providersSeen.set(at, j);
+		}).catch(() => {});
+	const dkey = at + '|' + (state.dir || '.');                /* the folder the files sheet opens on */
+	if (state.dir && !dirsSeen.has(dkey))
+		fetch('/api/dirs?path=' + encodeURIComponent(state.dir)).then((r) => r.json()).then((j) => {
+			if (at === REMOTE_ID && !dirsSeen.has(dkey)) dirsSeen.set(dkey, j);
+		}).catch(() => {});
+}
 async function openModelPicker() {
 	/* No provider means the model list is meaningless — ask the question that
 	   actually needs answering first, then come back here. */
@@ -4151,11 +4496,12 @@ async function openModelPicker() {
 	inp.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && inp.value.trim()) { m.close(); setModel(inp.value.trim(), local); }
 	});
-	const g = document.createElement('div'); g.className = 'grow'; g.appendChild(inp);
+	inp.setAttribute('aria-label', 'model id');
+	const g = document.createElement('div'); g.className = 'grow field'; g.appendChild(inp);
 	m.foot.append(g, mb('provider', '', () => { m.close(); openProviderPicker(() => openModelPicker()); }),
 	              mb('close', '', m.close));
 
-	const q = '/api/models?search=' + encodeURIComponent(settings.modelPaths.join(','));
+	const q = modelsQuery();
 	try {
 		let j = await (await fetch(q)).json();
 		/* The answer says which provider it is for. If that is not the one we are
@@ -4196,6 +4542,7 @@ function renderTray() {
 		const rm = document.createElement('button');
 		rm.className = 'rm'; rm.type = 'button'; rm.textContent = '×';
 		rm.title = 'remove';
+		rm.setAttribute('aria-label', 'remove ' + a.name.split('/').pop());
 		rm.addEventListener('click', () => { attached.splice(i, 1); renderTray(); });
 		chip.append(nm, rm);
 		tray.appendChild(chip);
@@ -4255,8 +4602,21 @@ async function flushAttachments() {
    is the one exit every platform has, including iOS, where it lands in Files. */
 async function saveOut(path, name) {
 	const r = await fetch('/api/file?path=' + encodeURIComponent(path));
-	if (!r.ok) return;
-	const blob = new Blob([await r.text()], { type: 'application/octet-stream' });
+	if (r.ok) handOver(new Blob([await r.text()], { type: 'application/octet-stream' }), name);
+}
+/* On a phone a picture goes to the share sheet, which has "save image" in it */
+async function saveMedia(name, url, blob) {
+	if (!blob) try { blob = await (await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })).blob(); } catch (e) {}
+	if (!blob) return flashStatus('that site does not hand it over: hold the picture to save it');
+	name = name.replace(/[\/\\:]+/g, ' ').slice(0, 80);
+	const kind = blob.type.split(';')[0].split('/')[1] || '', ext = { jpeg: 'jpg', 'svg+xml': 'svg', mpeg: 'mp3', quicktime: 'mov' }[kind] || kind;
+	if (ext && !/\.[a-z0-9]{2,4}$/i.test(name)) name += '.' + ext;
+	const file = new File([blob], name, { type: blob.type });
+	if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }))
+		return navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') handOver(blob, name); });
+	handOver(blob, name);
+}
+function handOver(blob, name) {
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;
@@ -4314,6 +4674,9 @@ function consentNotice(onOk) {
 	m.foot.firstChild.className = 'grow';
 }
 
+/* files that live in the page's own storage, not in a folder of yours: only there does a tap
+   save one out, and only there does the sheet offer to delete */
+const inBrowserStore = () => isWasmNow() && !state.folder;
 /* One browser for both jobs. Two modals listing the same directory — one showing
    folders, one showing files, different buttons — was the jankiest thing here.
    Now: walk anywhere, tap a file to attach it, open the folder as the project,
@@ -4368,7 +4731,9 @@ async function openBrowser() {
 			b.addEventListener('click', () => draw(target));
 			return b;
 		};
-		crumbs.appendChild(under ? mk(topName, top) : mk('/', '/'));
+		const root = under ? mk(topName, top) : mk('/', '/');
+		if (!under) root.setAttribute('aria-label', 'top of the disk');
+		crumbs.appendChild(root);
 		let acc = under ? (top === '/' ? '' : top) : '';
 		seg.forEach((sgm) => {
 			acc += '/' + sgm;
@@ -4376,6 +4741,7 @@ async function openBrowser() {
 		});
 	};
 
+	let drawGen = 0;
 	const draw = async (p) => {
 		if (isWasmNow() && !state.folder && !state.dir) {
 			m.body.textContent = '';
@@ -4409,21 +4775,31 @@ async function openBrowser() {
 			});
 			return;
 		}
+		/* what this folder showed last, at once, then the fresh listing in its place if it
+		   changed: over the relay the sheet sat empty for a round trip (12-21) */
+		const gen = ++drawGen, key = REMOTE_ID + '|' + p, seen = dirsSeen.get(key);
+		if (seen) show(seen, p);
 		let j;
 		try {
 			const r = await fetch('/api/dirs?path=' + encodeURIComponent(p));
 			j = await r.json();
 		} catch (e) {
+			if (gen !== drawGen || seen) return;
 			m.body.textContent = '';
 			m.body.appendChild(Object.assign(document.createElement('div'),
 				{ className: 'note', textContent: 'cannot read ' + p }));
 			return;
 		}
+		if (gen !== drawGen) return;                 /* another folder was tapped meanwhile */
+		dirsSeen.set(key, j);
+		if (!seen || JSON.stringify(j) !== JSON.stringify(seen)) show(j, p);
+	};
+	const show = (j, p) => {
 		path = j.path || p;
 		m.title.textContent = confined ? 'files \u00b7 ' + topName : path;
 		m.body.textContent = '';
 		drawCrumbs();
-		m.body.appendChild(crumbs);
+		if (!confined || crumbs.children.length > 1) m.body.appendChild(crumbs);      /* at the top of its files the title says it */
 
 		/* One tap to the folders people actually use. iCloud Drive's real path is
 		   unmemorable, which made it the hardest folder on the machine to open. */
@@ -4443,30 +4819,32 @@ async function openBrowser() {
 
 		/* Quiet, but always there: people need to know where this lives, and the
 		   one-time notice at first run is long forgotten by now. */
-		if (isWasmNow() && !state.folder) {
+		if (inBrowserStore()) {
 			const w = document.createElement('div');
 			w.className = 'note';
 			w.style.opacity = '.72';
 			w.style.fontSize = '.78rem';
-			w.textContent = 'Stored in this browser on this device \u2014 not in Files, and not on any server. '
-			              + 'Clearing site data erases it. Save files out from the sidebar to keep them.';
+			w.textContent = 'Kept in this browser, on this device: not in your files, and not on any server. '
+			              + 'Clearing site data erases it. Tap a file to save it out.';
 			m.body.appendChild(w);
 		}
 
-		openBtn.textContent = (path === state.dir) ? 'current project' : 'open this folder';
-		openBtn.disabled = (path === state.dir);
+		openBtn.hidden = path === state.dir;              /* the one open already */
 		if (inSession) m.title.textContent = 'files \u00b7 ' + topName;
 
 		const dirs = (j.dirs || []).sort();
 		const files = (j.files || []).sort((a, b) => a.name.localeCompare(b.name));
 
-		if (path !== top && path !== '/') m.body.appendChild(optionRow('../', '', '',
-			() => {
+		if (path !== top && path !== '/') {
+			const upRow = optionRow('../', '', '', () => {
 				const up = path.replace(/\/[^/]+$/, '') || '/';
 				draw(up === top || up.startsWith(top === '/' ? '/' : top + '/') ? up : top);
-			}));
+			});
+			upRow.setAttribute('aria-label', 'up one folder');
+			m.body.appendChild(upRow);
+		}
 
-		const removable = isWasmNow() && !state.folder;
+		const removable = inBrowserStore();
 		const withRemove = (row, full, label) => {
 			if (!removable) return row;
 			const wrap = document.createElement('div');
@@ -4476,10 +4854,12 @@ async function openBrowser() {
 			x.className = 'act del';
 			x.textContent = '×';
 			x.title = 'delete ' + label;
+			x.setAttribute('aria-label', 'delete ' + label);
 			x.addEventListener('click', async (e) => {
 				e.stopPropagation();
 				if (!confirm('Delete ' + label + '? This cannot be undone.')) return;
 				await post('/api/file/delete', full);
+				dirsSeen.delete(REMOTE_ID + '|' + path);
 				draw(path);
 				loadFiles();
 			});
@@ -4498,7 +4878,7 @@ async function openBrowser() {
 
 		if (files.length) {
 			m.body.appendChild(groupLabel(files.length + ' file' + (files.length === 1 ? '' : 's') + ' here'));
-			const savable = isWasmNow() && !state.folder && caps.has('save');
+			const savable = inBrowserStore() && caps.has('save');
 			files.slice(0, 40).forEach((f) => {
 				const full = (path === '/' ? '' : path) + '/' + f.name;
 				/* on a computer the file is already where the agent can read it: a tap names it in the next message */
@@ -4513,14 +4893,15 @@ async function openBrowser() {
 	};
 
 	const inp = document.createElement('input');
-	inp.placeholder = confined ? 'a name for a new folder here' : caps.has('mkdir') ? 'a folder path, or a name to create' : 'or paste a folder path';
+	inp.placeholder = confined ? 'folder name' : caps.has('mkdir') ? 'a path, or a new name' : 'a folder path';
 	inp.autocapitalize = 'off'; inp.autocomplete = 'off'; inp.spellcheck = false;
 	inp.addEventListener('keydown', (e) => {
 		if (e.key !== 'Enter' || !inp.value.trim()) return;
 		if (confined) { if (mkdirBtn) mkdirBtn.click(); return; }     /* a name, made here: no path to anywhere else */
 		draw(inp.value.trim().replace(/^~/, state.home || '~'));
 	});
-	const g = document.createElement('div'); g.className = 'grow'; g.appendChild(inp);
+	inp.setAttribute('aria-label', confined ? 'new folder name' : 'folder path');
+	const g = document.createElement('div'); g.className = 'grow field'; g.appendChild(inp);
 
 	/* Native folder dialogs, in order of what the browser actually allows:
 
@@ -4605,12 +4986,12 @@ async function openBrowser() {
 
 	const mkdirBtn = caps.has('mkdir') ? mb('new folder', '', async () => {
 		const name = (inp.value || '').trim().replace(/^\/+|\/+$/g, '');
-		if (confined && (name.includes('/') || name.includes('..'))) { inp.value = ''; inp.placeholder = 'just a name: it is made in this folder'; return; }
-		if (!name) { inp.placeholder = 'name the folder, then press new folder'; inp.focus(); return; }
+		if (confined && (name.includes('/') || name.includes('..'))) { inp.value = ''; inp.placeholder = 'just a name, no /'; return; }
+		if (!name) { inp.placeholder = 'name it first'; inp.focus(); return; }
 		const target = (path === '/' ? '' : path) + '/' + name;
 		const r = await post('/api/mkdir', target);
 		inp.value = '';
-		if (r && r.ok) draw(target); else inp.placeholder = 'could not create that folder';
+		if (r && r.ok) draw(target); else inp.placeholder = 'could not make it';
 	}) : null;
 
 	const foot = [g];
@@ -4708,6 +5089,8 @@ function openSettings() {
 		const rc = state.voice === 1;
 		pane.appendChild(switchRow('read replies aloud', rc ? 'on in your .hakorc (voice=1)' : 'this device\u2019s own voices; nothing is sent anywhere',
 			!!(settings.voice || rc), (on) => { settings.voice = on; saveSettings(); voice.stop(); }));
+		if (/iPhone|iPad|Macintosh/.test(navigator.userAgent))
+			pane.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'for a voice closer to a person\u2019s: Settings, Accessibility, Read & Speak, Voices, your language, and download one marked Premium or Enhanced. hako reads with the best one here' }));
 	}
 
 	pane.appendChild(groupLabel('thinking indicator'));
@@ -4837,9 +5220,15 @@ function stripTools(text) {
    still: asked once the rows are in, false when the page has moved on meanwhile */
 async function renderHistory(id, rows, still) {
 	try {
-		const r = await fetch('/api/history?id=' + encodeURIComponent(id));
-		const j = await r.json();
-		if (still && !still()) return;
+		const ahead = histAhead && histAhead.id === id ? histAhead.p : null;
+		histAhead = null;
+		let j = ahead ? await ahead.catch(() => null) : null;
+		/* one row short is the "resumed: <id>" line :resume itself adds to the chat, never
+		   drawn here; more than that is a chat that went on since: ask again */
+		if (!j || (rows > 0 && (j.messages || []).length < rows - 1))
+			j = await (await fetch('/api/history?id=' + encodeURIComponent(id))).json();
+		if ((still && !still()) || state.session !== id) return;   /* switched away while it came */
+		if (showingKept) clearLog();   /* the kept copy goes as this one is drawn: one task, no blank */
 		const ev = (o) => esMessage({ data: JSON.stringify(o) });
 		replaying = true; log.classList.add('still');
 		let turn = false;
@@ -4872,9 +5261,29 @@ async function renderHistory(id, rows, still) {
 		drawnFor = id;
 	} catch (e) { add('turn error', '', 'could not load history for ' + id); }
 }
+function keepChat() {
+	if (!state.session || (drawnFor !== state.session && !showingKept) || !log.firstChild) return;
+	stopThinking();
+	const f = document.createDocumentFragment();
+	while (log.firstChild) f.appendChild(log.firstChild);
+	f.querySelectorAll('.turn.live, .receipt').forEach((e) => e.remove());    /* a reply half in, a turn's total: not the chat */
+	const k = REMOTE_ID + '|' + state.session;
+	keptChats.delete(k); keptChats.set(k, f);
+	while (keptChats.size > 4) keptChats.delete(keptChats.keys().next().value);
+}
 async function resumeSession(id) {
+	keepChat();
 	clearLog();
 	state.session = id;             /* pre-set so the init event doesn't wipe the render */
+	histAhead = { id, p: fetch('/api/history?id=' + encodeURIComponent(id)).then((r) => r.json()) };
+	const kept = keptChats.get(REMOTE_ID + '|' + id);
+	if (kept) {
+		keptChats.delete(REMOTE_ID + '|' + id);
+		log.appendChild(kept);
+		setLanding(false);
+		showingKept = true;
+		applyPlace(log, places[placeKey()] || null);   /* on the reader's row, as its replay will be */
+	}
 	/* hako that marks a chat it opens (v0.4.7) draws it through the mark, which a page
 	   reconnecting replays too: a phone back from sleep showed only what came after */
 	if (caps.has('historymark')) { await quietSlash(':resume ' + id); loadSessions(); return; }
@@ -4903,7 +5312,7 @@ function doneFor(id, ms) {
    folder opened always shows its own: the chat left on screen took the folder's first
    reply for a change of chat and cleared it away. */
 window.hakoOpened = (id, folder, tries = 0) => {
-	if (!id || (!folder && [...log.children].some((c) => CONVERSATION.test(c.className)))) return;
+	if (!id || (!folder && talk(log))) return;
 	/* code shown (its landing, or a code session) as the page came up: the chat waits for
 	   chat to be back, since drawn now it would take code's landing away */
 	if (REMOTE_ID || codeLanding()) {
@@ -5056,19 +5465,29 @@ const listFor = new Map();          /* each session's last list: one shown again
 async function loadSessions() {
 	const at = REMOTE_ID;
 	try {
-		const r = await fetch('/api/sessions');
+		const r = await fetch(SAYS_CHATS);
 		const j = await r.json();
 		if (at !== REMOTE_ID) return;
-		state.dir = j.dir || state.dir || '';
-		/* A session with no prompt in it is noise: every page that opens makes one. */
-		sessionList = (j.sessions || []).filter((s) => s.title || (s.id === state.session && state.session_name))
-			.sort((a, b) => b.mtime - a.mtime);
-		listed = true; listFor.set(REMOTE_ID, sessionList);
-		renderSessions();
+		takeChats(j);
 		refreshLocal();
 	} catch (e) {}
 	renderChrome();
 	loadFiles();
+}
+function takeChats(j) {
+	state.dir = j.dir || state.dir || '';
+	/* A session with no prompt in it is noise: every page that opens makes one. */
+	sessionList = (j.sessions || []).filter((s) => s.title || (s.id === state.session && state.session_name))
+		.sort((a, b) => b.mtime - a.mtime);
+	listed = true; listFor.set(REMOTE_ID, sessionList);
+	renderSessions();
+}
+/* before the computer has answered: its name, model, theme and chats as it last said them */
+function takeLast() {
+	const c = carriers.get(REMOTE_ID);
+	if (!c || caps.size) return;
+	for (const [u, take] of [[SAYS_STATE, takeCore], [SAYS_CHATS, takeChats]])
+		try { if (c.last[u]) take(JSON.parse(c.last[u])); } catch (e) {}
 }
 const isCodeCore = () => !HAKO_WASM_MODE || !!REMOTE_ID;    /* hako on a computer, not this browser's own */
 /* A small menu at what was tapped. items: [label, fn, cls] or 'sep'. */
@@ -5363,15 +5782,49 @@ function unstill() {
 }
 
 let es = null;
-const esIncoming = (ev) => { if (held) held.push(ev); else { esMessage(ev); tryPlace(); } };
-const esOpen = () => {                /* also after a remote reconnect: the ring replays again */
-	held = null; histGen++;
+/* The stream's first word (hako v0.4.9): "resumed", it goes on from the last event this page
+   had and n came meanwhile, so the chat stays as it is and they are added to it; or "replay",
+   n events of the past, and the chat is drawn over. An older hako says neither and replays.
+   Every return to the app sent the whole ring and drew the chat again (12-22). */
+let opened = false, opening = false, got = 0, past = 0;
+/* "kept" is this page's own first word: n events it had already, this phone's copy of the chat
+   or all before a line that just dropped; the computer's answer then goes on from them. */
+const FIRST_WORD = /^\{"type":"(resumed|replay|kept)","n":(\d+)\}$/;
+let ours = false;
+const esIncoming = (ev) => {
+	const w = FIRST_WORD.exec(ev.data), resumed = !!w && w[1] === 'resumed';
+	if (w && w[1] === 'kept') { opened = true; opening = false; takeLast(); startOver(); offline('connecting…'); }
+	else if (opening || (w && !resumed && got)) {
+		opening = false;
+		if (resumed) { renderMeta(); if (work && +w[2]) work.timed = false; }   /* its turn went on unseen: no time to show */
+		else startOver();
+	}
+	if (w) { past = +w[2]; ours = w[1] === 'kept'; if (!past) pastIn(); return; }
+	got++;
+	if (held) held.push(ev); else { esMessage(ev); tryPlace(); }
+	if (past && !--past) pastIn();
+};
+/* the last of it is in, not a pause in it: what was drawn out of sight takes its place now */
+const pastIn = () => {
+	catchingUp(ours);                /* ours alone: whether the turn still runs, the computer has yet to say */
+	if (!held) finishSwap();
+};
+const esOpen = () => {
+	if (!opened) { opened = true; startOver(); return; }
+	opening = true;      /* until the first event, however late: taking a slow line for a replay lost the chat when "resumed" came after all */
+	dot.classList.add('on');
+};
+const startOver = () => {             /* a page's first connection, or one that cannot pick up: the ring replays */
+	held = null; histGen++; got = past = 0;
 	/* a reconnect (the app back from the background): the chat stays up while its replay is
 	   drawn out of sight, which then takes its place on the same line. Wiping it here blinked
-	   the chat and dropped the reader at the bottom (12-08, the user) */
-	if (!swapping && log.isConnected && [...log.children].some((c) => CONVERSATION.test(c.className))) {
+	   the chat and dropped the reader at the bottom (12-08, the user). A code session's first
+	   look too: drawn in sight, a long chat ran past from its first line each time (12-22) */
+	if (!swapping && log.isConnected && (REMOTE_ID || talk(log))) {
 		const fresh = freshLog();
+		if (!talk(log)) waiting();
 		swapping = { shown: log, fresh }; log = fresh;
+		catchingUp(true); spinEl = spinTimer = null;     /* the shown chat keeps its line, still moving, until it is replaced */
 		clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, 3000);
 	}
 	placeWanted = !swapping;
@@ -5379,18 +5832,22 @@ const esOpen = () => {                /* also after a remote reconnect: the ring
 	if (REMOTE_ID && !swapping) setLanding(false);   /* the greeting waits to see if the chat is empty */
 	log.classList.add('still');                      /* a replay arrives at once: no rise for each row */
 	replaying = true; clearTimeout(settleTimer); settleTimer = setTimeout(() => { replaying = false; unstill(); tryPlace();
-		if (!landing && !swapping && !held && ![...log.children].some((c) => CONVERSATION.test(c.className))) setLanding(true); }, 1200);
+		if (swapping && !got && !past) finishSwap();     /* an older hako with nothing to say says nothing */
+		if (!landing && !swapping && !held && !talk(log)) setLanding(true); }, 1200);
 };
-const esError = () => { dot.classList.remove('on'); meta.textContent = 'disconnected'; };
+const offline = (why) => { dot.classList.remove('on'); sayMeta(why); };
+const esError = () => offline('disconnected');
 const esMessage = (ev) => {
 	let m;
 	try { m = JSON.parse(ev.data); } catch (e) { return; }
-	if (swapping) { clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, 150); }   /* the replay is in once it pauses */
+	/* the replay is in once it pauses, and not while events of it are known to be on their way:
+	   on a slow line the pause came mid-way, and the chat stood without its last reply */
+	if (swapping) { clearTimeout(swapTimer); swapTimer = setTimeout(finishSwap, past > 1 ? 3000 : 150); }
 
 	if (m.session && m.session !== state.session) {
 		/* hako that marks chats starts its replay over itself; a reset here would wipe the
 		   mark of the chat now open */
-		if (state.session) { clearLog(); if (!caps.has('historymark')) post('/api/reset', ''); }
+		if (state.session) { clearLog(); if (caps.size && !caps.has('historymark')) post('/api/reset', ''); }
 		state.session = m.session;
 		loadSessions();
 	}
@@ -5436,6 +5893,9 @@ const esMessage = (ev) => {
 			break;
 		}
 		case 'message':
+			/* hako before v0.4.9 sent a finished reply cut at 4 KB: what was streamed is the whole of it */
+			if (m.role === 'ai' && (m.text || '').length > 2500 && liveText.length > m.text.length + 8
+				&& liveText.trimStart().startsWith(m.text.trimStart().slice(0, -8))) m.text = liveText.trim();
 			dropLive();
 			closeWork();
 			if (m.role === 'chat') {                        /* :say, a line between the people here: no model answers it */
@@ -5451,6 +5911,8 @@ const esMessage = (ev) => {
 			}
 			if (m.role === 'user') {
 				if (quietEcho(m.text)) break;               /* a command this page sent for a menu pick */
+				if (!replaying) mediaGot.clear();           /* chart.png may be another picture next time; those on screen keep theirs */
+				turnAt = m.at || 0; turnWrote = new Set(); turnShown = new Set();
 				if (!replaying) voice.stop();               /* a new line asked; a replayed one is the past */
 				/* the echo of a line already drawn when it was sent (sendText) */
 				const sent = mine.length ? mine.shift() : null;
@@ -5473,11 +5935,13 @@ const esMessage = (ev) => {
 			if (m.role === 'system') {
 				sniffState(m.text || '');                       /* always watch for state lines */
 				if (quietReply(m.text)) break;
-				add('turn system', '', m.text || '');
+				/* hako before v0.4.9 starts "worked for 12s" with a small black square, which iOS draws as an emoji */
+				add('turn system', '', (m.text || '').replace(/^\u25aa\s*(?=worked for)/, ''));
 			} else {
 				if (m.by) liveBy = m.by;
 				const el = addModel(m.text || '', m.by, m.provider, m.model);
 				addSay(el, m.text || '');
+				namedMedia(el, m.text || '', m.at || 0);
 				voice.more(el);
 			}
 			break;
@@ -5488,6 +5952,7 @@ const esMessage = (ev) => {
 			break;
 		case 'tool_request': askApproval(m); break;
 		case 'choice_request': askChoice(m); break;
+		case 'usage': showUse(m.text); break;   /* the turn so far: a call going out, a count landing */
 		case 'limits':                      /* the plan's usage, new after a call */
 			takeState({ limits: m.limits });
 			break;
@@ -5507,8 +5972,12 @@ const esMessage = (ev) => {
 			if (box && !box.classList.contains('settled')) settle(box, m.answer);
 			break;
 		}
-		case 'tool_start': dropLive(); addTool('tool', arrowed('→', m.display || 'tool'), true); break;
-		case 'tool_end':   addTool(/^error:/.test(m.display || '') ? 'tool fail' : 'tool', arrowed('←', m.display || 'done')); break;
+		case 'tool_start':
+			dropLive(); addTool('tool', arrowed('→', m.display || 'tool'), true); break;
+		case 'tool_end': { const w = /^wrote \d+ bytes to (.+) \((?:new file|\d+ line)/.exec(m.display || ''); if (w) turnWrote.add(w[1]); }
+			addTool(/^error:/.test(m.display || '') ? 'tool fail' : 'tool', arrowed('←', m.display || 'done'));
+			if (m.diff) fillDiff(addTool('tool result', ''), m.diff);   /* an edit that ran unasked: what it changed */
+			break;
 		case 'tool_result': {
 			/* What the tool actually returned. A byte count is not an answer to
 			   "what files are in this directory". */
@@ -5523,6 +5992,7 @@ const esMessage = (ev) => {
 			closeWork();
 			state.turns = m.turn || state.turns;
 			renderMeta(); setBusy(false);
+			receipt(m.use || '');
 			settleOpenChoices();
 			loadSessions();
 			loadFiles();
@@ -5534,6 +6004,7 @@ const esMessage = (ev) => {
 };
 function openEvents() {
 	if (es) es.close();
+	opened = opening = false;
 	es = new EventSource('/api/events');
 	es.onopen = esOpen; es.onerror = esError; es.onmessage = esIncoming;
 }
@@ -5563,14 +6034,14 @@ function showSession(id) {
 	} else log.replaceWith(fresh);
 	log = fresh;
 	REMOTE_ID = id;
-	if (id) try { localStorage.setItem(LAST_CODE, id); } catch (e) {}
+	noteShown();
 	if (id) carrierFor(id).att.fresh = false; else bootLocal();
 	history.replaceState(null, '', location.pathname + (id ? '#remote=' + id : ''));
 	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = listFor.get(id) || []; listed = listFor.has(id);
 	agentsNow = { me: '', route: '', agents: [] }; agentsAt = 0;
 	queued.length = 0; renderQueued();          /* said for the chat it was said in */
 	clearLog(); setBusy(false); renderPending(); renderSessions(); renderMeta();
-	if (id && !swapping) setLanding(false);          /* its chat is on its way (esOpen's settle shows the greeting if it is empty) */
+	if (id && !swapping) { setLanding(false); waiting(); }   /* its chat is on its way (esOpen's settle shows the greeting if it is empty) */
 	const seen = swapping ? swapping.shown : log;    /* the fade is for a chat drawn new, not one kept */
 	if (!swapping) { seen.classList.remove('swap'); void seen.offsetWidth; seen.classList.add('swap'); }
 	else if (!applyPlace(seen, seen.hakoPlace || null)) seen.scrollTop = seen.scrollHeight;
@@ -5581,12 +6052,29 @@ function showSession(id) {
 	if (id) watchRemote(id);
 	return done.then(() => gen === shownGen);
 }
+function noteShown() { try { if (REMOTE_ID) localStorage.setItem(LAST_CODE, REMOTE_ID); if (KEEPS) localStorage.setItem(SHOWN, REMOTE_ID); } catch (e) {} }
 /* a code session's first connection: the menu learns it is up, or the page says why not */
 function watchRemote(id) {
 	const c = carriers.get(id);
 	if (!c) return;
-	c.ready.then(() => window.dispatchEvent(new Event('hako-remote-ready')), (e) => {
+	noteShown();
+	c.ready.then(() => { BACK = false; window.dispatchEvent(new Event('hako-remote-ready')); }, (e) => {
 		if (REMOTE_ID !== id) return;
+		const back = BACK;
+		BACK = false;
+		/* no network: the chat kept here is there to read, and it connects once there is one */
+		if (talk(log) && (e instanceof TypeError || /^can.t connect/.test(e.message))) {
+			offline('offline');
+			const again = () => {
+				if (document.hidden) return;
+				window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again);
+				if (REMOTE_ID === id && carriers.get(id) === c) showSession(id);
+			};
+			window.addEventListener('online', again); document.addEventListener('visibilitychange', again);
+			return;
+		}
+		if (back) { showSession(''); flashStatus('that code session is closed'); return; }
+		if (!talk(log)) stopThinking();      /* nothing is on its way any more */
 		const m = modal('could not reach that computer');
 		m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: e.message }));
 		const b = document.createElement('button'); b.textContent = 'back to this browser';
@@ -5827,7 +6315,8 @@ function renderPills() {
 	if (cm) {
 		cm.hidden = false;
 		cm.title = mp.title;
-		cm.textContent = mname.replace(/^(claude|gpt|hako)-/, '');   /* short: the row is a thumb wide */
+		cm.textContent = '';
+		cm.appendChild(Object.assign(document.createElement('span'), { className: 'nm', textContent: mname.replace(/^.*\//, '').replace(/^(claude|gpt|hako)-/, '') }));   /* short: the row is a thumb wide */
 		cm.setAttribute('aria-label', 'model: ' + mname);
 	}
 	if (agentsNow.agents.length > 1) {
@@ -5898,6 +6387,7 @@ function setLanding(on) {
 	if (!on) log.scrollTop = log.scrollHeight;
 }
 setLanding(!REMOTE_ID);          /* a code session's chat is on its way: no greeting flashed before it (12-09) */
+if (REMOTE_ID) waiting();
 
 /* code, before a session is open: the sessions open on your computers, each its chat over
    its folder and computer, with its mark. A tap opens it (12-10, the user: a tap on one
@@ -6010,14 +6500,19 @@ const voice = {
 	pick(local) {
 		const lang = this.lang().toLowerCase(), base = lang.split('-')[0];
 		const in_ = (v) => (v.lang || '').toLowerCase().replace('_', '-');
-		return local.find((v) => in_(v) === lang && v.default) || local.find((v) => in_(v) === lang)
-			|| local.find((v) => in_(v).split('-')[0] === base) || null;
+		const mine = local.filter((v) => in_(v).split('-')[0] === base), top = Math.max(0, ...mine.map(this.grade));
+		const best = mine.filter((v) => this.grade(v) === top);
+		return best.find((v) => in_(v) === lang && v.default) || best.find((v) => in_(v) === lang) || best[0] || null;
 	},
+	/* the ones people download (Premium, then Enhanced) sound far closer to a person than the
+	   small one a device starts with, and it is never the default (12-21, the user) */
+	grade(v) { const n = (v.name || '') + ' ' + (v.voiceURI || ''); return /premium/i.test(n) ? 2 : /enhanced|natural/i.test(n) ? 1 : 0; },
 	text(raw) {
 		return String(raw)
 			.replace(/```[\s\S]*?(```|$)/g, ' ')            /* code blocks: skipped */
 			.replace(/<(tool|write_file|tool_call)\b[\s\S]*?(<\/\1>|$)/g, ' ')
 			.replace(/`([^`\n]*)`/g, '$1')
+			.replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))+\)/g, (all, alt) => (alt.trim() ? 'a picture: ' + alt.trim() + '.' : 'a picture.'))
 			.replace(/https?:\/\/\S+/g, 'a link')
 			.replace(/^\s*(#+|>|[-*+]|\d+\.)\s+/gm, '')
 			.replace(/[*_~]{1,3}/g, '')
@@ -6132,7 +6627,7 @@ const voice = {
 	},
 	mark(btn) {
 		this.btn = btn || null;
-		if (btn) { btn.classList.add('on'); btn.innerHTML = ICO.stop; btn.title = 'stop reading'; }
+		if (btn) { btn.classList.add('on'); btn.innerHTML = ICO.stop; btn.title = 'stop reading'; btn.setAttribute('aria-label', 'stop reading'); }
 	},
 	stop() {
 		if (!this.ok) return;
@@ -6144,7 +6639,7 @@ const voice = {
 	release() {
 		const b = this.btn;
 		this.btn = null;
-		if (b) { b.classList.remove('on'); b.innerHTML = ICO.speak; b.title = 'read aloud'; }
+		if (b) { b.classList.remove('on'); b.innerHTML = ICO.speak; b.title = 'read aloud'; b.setAttribute('aria-label', 'read aloud'); }
 	},
 	done() { this.release(); this.from = null; this.waiting = false; media.end(); },
 };

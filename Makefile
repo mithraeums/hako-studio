@@ -157,6 +157,7 @@ site: wasm
 	    -e "s|/apple-touch-icon-180.png|/$$icon|" -e "s|/favicon-180.png|/$$icon|" \
 	    $(if $(RELAY_URL),-e "s|<title>hako</title>|<meta name=\"hako-relay\" content=\"$(RELAY_URL)\"><title>hako</title>|") \
 	    index.html > $(DIST)/index.html; \
+	sh tools/embed.sh --csp $(DIST)/index.html || exit 1; \
 	cp icon-180.png $(DIST)/$$icon; \
 	printf '%s\n' '{"id":"/","name":"hako studio","short_name":"hako","start_url":"/","display":"standalone","background_color":"#ece7da","theme_color":"#ece7da","icons":[{"src":"/'$$icon'","sizes":"180x180","type":"image/png","purpose":"any"}]}' > $(DIST)/manifest.webmanifest; \
 	echo "build stamp $$stamp, icon $$icon"
@@ -212,6 +213,7 @@ check:
 		if [ -f hako.wasm ] || [ -f $(DIST)/hako.wasm ]; then node tools/session-test.js || fail=1; node tools/worker-test.js || fail=1; node tools/image-test.js || fail=1; \
 		else echo "(session test skipped — no wasm built)"; fi; \
 	else echo "(smoke skipped — no node)"; fi; \
+	sh tools/shell-test.sh || fail=1; \
 	if [ -f "$(AGENT_DIR)/hako_web.h" ]; then \
 		echo "hako --serve carries hako-studio $$(sed -n 's/^#define HAKO_WEB_STUDIO "\(.*\)"/\1/p' "$(AGENT_DIR)/hako_web.h"), taken by hako-code on its own"; \
 	fi; \

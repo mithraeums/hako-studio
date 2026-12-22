@@ -14,7 +14,7 @@
 FROM debian:stable-slim AS build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl ca-certificates xz-utils tar make \
+        curl ca-certificates openssl xz-utils tar make \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src

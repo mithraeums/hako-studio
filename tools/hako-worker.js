@@ -131,7 +131,11 @@ function runTurn(lines, onLine, silent) {
 		if (fd === 1 && line.indexOf('"type":"done"') >= 0) quiet = false;
 		if (fd !== 1) onLine(fd, line);
 	};
-	const script = lines.map((l) => l + '\n').join('');
+	const enc = new TextEncoder();
+	/* bytes, not characters: hako reads its stdin a byte at a time, and a letter that is
+	   two of them (é, the ’ an iPhone types, an emoji) overran the read. The line was never
+	   whole, so nothing was asked and the page went on thinking (12-22, since v0.4.3) */
+	const script = enc.encode(lines.map((l) => l + '\n').join(''));
 	let pos = 0;
 
 	const memory = { buffer: new ArrayBuffer(0) };
@@ -165,7 +169,6 @@ function runTurn(lines, onLine, silent) {
 	// argv: the module comes up in JSONL mode, the same protocol the editor and
 	// `hako --serve` already speak. One protocol, three carriers.
 	const argv = ['hako', '--pipe', '--dir', workDir];
-	const enc = new TextEncoder();
 	imports.wasi_snapshot_preview1.args_sizes_get = (countPtr, sizePtr) => {
 		const dv = new DataView(instance.exports.memory.buffer);
 		dv.setUint32(countPtr, argv.length, true);
@@ -192,11 +195,10 @@ function runTurn(lines, onLine, silent) {
 		for (let i = 0; i < iovsLen && pos < script.length; i++) {
 			const p = dv.getUint32(iovs + i * 8, true);
 			const l = dv.getUint32(iovs + i * 8 + 4, true);
-			const chunk = script.slice(pos, pos + l);
-			const bytes = enc.encode(chunk);
-			b.set(bytes, p);
-			pos += chunk.length;
-			wrote += bytes.length;
+			const part = script.subarray(pos, pos + l);
+			b.set(part, p);
+			pos += part.length;
+			wrote += part.length;
 		}
 		dv.setUint32(nread, wrote, true);
 		return 0;
@@ -473,7 +475,9 @@ self.onmessage = async (ev) => {
 		if (msg.type === 'run') {
 			// Whatever the core prints on stdout is the JSONL protocol; stderr is
 			// diagnostics. Pass both up and let the page decide.
+			let over = !msg.lines.some((l) => l.startsWith('{"type":"prompt"'));
 			runTurn(msg.lines, (fd, line) => {
+				if (fd === 1 && /^\{"type":"(done|error)"/.test(line)) over = true;
 				if (fd === 1) self.postMessage({ type: 'out', line });
 				else self.postMessage({ type: 'log', line });
 			});
@@ -482,6 +486,11 @@ self.onmessage = async (ev) => {
 			const said = msg.lines.join('\n');
 			for (const p of storage.list(INBOX)) if (said.includes(p)) storage.remove(p);
 			await storage.flush();          /* persist what the turn wrote */
+			/* it ended without a word (a hako before v0.4.9 reads no line over 4 KB): said, or
+			   the page goes on thinking for good */
+			if (!over) self.postMessage({ type: 'error', error: said.length > 4000
+				? 'that message was too long for the hako in this page: up to 4,000 characters at a time, or put it in a file'
+				: 'hako ended without an answer. try once more' });
 			self.postMessage({ type: 'done' });
 			return;
 		}

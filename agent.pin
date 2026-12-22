@@ -1,3 +1,3 @@
 # the hako-code release this site builds hako.wasm from, and the sha256 of its hako.c
 # a checkout next door still wins for local builds; move it with: make pin TAG=vX.Y.Z
-v0.4.8 d06dff349176eb073e97a0a4cd642ddb113aacaabbdfdbf2b570ec9df674277f
+v0.4.9 722905153a884867e126eede995081b2248f65d26e1839b5fcaa6c70ce805f45
