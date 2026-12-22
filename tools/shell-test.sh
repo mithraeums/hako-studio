@@ -2,9 +2,10 @@
 # The app shell's folder server (ios/FolderServer.swift) by itself on a Mac: what it lists is
 # named from the folder's own top, since the page puts the folder's name before it. It named the
 # folder too, and Downloads read as one folder called Downloads with nothing in it (12-22, on the
-# phone). Needs swiftc; skipped without it.
+# phone). Needs a Mac with swiftc, skipped elsewhere: GitHub's Linux machines have a swiftc
+# too, without Apple's Network, and v0.2.7's site and release stopped here at first.
 cd "$(dirname "$0")/.." || exit 1
-command -v swiftc >/dev/null 2>&1 || { echo "(shell test skipped: no swiftc)"; exit 0; }
+[ "$(uname -s)" = Darwin ] && command -v swiftc >/dev/null 2>&1 || { echo "(shell test skipped: needs a Mac with swiftc)"; exit 0; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/hako-shell.XXXXXX") || exit 1
 pid=
 trap '{ kill $pid; wait $pid; } 2>/dev/null; rm -rf "$T"' EXIT
