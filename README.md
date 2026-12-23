@@ -65,9 +65,9 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/mithraeums/mithraeums.github.io/blob/main/assets/readme-screenshots/hako-studio/settings-night.png?raw=true"/>
-    <img src="https://github.com/mithraeums/mithraeums.github.io/blob/main/assets/readme-screenshots/hako-studio/settings.png?raw=true" alt="settings: themes, voice and where your data lives" width="100%"/>
+    <img src="https://github.com/mithraeums/mithraeums.github.io/blob/main/assets/readme-screenshots/hako-studio/settings.png?raw=true" alt="settings, on its first tab: every theme as a small preview, and light or dark" width="100%"/>
   </picture><br/>
-  <sub>settings, and a plain answer on where your data lives</sub>
+  <sub>settings: how it looks, how hako behaves, and a plain answer on where your data lives</sub>
 </p>
 
 <p align="center">
@@ -134,8 +134,15 @@
   a person would cut in. `:mode auto` mid-turn takes at once and answers the tool that is
   waiting, so switching never means clicking through the approvals first.
 - **Turns that read at a glance.** A turn's tool calls fold into one row (`worked · 3 steps`,
-  and what failed), open on a tap; code blocks carry a copy button. Motion is light and goes
-  quiet when the system asks for reduced motion.
+  and what failed), open on a tap; an edit shows the lines it changes, before you allow it or
+  under its result; code blocks carry a copy button. Motion is light and goes quiet when the
+  system asks for reduced motion.
+- **What a turn costs.** The thinking line counts calls, tokens up and down and the price as they
+  come in, and the total stays under the reply until the next turn.
+- **Pictures, sound and video.** `![a chart](chart.png)` in a reply shows the file from the
+  project: tap a picture to see it whole, save it or share it; audio and video get a player. A
+  picture on the web says which site it is from and loads when you tap it, never by itself, since
+  an address can carry part of a chat away.
 - **More than one of you.** When several hakos share a chat, the header shows who is on it
   and who is working, each reply carries its author's mark, rows between them show who spoke
   to whom, and `:say` lines from people read as chat.
@@ -144,8 +151,8 @@
   when each resets; a prepaid key shows its balance.
 - **Who said it.** Each reply wears its provider's logo (Anthropic, OpenAI, Nous, OpenRouter,
   Copilot and more, hako's own for a local model), drawn in the theme's color.
-- **Read aloud.** A speaker on every reply, or `:voice on` to hear each one. Only the device's own
-  voices are used, so the text never leaves it.
+- **Read aloud.** The speaker under a reply reads from there to the end of the chat, and `:voice on`
+  reads each new one. Only the device's own voices are used, so the text never leaves it.
 - **Your code sessions, from anywhere** *(invite beta)*. Run `:remote on` in a terminal hako
   and sign in at hako.mithraeum.studio on any device: the code view lists the sessions running on
   your computers, one per shared folder, and opening one turns the page into that session.
@@ -154,7 +161,9 @@
 - **Works on a phone.** A tab bar where a thumb goes, a composer that holds + and the model with a
   round send, touch targets, keyboard-aware layout, add-to-home-screen.
   Serve it from the machine you are sitting at and drive it from the couch, or open the hosted
-  page and let the agent run on the phone itself.
+  page and let the agent run on the phone itself. On a home screen it keeps the chats of your last
+  eight code sessions, so one opens at once on the line you were reading, and is there to read
+  with no network.
 - **Nothing to install.** libc and pthread. No framework, no CDN, no build step for the page.
   The UI is one HTML file, compiled into the binary, so a single executable is the whole
   product, and the same file is what the hosted page and the container serve.
@@ -178,7 +187,8 @@ when playwright and a built `../hako-code/hako` are present, `make ui-test`: a h
 browser drives the page against `hako --serve` and a fake engine: a turn, an approval, a
 picker, uploads, desktop and phone widths, no JS errors.
 
-The hosted page at hako.mithraeum.studio is rebuilt every night from hako-code `main`.
+The hosted page at hako.mithraeum.studio is this repo's `main`, built with the hako-code release
+`agent.pin` names and checked by its sum, so a push to hako-code never changes it.
 Each release on GitHub carries the built site, `hako-studio-site.tar.gz`: unpack it on any HTTPS
 static host (the browser keeps files only in a secure context) and it runs with nothing else.
 
@@ -187,7 +197,7 @@ The toolchain is clang. `make toolchain` fetches wasi-sdk (~175 MB) into
 framework, and no build step for the page itself.
 
 The wasm is built from [`hako-code`](https://github.com/mithraeums/hako-code):
-a checkout beside this one wins, otherwise the released source is fetched.
+a checkout beside this one wins, otherwise the release `agent.pin` names is fetched.
 **That source must carry the platform seam** (`hk_http` / `hk_fs` / `hk_shell` /
 `hk_time`): hako-code v0.2.3 or newer. Against anything older the wasm build
 fails on a missing POSIX header.
@@ -324,7 +334,8 @@ and says what to do.
 | **composer** | type `:` or `/` for the command menu (↑↓, tab, enter; esc closes only the menu). Chips under it show the folder, the model and the mode; lines typed mid-turn wait over it with `send now` and `×` |
 | **work row** | one per turn's tool calls: `worked · N steps`, failures counted, folded until you open it |
 | **session row** | open it with its whole transcript; `✎` renames it (a code session's name reaches the terminal too); `×` deletes it |
-| **approval box** | `allow once` · `deny` · `always`; answered boxes stay settled across a reload |
+| **approval box** | what the tool is given, and for an edit the lines it changes; `allow once` · `deny` · `always`; answered boxes stay settled across a reload |
+| **find** | the magnifier in the header, or ctrl/cmd+f: counts the matches in this chat, starts at the newest and steps back; copy under each reply takes it whole |
 | **files** | browse folders and files; tap one to put it in your message; **add from device** uploads from the phone's Files/Photos into the open project |
 | **settings** | theme · background · paper grain · read aloud · thinking indicator · extra folders to search for model weights · forget local settings |
 
@@ -403,8 +414,10 @@ nowhere.
   look-alike name (`127.0.0.1.example`) is refused. The `--token` cookie is `SameSite=Strict`,
   and tokens come from the OS entropy source. Session ids are validated against path traversal.
 - **Remote devices get less than the desk.** Over `:remote on` or `--serve --token` every tool
-  asks (auto mode is ignored, "always" counts once), `:auto`, `:trust`, `:mcp` and
-  `:skill install` are refused, and folders stay inside the one hako was started in.
+  asks, whatever mode the desk is in, and "always" counts once. A device that can answer each
+  question can also stop them with `:mode auto`: hako says so, never saves it, and it ends with
+  remote. `:auto`, `:trust`, `:mcp`, `:editor` and `:skill install` are refused, and folders stay
+  inside the one hako was started in.
 - `hako`'s own trust gate still applies: an untrusted directory refuses every tool until
   `:trust`.
 - **In the browser these two are different by necessity.** A wasm turn cannot pause to ask, so
