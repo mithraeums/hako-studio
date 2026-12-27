@@ -14,7 +14,7 @@ order with what follows, after a reload too, and every folder's chats open there
 
 Needs python3 + playwright (pip install playwright && playwright install chromium)
 and a built site: make chats-test does both. Usage: python3 tools/chats-test.py [dist]"""
-import os, json, subprocess, sys, tempfile, threading, time, http.server
+import os, re, json, subprocess, sys, tempfile, threading, time, http.server
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -209,7 +209,25 @@ try:
             off = [(WORK[i][0], g[:80]) for i, g in enumerate(got) if want[i] not in g or (g.startswith("error") and not want[i].startswith("error"))]
             ck(len(got) == len(WORK) and not off, "the page's own agent: each file tool does its work %s" % off)
             say("and now"); body = json.loads(asked[-1]); sys_ = json.dumps(body["messages"][0]); tools = {t["function"]["name"] for t in body["tools"]}
-            ck("read_file" in tools and not tools & {"run_shell", "delegate"} and "no shell" in sys_, "its model is offered nothing a page cannot do, and told there is no shell (%s)" % sorted(tools))
+            # from v0.4.10 a page has hako's own file commands (mkdir, mv, cp, rm) as its shell, and says so
+            few = "only simple file commands" in sys_ if "run_shell" in tools else "no shell" in sys_
+            ck("read_file" in tools and "delegate" not in tools and few, "its model is offered nothing a page cannot do, and told what there is of a shell (%s)" % sorted(tools))
+            # 12-26: usage asks hako behind the page: what it answers is the page's, not a line in the chat
+            def usage(first=""):         # opened, right after another command if one is named; until it has its answer
+                was = pg.evaluate("(c) => { const n = document.querySelectorAll('#log > .turn').length; if (c) post('/api/slash', c); openUsage(); return n; }", first)
+                try: pg.wait_for_function("() => !/^asking/.test(document.querySelector('.modal .body').innerText)", timeout=30000)
+                except Exception: pass
+                pg.wait_for_timeout(300)
+                return was, pg.inner_text('.modal .body'), pg.evaluate("document.querySelectorAll('#log > .turn').length"), pg.locator('#log > .turn').last.inner_text()
+            n, u, after, _ = usage()
+            pg.evaluate("document.querySelectorAll('.scrim').forEach((e) => e.remove())")
+            ck(after == n and u and "asking" not in u, f"usage in the browser's own agent: asked behind the page, the chat stays as it was ({n} {after}, {u!r})")
+            n, u, after, last = usage(":mode")
+            ck(after == n + 2 and "mode" in last and "asking" not in u, f"and when another command is still at it, that one's answer goes to the chat ({n} {after}, {last!r}, {u!r})")
+            pg.evaluate("document.querySelectorAll('.scrim').forEach((e) => e.remove()); openSettings()"); pg.wait_for_timeout(300)
+            where = pg.evaluate("document.querySelector('.modal .spane[data-pane=data] .note').textContent")
+            pg.evaluate("document.querySelectorAll('.scrim').forEach((e) => e.remove())")
+            ck("the chats you have here" in where and "~/.hako" not in where, "settings says these chats live in this browser (%r)" % where)
             ck("Answer like a sailor" in sys_ and "the boat is called Ida" in sys_, "and it reads the folder's notes and what it was told to remember (%s, %s)" % ("sailor" in sys_, "Ida" in sys_))
         # 12-22: the built page runs its own two scripts and no other: their fingerprints are in its
         # policy (embed.sh --csp). The other pages here go round it, since playwright waits with eval;
@@ -241,6 +259,26 @@ try:
         time.sleep(0.6)
         after = cp.evaluate("[window.__planted === undefined ? '' : String(window.__planted), __csp.filter((x) => x.startsWith('script-src')).length]")
         ck(after[0] == '' and after[1] >= 4, f"a script planted in the page does not run: a tag, a handler, a link, another site's ({after})")
+        # 12-23: the notice of a first visit said "your files never leave here" while a model reads the ones it
+        # opens, and named a desktop app nobody can get. It says what goes to the provider, and what we get: nothing
+        nv = b.new_context(bypass_csp=True, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True).new_page()
+        nv.goto(U + "/index.html"); nv.wait_for_selector('.modal', timeout=20000); nv.wait_for_timeout(400)
+        first = nv.inner_text('.modal'); fits = nv.evaluate("(() => { const b = document.querySelector('.modal .body'), r = document.querySelector('.modal').getBoundingClientRect(); return b.scrollHeight <= b.clientHeight + 1 && r.top >= 0 && r.bottom <= innerHeight; })()")
+        ck("nothing comes to us" in first and "provider" in first and "the files hako opens" in first and "never leave" not in first and "desktop app" not in first,
+           "a first visit is told what goes to the model's provider and that nothing comes to us (%r)" % first[:400])
+        ck(fits, "and all of it is on a phone's screen at once")
+        nv.click('.modal button:has-text("understood")'); nv.reload(); nv.wait_for_timeout(2500)
+        ck(nv.locator('.modal').count() == 0, "and it is said once")
+        # this page asks for a key itself and ends the turn right after; hako's own prompts go when their turn does, this one stays
+        nv.fill('#input', ':login gemini'); nv.press('#input', 'Enter'); nv.wait_for_timeout(1500)
+        ck(nv.locator('.modal input').count() == 1 and nv.locator('#pending').count() == 1 and not nv.evaluate("busy"), "the box this page asks for a key in stays up, its turn being over")
+        # 12-26: `:login nous` said "Get one here:" and then the drawing of Nous's logo, which a change of 11-28 had put in place of the address
+        page = open(os.path.join(DIST, "index.html")).read()
+        keys = dict(re.findall(r"^\t\t'?([\w-]+)'?: '([^']*)',$", page.split("const KEY_URL = {")[1].split("\n\t};")[0], re.M))
+        ck(len(keys) >= 13 and all(re.fullmatch(r"https://[a-z0-9.-]+\.[a-z]+(/[\w./-]*)?", u) for u in keys.values()), "every place to get a key is an address (%s)" % ", ".join("%s: %.30s" % k for k in keys.items() if not k[1].startswith("https://")))
+        nv.fill('.modal input', ''); nv.press('.modal input', 'Enter'); nv.wait_for_timeout(500)
+        nv.fill('#input', ':login nous'); nv.press('#input', 'Enter'); nv.wait_for_timeout(1500)
+        ck("Get one here: https://portal.nousresearch.com" in nv.inner_text('#log'), "and hako says it when one signs in (%r)" % nv.inner_text('#log')[-160:])
         b.close()
 except Exception as e:
     ck(False, "the run stopped: " + str(e).split("\n")[0])

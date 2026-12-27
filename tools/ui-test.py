@@ -68,7 +68,7 @@ with sync_playwright() as p:
     ck(pg.evaluate("""[...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.media && r.media.mediaText.includes('display-mode: standalone')
         && [...r.cssRules].some((c) => c.selectorText === 'html' && c.style.height === '100vh')))"""), "home-screen app: the root height is 100vh, not 100% or dvh")
     ck('#probe' not in pg.content(), "the viewport probe is gone")
-    ck(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('header')).paddingTop)") >= 26, "home-screen app: the header clears the blur under the status bar")
+    ck(pg.evaluate("document.querySelector('header').getBoundingClientRect().top") >= 26, "home-screen app: the header clears the blur under the status bar")
     pg.close()
     # 12-22, the user's phone: a code session's chat ran past from its first line each time the app
     # loaded it, a screen at a time as the past came down the line. It is drawn out of sight and shown
@@ -154,15 +154,15 @@ with sync_playwright() as p:
     slow('/api/providers', 1500)
     pg.evaluate("() => { openProviderPicker(); }"); pg.wait_for_timeout(150)
     first = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
-    ck('loading' not in first and 'mithraeum' in first, "and its first provider picker too (%r)" % first[:60])
+    ck('loading' not in first and 'models that run on this machine' in first, "and its first provider picker too (%r)" % first[:60])
     pg.wait_for_timeout(1700); fast()
     pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
     # and the files sheet: the folder it opens on came behind the page too
     slow('/api/dirs', 1500)
     pg.evaluate("$('tab-files').click()"); pg.wait_for_timeout(150)
-    rows = pg.evaluate("[...document.querySelectorAll('.modal .opt')].map((e) => e.textContent)")
-    ck(any('alpha.txt' in r for r in rows), "a page's first files sheet draws at once (%r)" % rows[:3])
-    pg.wait_for_timeout(1700); fast()
+    rows = pg.evaluate("[...document.querySelectorAll('.modal .opt, #flist .row1')].map((e) => e.textContent)")
+    ck(any('alpha.txt' in r for r in rows), "a page's first look at its files draws at once (%r)" % rows[:3])
+    pg.wait_for_timeout(1700); fast(); pg.evaluate("closeFiles()")
     pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
     # the turn so far, as hako's spinner has it: on the thinking line, then one line under the reply
     pg.evaluate("setBusy(true)")
@@ -189,7 +189,7 @@ with sync_playwright() as p:
     slow('/api/providers', 1500)
     pg.evaluate("() => { openProviderPicker(); }"); pg.wait_for_timeout(150)
     ptext = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
-    ck('loading' not in ptext and 'mithraeum' in ptext, "and so does the provider picker (%r)" % ptext[:60])
+    ck('loading' not in ptext and 'models that run on this machine' in ptext, "and so does the provider picker (%r)" % ptext[:60])
     pg.wait_for_timeout(1700); fast()
     pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
     pg.evaluate("clearLog()"); pg.evaluate(feed, 11); pg.wait_for_timeout(100)
@@ -207,7 +207,7 @@ with sync_playwright() as p:
     ck(pg.inner_text('#usage .n') == "93" and "warn" in pg.get_attribute('#usage', 'class'), "usage: a week nearly gone leads, in the warning color")
     pg.click('#usage'); pg.wait_for_timeout(150)
     rows = pg.locator('.modal .lim .nm').all_inner_texts()
-    ck(rows == ["week", "5h"] and "11h" in pg.inner_text('.modal .lim'), f"usage: a tap lists every window, the headline first, with its reset ({rows})")
+    ck(rows == ["this week", "5 hours"] and "11h" in pg.inner_text('.modal .lim'), f"usage: a tap lists every window, the headline first, with its reset ({rows})")
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     st({"main": 0, "note": "", "at": now, "windows": [{"name": "5h", "pct": 70, "reset": now - 5}, {"name": "week", "pct": 40, "reset": now + 40000}]})
     pg.wait_for_timeout(100)
@@ -281,7 +281,9 @@ with sync_playwright() as p:
         return [m.length, shown(m[0].querySelector('.who')), shown(m[1].querySelector('.who')),
                 shown(m[0].querySelector('.sayrow')), shown(m[1].querySelector('.sayrow')), got,
                 !!cs && parseFloat(cs.borderTopWidth) >= 1 && h.getBoundingClientRect().width < log.clientWidth * .8]; })()''')
-    ck(one[:5] == [2, True, False, False, True], f"a reply its tool step breaks reads as one: one name, its buttons once at the end {one[:5]}")
+    ck(one[:5] == [2, False, False, False, True], f"a reply its tool step breaks reads as one: no name between, its buttons once at the end {one[:5]}")
+    who = pg.evaluate("""() => { const v = () => !!document.querySelector('#log .turn.model .who').offsetParent, a = v(); document.body.classList.add('many'); const b = v(); document.body.classList.remove('many'); return [a, b]; }""")
+    ck(who == [False, True], f"[phone] who answers is said when more than one hako is here, and only then {who}")
     ck(one[5] == ["Let me look:\n\nFound it."], f"and copy takes the whole reply, both pieces {one[5]}")
     ck(one[6], "the tool step is a card of its own, not a grey line across the chat")
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'message', role: 'user', by: 'koi', to: 'sho', text: 'q' }) })")
@@ -329,6 +331,21 @@ with sync_playwright() as p:
     card = pg.inner_text('#log > .ask')
     ck('{"to": "a list"}' in card and 'always run this tool' in card, "an MCP server's tool shows what it is given, and always means that tool (%r)" % card)
     pg.click('#log > .ask .row button.primary'); pg.wait_for_timeout(50)
+    # 12-23: a stop ends the question too (hako 0.4.10), with no decision sent for it: the card stood on, its buttons doing nothing
+    left = pg.evaluate(r'''(() => { const f = (o) => esMessage({ data: JSON.stringify(o) }), out = [];
+        for (const end of [{ type: 'done' }, { type: 'error', text: 'no line' }]) {
+            clearLog(); setBusy(true); f({ type: 'message', role: 'user', text: 'read it' }); f({ type: 'tool_start', display: 'read_file main.c' });
+            f({ type: 'tool_request', id: 11, name: 'read_file', subject: 'main.c', kind: 'read' }); f({ type: 'choice_request', id: 12, question: 'which one', options: ['a', 'b'] });
+            const was = log.querySelectorAll('.ask:not(.settled)').length; f(end);
+            out.push(was, log.querySelectorAll('.ask:not(.settled)').length, [...log.querySelectorAll('.ask button')].filter((b) => b.offsetParent).length);
+        } return out; })()''')
+    ck(left == [2, 0, 0, 2, 0, 0], f"a turn that is over leaves no question standing, an approval or a choice ({left})")
+    # and a line of text it asked for: the box stood on, on every other page once one had answered, and a second came over it when the state was read again
+    text = pg.evaluate(r'''(() => { const f = (o) => esMessage({ data: JSON.stringify(o) }), was = replaying, m = { type: 'input_request', prompt: 'paste API key', hidden: 1 };
+        const up = () => [document.querySelectorAll('.modal input').length, document.querySelectorAll('#pending').length], out = [];
+        replaying = false; clearLog(); setBusy(true); f(m); document.querySelector('.modal input').value = 'half'; askInput(m); out.push(...up(), document.querySelector('.modal input').value);
+        replaying = true; f({ type: 'done' }); out.push(...up()); replaying = false; f({ type: 'done' }); out.push(...up()); replaying = was; document.querySelectorAll('.scrim').forEach((x) => x.remove()); return out; })()''')
+    ck(text == [1, 1, 'half', 1, 1, 0, 0], f"nor its box for a line of text: one box, kept while the past is drawn, gone with its turn ({text})")
     # 12-21 (the user's phone): back on a page left mid-turn, "thinking 12s" ran on over a turn that
     # was over, went, and the reply came. It says it is catching up, and holds until the replay is in
     pg.evaluate(r'''(() => { clearLog(); setBusy(false); REMOTE_ID = 'away-test';
@@ -455,6 +472,189 @@ with sync_playwright() as p:
         return t.map((e) => [...e.querySelectorAll('.media img')].map((i) => i.alt + ' ' + i.naturalWidth).join() + '|' + e.querySelectorAll('audio').length).join(' / '); })()""")
     ck(named == 'new plot.png 33|1 / |0', f"a picture and a sound the turn made show under the reply that names them, once, and an old one it mentions does not ({named})")
     pg.close()
+    # A phone's frame (12-24, the user: no bars, Claude's approach in hako's own look; 12-25: "icons for
+    # the code, files, chats at the bottom"). A box at each upper corner, the box you write in at one
+    # height on every screen, three icons under it. An iPhone 12 Pro Max, its insets too
+    ctx = b.new_context(viewport={'width': 428, 'height': 926}, has_touch=True, is_mobile=True, color_scheme='light')
+    ctx.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true });")
+    pg = ctx.new_page()
+    ctx.new_cdp_session(pg).send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47, 'bottom': 34}})
+    pg.goto(U); pg.wait_for_timeout(1000)
+    pixels = lambda pts: pg.evaluate("""async ([b, pts]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }), x = c.getContext('2d'); x.drawImage(i, 0, 0);
+        return pts.map(([a, b]) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3)); }""", [base64.b64encode(pg.screenshot()).decode(), pts])
+    near = lambda a, b_, by=6: all(abs(x - y) <= by for x, y in zip(a, b_)); pink = lambda c: c[0] - c[1]      # the picture below is pink
+    bars = lambda: pg.evaluate("[...document.querySelectorAll('header .ib, header .wordmark, header .title, aside .shead .ib, aside .wordmark')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width).map((e) => (e.closest('header') ? 'page' : 'menu') + ' ' + (e.id || e.className))")
+    seen = lambda sel: pg.evaluate("(s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.id)", sel)
+    pg.evaluate("document.querySelectorAll('.scrim').forEach((m) => m.remove()); $('modes').hidden = false; renderTabs(); setLanding(true); settings.grain = false; paintBackdrop()")
+    pg.evaluate("inCode = () => document.body.classList.contains('code'); renderTabs()")      # as on the hosted page
+    frame = lambda: pg.evaluate("""[['.cbox'], ['#tabbar'], ['header']].map(([q]) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })""")
+    at = {}
+    at['home'] = frame()
+    icons = pg.evaluate("[...document.querySelectorAll('#tabbar button')].filter((b) => b.offsetParent).map((b) => [b.id, b.innerText.trim(), !!b.querySelector('svg'), /\\p{L}/u.test(b.getAttribute('aria-label') || '')])")
+    ck(icons == [[x, '', True, True] for x in ('tab-chat', 'tab-code', 'tab-files')], f"[phone] chat, code and files are three icons, each with a name VoiceOver can say ({icons})")
+    bare = pg.evaluate("[$('tabbar'), ...document.querySelectorAll('#tabbar button')].every((e) => { const c = getComputedStyle(e); return c.boxShadow === 'none' && c.borderTopWidth === '0px' && /, 0\\)$|transparent/.test(c.backgroundColor); })")
+    ck(bare, "[phone] and they stand on the page itself: no bar, no pill")
+    on = lambda: pg.evaluate("[...document.querySelectorAll('#tabbar [aria-current=page]')].map((b) => b.id)")
+    ck(on() == ['tab-chat'], f"[phone] the greeting is chat's ({on()})")
+    pg.click('#tab-files'); pg.wait_for_timeout(500); at['files'] = frame()
+    fl = pg.evaluate("[document.querySelectorAll('.modal').length, [...document.querySelectorAll('#flist .row1 .nm')].map((e) => e.textContent), !!$('log').offsetParent, $('input').placeholder]")
+    ck(on() == ['tab-files'] and fl[0] == 0 and 'alpha.txt' in fl[1] and not fl[2] and 'file' in fl[3], f"[phone] files is a screen of its own, with the folder's files in it ({fl})")
+    pg.click('#flist .row1:has-text("alpha.txt")'); pg.wait_for_timeout(300)
+    ck(pg.locator('.modal button:has-text("ask about it")').is_visible(), "[phone] a tap on a file opens it, with a way to ask about it")
+    pg.click('.modal button:has-text("ask about it")'); pg.wait_for_timeout(200)
+    ck(pg.evaluate("[attached.length, attached[0] && attached[0].name]") == [1, 'alpha.txt'], "[phone] asking puts that file on the next message")
+    pg.evaluate("attached.splice(0); renderTray()")
+    pg.click('#pgfind'); pg.keyboard.type('zzz'); none = pg.evaluate("[...document.querySelectorAll('#flist .row1')].filter((r) => r.offsetParent).length")
+    pg.keyboard.press('Escape'); back = pg.evaluate("[...document.querySelectorAll('#flist .row1')].filter((r) => r.offsetParent).length")
+    ck(none == 0 and back > 0, f"[phone] the glass at the corner looks through the files ({none} for a name not there, then {back})")
+    pg.click('#tab-chat'); pg.wait_for_timeout(200)
+    ck(on() == ['tab-chat'] and pg.locator('#greet').is_visible(), "[phone] chat's icon goes back to the greeting")
+    # code's list: computers as headings, what each session said last or asks, the time or its state in a word
+    pg.evaluate("""() => { window.__code = [codeList, learnTitle]; learnTitle = () => {};
+        codeList = [['s1', 'laptop', 'atlas'], ['s2', 'desk', 'garden']].map(([id, host, base]) => ({ id, host, base, name: base, dir: '/x/' + base, device: id }));
+        for (const c of codeList) carriers.set(c.id, { id: c.id, att: { asks: new Set(), busy: false, fresh: false }, close() {}, ready: Promise.resolve(), last: {} });
+        carriers.get('s1').att.asks.add('t1'); carriers.get('s1').att.ask = 'may I use write_file: map.svg?'; carriers.get('s2').att.last = 'it runs at seven now';
+        codeTitles.set('s1', 'a map of the beds'); codeTitles.set('s2', 'the frost warning'); codeWhen.set('s2', Date.now() / 1000 - 60);
+        document.body.classList.add('code', 'codeland'); setLanding(true); renderChrome(); renderGreeting(); }""")
+    pg.wait_for_timeout(200); at['code'] = frame()
+    rows = pg.evaluate("[...document.querySelectorAll('#chooser > :is(.host, .pick[data-code])')].map((e) => e.innerText.replace(/\\s*\\n\\s*/g, ' | '))")
+    ck(rows[0].lower() == 'laptop' and 'may I use write_file' in rows[1] and 'asks you' in rows[1] and rows[2].lower() == 'desk' and 'garden' in rows[3] and 'it runs at seven now' in rows[3] and 'asks' not in rows[3],
+       f"[phone] code lists each computer's sessions with what they ask or said last ({rows})")
+    # 12-25 (the user): no box to write in there, "a start a new session smaller bubble". The hako that
+    # shares a folder begins another beside its own; several folders are asked about, one is not
+    ck(pg.locator('#form').is_hidden() and pg.locator('#newsess').is_visible() and pg.evaluate(TAPS44, '#newsess') == [], "[phone] code has no box to write in, a bubble begins a session")
+    pg.evaluate("""() => { window.__real = [codeSessions, showSession]; window.__spawn = []; window.__shown = []; window.__say = [404];
+        for (const c of codeList) carriers.get(c.id).fetch = async (u, o) => { __spawn.push(c.id + ' ' + (o && o.method) + ' ' + u); const a = __say.length > 1 ? __say.shift() : __say[0]; return new Response(typeof a === 'number' ? '' : JSON.stringify(a), { status: typeof a === 'number' ? a : 200 }); };
+        codeSessions = async () => [...codeList, { id: 's2/abcd1234', device: 's2', host: 'desk', dir: '/x/garden', base: 'garden', name: 'garden' }]; showSession = (id) => { __shown.push(id); }; }""")
+    pg.click('#newsess'); pg.wait_for_timeout(200)
+    ask = pg.locator('.modal .opt .nm').all_inner_texts()
+    pg.click('.modal .opt:has-text("garden")'); pg.wait_for_timeout(500)
+    old = pg.inner_text('.modal') if pg.locator('.modal').count() else ''
+    ck(ask == ['atlas', 'garden'] and pg.evaluate("[__spawn, __shown]") == [['s2 POST /api/spawn'], []] and 'too old' in old and ':update' in old,
+       f"[phone] with two folders shared it asks which, and says when the hako there is too old to begin one ({ask}, {old[:80]!r})")
+    pg.click('.modal > .x'); pg.evaluate("() => { __say = [{ ok: false, full: true }, { ok: true, tag: 'abcd1234' }]; codeList = codeList.slice(1); renderChooser(); }")
+    pg.click('#newsess'); pg.wait_for_timeout(300); full = pg.inner_text('.modal') if pg.locator('.modal').count() else ''
+    ck('already' in full and 'end one' in full, f"[phone] and with as many as a hako begins, says so ({full[:90]!r})")
+    pg.click('.modal > .x')
+    pg.click('#newsess'); pg.wait_for_timeout(700)
+    ck(pg.evaluate("__shown") == ['s2/abcd1234'] and pg.locator('.modal').count() == 0 and pg.inner_text('#newsess').strip() == 'new session',
+       f"[phone] with one folder a tap begins it there and opens it ({pg.evaluate('__shown')})")
+    pg.evaluate("() => { [codeSessions, showSession] = __real; }")
+    dots = pg.evaluate("[...document.querySelectorAll('#chooser .pick[data-code]')].map((e) => getComputedStyle(e, '::after').content)")
+    ck(set(dots) == {'none'}, f"[phone] a state is said once, in a word, not in a dot beside it too ({dots})")
+    pg.evaluate("closeNav(); document.body.classList.remove('codeland', 'code'); renderChrome(); renderGreeting()")
+    asks = pg.evaluate("[$('tab-code').classList.contains('asks'), $('tab-code').getAttribute('aria-label')]")
+    ck(asks == [True, 'code, a session asks you'], f"[phone] elsewhere, code's icon says that a session asks ({asks})")
+    pg.evaluate("() => { for (const id of ['s1', 's2']) { carriers.delete(id); codeTitles.delete(id); codeWhen.delete(id); } [codeList, learnTitle] = __code; renderChrome(); }")
+    pg.click('#burger'); pg.wait_for_timeout(400)
+    ck(seen('#modes .ib') == [] and pg.locator('#btn-new').is_visible() and pg.locator('#btn-search').is_visible() and pg.locator('#m-models').is_visible(), "[phone] the menu has search, new and the models, and leaves chat and code to the icons")
+    pg.evaluate("closeNav()"); pg.wait_for_timeout(350)
+    # 12-25 (the user): "matching the rest of the menus for settings, model provider, add device and all
+    # that". Every one is a page over the chat: whole width, up from the foot, its name whole beside
+    # the box that shuts it, nothing wider than the screen, no second way to shut it in its foot
+    menus = {'settings': 'openSettings()', 'models': 'openModelPicker()', 'provider': 'openProviderPicker()', 'usage': 'openUsage()', 'mode': 'openModePicker()', 'all chats': 'openAllChats()', 'profile': 'openProfile()'}
+    bad = []
+    for w in (320, 428):
+        pg.set_viewport_size({'width': w, 'height': 926}); pg.wait_for_timeout(120)
+        for name, js in menus.items():
+            pg.evaluate("() => { " + js + "; }"); pg.wait_for_timeout(420)
+            r = pg.evaluate("""() => { const m = document.querySelector('.modal'), b = m.getBoundingClientRect(), x = m.querySelector(':scope > .x').getBoundingClientRect(), t = document.createRange();
+                t.selectNodeContents(m.querySelector('h2'));
+                const wide = [...m.querySelectorAll('.body *')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && !e.closest('.tiles') && (q.right > innerWidth + 1 || q.left < -1); }).length;
+                const foot = [...m.querySelectorAll('.foot button')].filter((e) => e.getClientRects().length).map((e) => e.textContent);
+                return [b.left === 0 && b.right === innerWidth && Math.abs(b.bottom - innerHeight) < 1, t.getBoundingClientRect().right <= x.left, x.width === 44 && x.height === 44, wide, foot.filter((w) => /^(close|done|cancel)$/.test(w)).length]; }""")
+            if r != [True, True, True, 0, 0]: bad.append((w, name, r))
+            pg.click('.modal > .x'); pg.wait_for_timeout(60)
+            if pg.locator('.modal').count(): bad.append((w, name, 'still open')); pg.evaluate("document.querySelectorAll('.scrim').forEach((e) => e.remove())")
+    ck(not bad, f"[phone] every menu is a page of its own, shut by the box at its corner ({bad or list(menus)})")
+    pg.evaluate("openSettings()"); pg.wait_for_timeout(350)
+    # 12-26, seen in an iPhone simulator, whose signs are wide: the row of indicators ran off the edge.
+    # And a picture behind the chat was blurred in a band between the corners, a bar after all
+    over = pg.evaluate("""() => [...document.querySelectorAll('.modal .seg')].map((e) => { e.querySelectorAll('button').forEach((b) => { b.textContent = 'WWWWWWWW'; }); return e.scrollWidth - e.clientWidth; })""")
+    band = pg.evaluate("getComputedStyle(document.querySelector('header')).backdropFilter || getComputedStyle(document.querySelector('header')).webkitBackdropFilter")
+    ck(over and max(over) <= 1 and band == 'none', f"[phone] a row of choices stays in its frame whatever its signs' width, and no band is blurred between the corners ({over}, {band})")
+    pg.click('.modal > .x'); pg.evaluate("openSettings()"); pg.wait_for_timeout(350)
+    one = pg.evaluate("[document.querySelectorAll('.modal .stabs').length, [...document.querySelectorAll('.modal .spane')].filter((e) => e.getClientRects().length).map((e) => e.dataset.pane), [...document.querySelectorAll('.modal .opt.fact')].map((e) => e.querySelector('.nm').textContent)]")
+    ck(one[:2] == [0, ['hako', 'look', 'data']] and one[2][-3:] == ['model', 'provider', 'mode'], f"[phone] settings is one page, no tabs ({one})")
+    said = pg.evaluate("document.querySelector('.modal .spane[data-pane=data] .note').textContent")      # it said there was no account
+    ck('~/.hako/projects/' in said and 'We keep no copy' in said and 'no account' not in said, f"[phone] settings says where chats live, and that we keep no copy ({said!r})")
+    pg.click('.modal .opt.fact:has-text("model")'); pg.wait_for_timeout(500)
+    ck(pg.locator('.modal h2').all_inner_texts() == ['models'] and 'hako-sho' in pg.inner_text('.modal .opt.sel') and 'add a provider' in pg.inner_text('.modal'), "[phone] its model row opens the models' own page: the one at work marked, and a way to add a provider")
+    hint = pg.evaluate("[document.querySelector('.modal input[type=search]'), $('input')].map((e) => getComputedStyle(e, '::placeholder').color)")
+    ck(hint[0] == hint[1], f"[phone] the hint in a menu's box is as readable as the one in the box you write in ({hint})")      # the browser's own gray, by day hardly there
+    pg.fill('.modal input[type=search]', 'qwen-9'); pg.wait_for_timeout(100)
+    typed = pg.locator('.modal .opt').all_inner_texts()
+    pg.fill('.modal input[type=search]', 'SHO'); pg.wait_for_timeout(100)
+    ck(len(typed) == 1 and 'use \u201cqwen-9\u201d' in typed[0] and pg.locator('.modal .opt .nm').all_inner_texts() == ['hako-sho'], f"[phone] typing there finds a model, or takes the name as typed ({typed})")
+    pg.click('.modal > .x')
+    # usage asks by itself when what it has is old, and says why when the provider said no
+    pg.evaluate("""() => { window.__u = [post, JSON.stringify(state)]; window.__sent = []; Object.assign(state, { provider: 'anthropic', limits: null });
+        post = (u, b) => { __sent.push(b); if (b === ':usage ask') setTimeout(() => { quietEcho(b); quietReply('limits:   not known: the sign-in ran out (401)'); }, 60); return Promise.resolve(new Response('{}')); }; openUsage(); }""")
+    pg.wait_for_timeout(120); early = pg.inner_text('.modal .body')
+    pg.wait_for_timeout(900); late = pg.inner_text('.modal .body')
+    ck(pg.evaluate("__sent") == [':usage ask'] and 'asking' in early + late and 'the sign-in ran out (401)' in late, f"[phone] usage asks the provider by itself, and says why it was refused ({early!r}, {late!r})")
+    # a pasted key has no plan to ask about: "nothing reported yet" left one waiting for it on that page (12-26)
+    pg.click('.modal > .x')
+    pg.evaluate("""() => { post = (u, b) => { if (b === ':usage ask') setTimeout(() => { quietEcho(b); quietReply('limits:   none reported yet (they come with the next reply, where the provider sends them)'); }, 60); return Promise.resolve(new Response('{}')); };
+        Object.assign(state, { provider: 'nous', limits: null }); openUsage(); }""")
+    pg.wait_for_timeout(1200); none = pg.inner_text('.modal .body')
+    ck('the numbers come with the next reply' in none and 'nous' in none.lower(), f"[phone] and where there is nothing to ask, when the numbers come ({none!r})")
+    pg.click('.modal > .x')
+    # another command still running answers first: its line was taken for usage's, "nothing yet" stood there
+    # and the numbers that came after it were never drawn (12-26)
+    pg.evaluate("""() => { const at = Math.floor(Date.now() / 1000), five = (pct) => takeState({ limits: { main: 0, at, windows: [{ name: '5h', pct, reset: at + 7000 }] } }); window.__five = five; window.__took = [];
+        post = (u, b) => { quietEcho(b); setTimeout(() => __took.push(quietReply('signed in to anthropic')), 60); setTimeout(() => { five(13); __took.push(quietReply('limits: 5h 13% used')); }, 1600); return Promise.resolve(new Response('{}')); };
+        Object.assign(state, { provider: 'anthropic', limits: null }); openUsage(); }""")
+    pg.wait_for_timeout(1300); early = pg.inner_text('.modal .body'); pg.wait_for_timeout(700); late = pg.inner_text('.modal .body')
+    ck('asking' in early and '13%' in late and 'asking' not in late, f"[phone] usage waits for its own answer when another command's comes first ({early!r}, {late!r})")
+    ck(pg.evaluate("__took") == [False, True], f"[phone] and leaves that one's line to the chat ({pg.evaluate('__took')})")
+    pg.evaluate("__five(44)"); pg.wait_for_timeout(100)
+    ck('44%' in pg.inner_text('.modal .body'), f"[phone] numbers that come while it is open are drawn ({pg.inner_text('.modal .body')!r})")
+    pg.click('.modal > .x'); pg.evaluate("() => { post = __u[0]; state = JSON.parse(__u[1]); renderMeta(); }")
+    pg.evaluate(feed, 12); pg.wait_for_timeout(300); at['chat'] = frame()
+    ck(len({str(v[1:]) for v in at.values()}) == 1 and len({str(v[0]) for k, v in at.items() if k != 'code'}) == 1 and at['chat'][0][3] <= at['chat'][1][1] and at['chat'][1][3] <= 926, f"[phone] the frame stands still: the box you write in, the icons and the corners are in one place on every screen ({at})")
+    ck(seen('header .ib') == ['back', 'more'], f"[phone] an open chat has a way back and its own menu at the corners ({seen('header .ib')})")
+    pg.click('#more'); pg.wait_for_timeout(200)
+    ck(pg.locator('.pop button', has_text='find').is_visible(), "[phone] the dots by a chat's name offer find")
+    pg.evaluate("closePop()")
+    short = pg.evaluate(TAPS44, '#attach, #send, #cmodel, #cmode, #tabbar button, header .ib')
+    ck(not short, f"[phone] and what is around an open chat takes a thumb ({short or 'all'})")
+    pg.evaluate("""async () => { const c = Object.assign(document.createElement('canvas'), { width: 90, height: 190 }), x = c.getContext('2d'); x.fillStyle = '#f0f'; x.fillRect(0, 0, 90, 190);
+        await keepBackdrop(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'p.png', { type: 'image/png' })); $('log').scrollTop = $('log').scrollHeight; }""")
+    pg.wait_for_timeout(300)
+    pg.click('#back'); pg.wait_for_timeout(450)
+    peek = pg.evaluate("[document.querySelector('main').getBoundingClientRect().left, document.querySelector('aside').getBoundingClientRect().right].map(Math.round)")
+    ck(peek[0] == peek[1] and 44 < 428 - peek[0] < 90, f"[phone] the menu out over a chat: the page steps aside whole and shows its edge ({peek})")
+    # the card's left edge is at 364, its corners a 44 px round: 2 px in from each corner is outside it
+    menu, top, foot_, card, high, higher = pixels([(340, 500), (367, 2), (367, 923), (369, 500), (410, 36), (425, 12)])      # 369: the chat's own margin, no words
+    ck(pink(menu) < 12 and pink(top) < 12 and pink(foot_) < 12, f"[phone] a picture behind the chat ends at the card's round corners (menu {menu}, corners {top} {foot_})")
+    ck(pink(card) > 40 and pink(high) > 40 and near(high, higher), f"[phone] and it fills the card to the top, with no band and no words under the clock ({card}, {high}, {higher})")
+    pg.evaluate("closeNav()"); pg.wait_for_timeout(350)
+    ck([x for x in bars() if x.startswith('page')], f"[phone] the menu shut, the page has its own corners again ({bars()})")
+    pg.click('#back'); pg.wait_for_timeout(400); pg.click('#btn-new'); pg.wait_for_timeout(900)
+    ck(seen('header .ib') == ['burger'] and pg.evaluate("document.body.classList.contains('landing')"), "[phone] a new chat, from the menu, is the greeting again")
+    # 12-23: before a folder is opened it said "your files stay on this machine", while a cloud model reads the ones it opens
+    said = pg.evaluate("() => { settings.consented = false; consentNotice(() => {}); const m = document.querySelector('.modal'), t = m.innerText; m.closest('.scrim').remove(); return t; }")
+    ck("we see none of it" in said and "provider" in said and "the files hako opens" in said and "auto" in said and "stay on this machine" not in said,
+       f"[phone] opening a folder says what goes to a cloud model's provider ({said[:420]!r})")
+    pg.evaluate("mediaPut('backdrop', null)"); ctx.close()
+    # 12-23: on an iPad held upright a greeting on two lines filled the page's width, and its mark stood
+    # at the far left of it, 90 to 160 px from the words. Beside them or right above them, at every width
+    pg = b.new_page(viewport={'width': 1000, 'height': 1000}); pg.goto(U); pg.wait_for_timeout(1000)
+    pg.evaluate("setLanding(true)"); stray, above = [], 0
+    for w in (320, 390, 430, 600, 720, 721, 744, 768, 800, 820, 834, 900, 960, 1024, 1112, 1180, 1366):
+        pg.set_viewport_size({'width': w, 'height': 1000})
+        got = pg.evaluate("""() => { const g = $('greet'), s = g.querySelector('span'), was = s.textContent;
+            const out = Object.values(GREETINGS).flat().map((t) => { s.textContent = t;
+                const r = document.createRange(); r.selectNodeContents(s); const l = [...r.getClientRects()], m = g.querySelector('svg').getBoundingClientRect();
+                const left = Math.min(...l.map((x) => x.left)), right = Math.max(...l.map((x) => x.right)), top = Math.min(...l.map((x) => x.top));
+                const over = m.bottom <= top + 4;
+                return [t, over, over ? Math.abs((m.left + m.right) / 2 - (left + right) / 2) <= 3 && top - m.bottom <= 20 : left - m.right >= 4 && left - m.right <= 18, right <= innerWidth && left >= 0]; });
+            s.textContent = was; return out; }""")
+        above += sum(1 for x in got if x[1]); stray += [(w, x[0][:24]) for x in got if not x[2] or not x[3]]
+    ck(len(got) == 15 and not stray and above, f"the greeting's mark stays with its words, all fifteen at seventeen widths ({len(stray)} stray {stray[:3]})")
+    pg.close()
     for name, vp in (("desk", {'width': 1280, 'height': 800}), ("phone", {'width': 390, 'height': 844})):
         pg = b.new_page(viewport=vp, has_touch=(name == "phone"))
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -464,22 +664,22 @@ with sync_playwright() as p:
                 Object.defineProperty(window, 'visualViewport', { get: () => window.__vv, configurable: true });""")
         pg.goto(U); pg.wait_for_timeout(1500)
         ck(not errs, f"[{name}] page loads with no JS errors {errs[:2]}")
-        ck(pg.locator('#tabbar').is_visible() == (name == "phone"), f"[{name}] the tab bar is a phone's only")
+        if name == "phone": pg.evaluate("setLanding(true)")   # the chats sent above left one open
+        ck(pg.locator('#tabbar').is_visible() == (name == "phone"), f"[{name}] the icons under the box are a phone's only")
         # 12-10, the user: "the go down arrow is also an oval" (a finger's 40px button floor stretched it)
         rd = pg.evaluate("""(() => { const b = document.getElementById('tobottom'); if (!b) return null;
             b.classList.add('show'); const r = b.getBoundingClientRect(); b.classList.remove('show');
             return [Math.round(r.width), Math.round(r.height), matchMedia('(pointer: coarse)').matches]; })()""")
-        ck(rd and rd[0] == rd[1] and rd[0] >= 30, f"[{name}] the button to the newest is round, and big enough to find {rd[:2]}")       # its tap is 44 (TAPS44)
+        ck(rd and rd[0] == rd[1] and rd[0] >= 30, f"[{name}] the button to the newest is as wide as tall, and big enough to find {rd[:2]}")       # its tap is 44 (TAPS44)
         ck(pg.locator('#cmodel').is_visible() == (name == "phone"), f"[{name}] the model sits in the box on a phone only (the pill row has it on a desk)")
-        # 11-28 (the user, after Claude's app): on a phone the controls float over the chat as
-        # pills, the bar along the bottom is a pill off the edges, the menu pushes the page aside
-        look = pg.evaluate("""(() => { const h = document.querySelector('header'), t = $('tabbar').getBoundingClientRect(), cs = getComputedStyle($('tabbar'));
-            const pad = parseFloat(getComputedStyle($('log')).paddingTop), hh = h.getBoundingClientRect().height;
+        # on a phone the corners float over the chat, and the menu pushes the page aside
+        look = pg.evaluate("""(() => { const h = document.querySelector('header'), l = $('log'), was = document.body.classList.contains('landing'); document.body.classList.remove('landing');
+            const pad = l.getBoundingClientRect().top + parseFloat(getComputedStyle(l).paddingTop), foot = h.getBoundingClientRect().bottom; document.body.classList.toggle('landing', was);
             document.body.classList.add('nav'); const tr = getComputedStyle(document.querySelector('main')).transform; document.body.classList.remove('nav');
-            return [getComputedStyle(h).position, pad + 1 >= hh - 20, parseFloat(cs.borderTopLeftRadius) >= 20 && t.left > 4, tr !== 'none']; })()""")
-        want = ['absolute', True, True, True] if name == "phone" else [look[0] if look[0] != 'absolute' else 'static', look[1], False, False]
-        ck(look == want, f"[{name}] " + ("the header floats over the chat (nothing hidden under it), the tab bar is a pill, the menu pushes the page %s" % look
-           if name == "phone" else "a desk keeps its header in the flow, no tab bar pill, no push %s" % look))
+            return [getComputedStyle(h).position, pad + 1 >= foot, tr !== 'none']; })()""")
+        want = ['absolute', True, True] if name == "phone" else [look[0] if look[0] != 'absolute' else 'static', look[1], False]
+        ck(look == want, f"[{name}] " + ("the corners float over the chat (its first line starts under them), the menu pushes the page %s" % look
+           if name == "phone" else "a desk keeps its header in the flow, no push %s" % look))
         ck(pg.evaluate("document.documentElement.scrollWidth") <= vp['width'], f"[{name}] no sideways scroll")
         # a touch screen reacts to taps, not hovers: every :hover rule is for pointers only
         loose = pg.evaluate("""(() => { const out = [];
@@ -489,6 +689,7 @@ with sync_playwright() as p:
             for (const s of document.styleSheets) walk(s.cssRules, false); return out; })()""")
         ck(not loose, f"[{name}] every :hover style sits in @media (hover: hover), so a tap never leaves one stuck {loose[:3]}")
         if name == "phone":
+            pg.evaluate("setLanding(false)")
             # the keyboard opens: iOS shrinks the visible box to 420 and pans it 360 down to show the field
             box = lambda: pg.evaluate("""(() => { const b = document.body.getBoundingClientRect(), f = $('form').getBoundingClientRect();
                 return [Math.round(b.top), Math.round(b.bottom), Math.round(f.bottom)]; })()""")
@@ -496,7 +697,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(200); kb = box()
             ck(kb[0] == 360 and kb[1] == 780 and kb[2] >= 760,
                f"[phone] with the keyboard open the page fills the visible box, composer at its foot over the keyboard (body {kb[0]}-{kb[1]}, form ends {kb[2]})")
-            ck(not pg.locator('#tabbar').is_visible(), "[phone] the tab bar steps aside while the keyboard is up")
+            ck(not pg.locator('#tabbar').is_visible(), "[phone] the icons step aside while the keyboard is up")
             # 11-26 (the user, typing on the iPhone): tighter, like Claude's: + and the model in the box, send a round arrow
             row = pg.evaluate("""(() => { const v = (e) => !!(e && e.offsetParent); const m = $('cmodel'), s = $('send');
                 return [v($('attach')), v(m), m.textContent, v(document.querySelector('#pills .p-model')),
@@ -505,9 +706,8 @@ with sync_playwright() as p:
                "[phone] typing: the box holds + and the model, send is a round arrow (the word kept for readers) %r" % row)
             pg.evaluate("__vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))")
             pg.wait_for_timeout(200); shut = box()
-            bar = pg.evaluate("Math.round($('tabbar').getBoundingClientRect().top)")
-            ck(shut[0] == 0 and shut[1] == 844 and abs(shut[2] - bar) <= 1 and bar >= 750,
-               f"[phone] closing it puts the composer back at the bottom, on the tab bar (body {shut[0]}-{shut[1]}, form ends {shut[2]}, bar at {bar})")
+            ck(shut[0] == 0 and shut[1] == 844 and shut[2] == round(pg.evaluate("$('tabbar').getBoundingClientRect().top")),
+               f"[phone] closing it puts the composer back over the icons (body {shut[0]}-{shut[1]}, form ends {shut[2]})")
             # 11-29 on the iPhone (iOS 26): the window shrank with the keyboard as well, so the page
             # never saw it up: the tab bar and the pill row stayed over it, the composer pushed up
             pg.evaluate("""(() => { window.__follow = true;
@@ -516,10 +716,11 @@ with sync_playwright() as p:
             pg.wait_for_timeout(200)
             k26 = pg.evaluate("[document.body.classList.contains('kb'), !!$('tabbar').offsetParent, !!document.querySelector('.pills').offsetParent, Math.round($('form').getBoundingClientRect().bottom)]")
             ck(k26[:3] == [True, False, False] and k26[3] <= 430,
-               f"[phone] iOS 26, the window shrinking with the keyboard too: the page still sees it up, tab bar and pills aside, composer on it {k26}")
+               f"[phone] iOS 26, the window shrinking with the keyboard too: the page still sees it up, icons aside, composer on it {k26}")
             pg.evaluate("$('input').blur(); __vv.height = 844; __vv.dispatchEvent(new Event('resize')); window.__follow = false")
             pg.wait_for_timeout(200)
-            ck(not pg.evaluate("document.body.classList.contains('kb')") and pg.locator('#tabbar').is_visible(), "[phone] and puts them back when it goes down")
+            back = pg.evaluate("[document.body.classList.contains('kb'), !!document.querySelector('.pills').offsetParent, !!$('tabbar').offsetParent]")
+            ck(back == [False, False, True], f"[phone] and puts the icons back when it goes down {back}")
             # 11-29 (the user's screen video): the page jumped while the keyboard slid, iOS telling it
             # late: once a field takes focus the page follows the visible box every frame, unasked
             pg.evaluate("$('input').focus(); __vv.height = 430; __vv.offsetTop = 120")    # no events: the way iOS lags
@@ -546,22 +747,23 @@ with sync_playwright() as p:
             ck(moved == [True, False], f"[phone] with the keyboard up a swipe on the header cannot move the page, the chat still scrolls ({moved})")
             pg.evaluate("$('tall').remove(); __vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(150)
             # the menu is a drawer on a phone, and the header always carries the wordmark
-            ck(not pg.locator('aside').is_visible() and pg.locator('#burger').is_visible() and (pg.locator('#hmark svg').is_visible() or pg.locator('#title').is_visible()),
-               "[phone] the menu starts closed, the header shows the burger and the wordmark (or the chat's title in its place)")
-            pg.click('#burger'); pg.wait_for_timeout(350)
-            ck(pg.locator('aside').is_visible() and pg.locator('#btn-new').is_visible(), "[phone] the burger opens the menu as a drawer")
+            ck(not pg.locator('aside').is_visible() and pg.locator('#back').is_visible() and pg.locator('#more').is_visible(),
+               "[phone] the menu starts closed, an open chat shows the way back and its dots")
+            pg.click('#back'); pg.wait_for_timeout(350)
+            ck(pg.locator('aside').is_visible() and pg.locator('#btn-new').is_visible(), "[phone] back, from a chat of this page, opens the list of them")
             bg = pg.evaluate("getComputedStyle(document.querySelector('aside')).backgroundColor")
             ck(bg.startswith('rgb(') , f"[phone] the drawer is solid, the chat never shows through it ({bg})")
-            pg.click('#btn-side'); pg.wait_for_timeout(350)
-            ck(not pg.locator('aside').is_visible(), "[phone] its fold button closes it again")
-            # the bottom bar: a computer's own page has new, recents, files, you (chat and code are the hosted page's)
+            pg.mouse.click(380, 420); pg.wait_for_timeout(350)
+            ck(not pg.locator('aside').is_visible(), "[phone] a tap beside it closes it again")
+            pg.click('#back'); pg.wait_for_timeout(350); pg.click('#btn-new'); pg.wait_for_timeout(1200)
+            ck(pg.locator('body.landing').count() == 1 and pg.locator('#greet').is_visible() and not pg.locator('aside').is_visible()
+               and pg.evaluate("document.documentElement.scrollWidth") <= 390,
+               "[phone] new (from the drawer) closes it and shows the landing, greeting and all, no sideways scroll")
+            # a computer's own page is one folder: chat and files (code is the hosted page's)
             vis = pg.evaluate("[...document.querySelectorAll('#tabbar button')].filter((b) => b.offsetParent).map((b) => b.id)")
-            ck(vis == ['tab-new', 'tab-recents', 'tab-files', 'tab-you'], f"[phone] the tab bar offers new, recents, files, you ({vis})")
-            pg.click('#tab-recents'); pg.wait_for_timeout(350)
-            ck(pg.locator('aside').is_visible(), "[phone] recents in the tab bar opens the menu")
-            pg.click('#btn-side'); pg.wait_for_timeout(350)
-            pg.click('#tab-files'); pg.wait_for_timeout(500)
-            ck(pg.locator('.modal.sheet').is_visible(), "[phone] files in the tab bar opens the folder browser")
+            ck(vis == ['tab-chat', 'tab-files'], f"[phone] under the box: chat and files ({vis})")
+            pg.click('.hello .where'); pg.wait_for_timeout(500)
+            ck(pg.locator('.modal.sheet').is_visible(), "[phone] the folder named under the greeting opens the folder browser")
             # its path field sat beside new folder, home, close and open, which left it 18 px wide (12-21)
             fw = pg.evaluate("(() => { const i = document.querySelector('.modal.sheet .foot input'); return i ? Math.round(i.getBoundingClientRect().width) : 0; })()")
             ck(fw >= 200, f"[phone] the folder browser's path field is wide enough to type in ({fw} px)")
@@ -579,40 +781,31 @@ with sync_playwright() as p:
             # Apple's floor is a 44 pt target: a tap anywhere in 44 x 44 around a control's
             # middle lands on it (the composer, the header, the pills, the to-newest ring)
             pg.evaluate("$('tobottom').classList.add('show')")
-            taps = pg.evaluate(TAPS44, '.pill, #attach, #send, header .ib, #tobottom, #cmodel')
+            taps = pg.evaluate(TAPS44, '.where, #attach, #send, header .ib, #tobottom, #cmodel, #cmode, #tabbar button')
             pg.evaluate("$('tobottom').classList.remove('show')")
             ck(not taps, f"[phone] each control takes a tap anywhere in 44 x 44 around its middle ({taps or 'all'})")
-            pg.click('#tab-you'); pg.wait_for_timeout(300)
-            ck(pg.locator('.pop button', has_text='settings').is_visible(), "[phone] you in the tab bar offers profile and settings")
-            pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+            pg.click('#burger'); pg.wait_for_timeout(350); pg.click('#acct button'); pg.wait_for_timeout(300)
+            ck(pg.locator('.modal h2').all_inner_texts() == ['settings'] and pg.locator('.modal .body > .opt').first.evaluate("(e) => e.classList.contains('me')"), "[phone] you, at the menu's foot, opens settings, and you are its first row")
+            pg.click('.modal > .x'); pg.evaluate("closeNav()"); pg.wait_for_timeout(350)
             pg.evaluate("$('modes').hidden = false; renderTabs()")
             vis = pg.evaluate("[...document.querySelectorAll('#tabbar button')].filter((b) => b.offsetParent).map((b) => b.id)")
-            ck(vis == ['tab-chat', 'tab-code', 'tab-recents', 'tab-files', 'tab-you'], f"[phone] signed in on the hosted page it offers chat and code in place of new ({vis})")
+            ck(vis == ['tab-chat', 'tab-code', 'tab-files'], f"[phone] the hosted page and the app have code between them ({vis})")
             pg.evaluate("$('modes').hidden = true; renderTabs()")
-            pg.click('#burger'); pg.wait_for_timeout(350); pg.click('#btn-new'); pg.wait_for_timeout(1200)
-            ck(pg.locator('body.landing').count() == 1 and pg.locator('#greet').is_visible() and not pg.locator('aside').is_visible()
-               and pg.evaluate("document.documentElement.scrollWidth") <= 390,
-               "[phone] new (from the drawer) closes it and shows the landing, greeting and all, no sideways scroll")
-            pg.evaluate("document.getElementById('title').textContent = 'read main.c and tell me in one sentence what it does'")
-            pg.wait_for_timeout(100)
-            wm = pg.evaluate("(() => { const s = document.querySelector('#hmark svg'); return s ? s.getBoundingClientRect().right : 0; })()")
-            tl = pg.evaluate("document.getElementById('title').getBoundingClientRect().left")
-            ck(pg.locator('#hmark').is_hidden() or (wm and wm <= tl + 0.5), f"[phone] a long session title never runs under the wordmark ({wm:.0f} <= {tl:.0f})")
             # 12-22, the user's phone: the menu, the name and the marks each had a pill, and the marks
-            # ran off the screen ("remot"). Words and marks on the page's own ground now, all of them on
-            # the screen at any width, whatever there is to say; only a long name is cut
+            # ran off the screen ("remot"). All of it is on the screen at any width, whatever there is to
+            # say; only a long name is cut
             pg.evaluate("""() => { window.__was = [JSON.stringify(state), agentsNow, renderChrome];
                 Object.assign(state, { remote: true, watching: 3, turns: 41, update: { latest: 'v0.5.0', current: 'v0.4.9' },
                     limits: { main: 0, windows: [{ name: '5 hours', used: 1, limit: 1, pct: 100, reset: 0 }] } });
                 agentsNow = { me: 'sho', route: '', agents: [{ name: 'sho', me: true, state: 'busy' }, { name: 'koi', state: 'idle' }] };
-                document.body.classList.remove('landing'); }""")
+                landing = false; document.body.classList.remove('landing'); renderFrame(); }""")
             off = []
             for w in (320, 375, 390, 430):
                 pg.set_viewport_size({'width': w, 'height': 844})
                 for name_ in ('garden', 'why the frost warning comes a day late in the north beds'):
                     for say in ('', 'reconnecting: that computer is not answering. is :remote on?'):
                         got = pg.evaluate("""([name, say]) => { renderInd(); renderUsage(); renderPresence(); metaHold = 0; renderMeta(); if (say) { $('meta').textContent = say; $('meta').classList.remove('turns'); }
-                            const h = document.querySelector('header'), t = $('title'), e = h.querySelector('.hend'), W = innerWidth; t.textContent = name;
+                            renderFrame(); const h = document.querySelector('header'), t = $('title'), e = h.querySelector('.hend'), W = innerWidth; t.textContent = name;
                             const seen = [...h.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('svg'));
                             const out = seen.filter((x) => { const r = x.getBoundingClientRect(); return r.left < -0.5 || r.right > W + 0.5; }).map((x) => x.id || x.className || x.textContent);
                             const tr = t.getBoundingClientRect(), er = e.getBoundingClientRect(), marks = [...e.children].filter((x) => x.getClientRects().length);
@@ -620,24 +813,24 @@ with sync_playwright() as p:
                             if (tr.right > er.left + 0.5) out.push('the name under the marks');
                             if (tr.width < Math.min(t.scrollWidth, 55)) out.push('no room for the name: ' + Math.round(tr.width));
                             if (name === 'garden' && t.scrollWidth > t.clientWidth + 1) out.push('a short name cut');
-                            const plain = [$('burger'), t, e].every((x) => getComputedStyle(x).boxShadow === 'none' && /, 0\\)$|transparent/.test(getComputedStyle(x).backgroundColor));
-                            if (!plain) out.push('a pill'); return out; }""", [name_, say])
+                            if (say && $('tsub').textContent !== say) out.push('the trouble is not said');
+                            return out; }""", [name_, say])
                         if got: off.append((w, name_[:8], bool(say), got[:3]))
-            ck(not off, f"[phone] the header's name and marks are all on the screen, apart, with no pills ({off[:3] or 'four widths, short and long names, connected and not'})")
+            ck(not off, f"[phone] the header's name and marks are all on the screen, apart, and trouble on the line is said under the name ({off[:3] or 'four widths, short and long names, connected and not'})")
             pg.set_viewport_size(vp)
             pg.evaluate("() => { state = JSON.parse(__was[0]); agentsNow = __was[1]; metaHold = 0; renderChrome(); renderMeta(); }")
-            band = pg.evaluate("getComputedStyle(document.querySelector('header')).backgroundImage")
-            ck(re.search(r"calc|\d+(\.\d+)?px", band) is not None, "[phone] and the band behind them is solid, so the chat never reads through")
+            fade = pg.evaluate("(() => { const c = getComputedStyle($('log')); return c.webkitMaskImage || c.maskImage; })()")
+            ck('gradient' in fade, "[phone] and the chat fades out under them, so it never reads through")
             # the ring back to the newest sat over the end of a line of the chat; and the model's name was
             # cut in its chip with half the row empty
             low = pg.evaluate("""async () => { const was = JSON.stringify(state); document.body.classList.remove('landing');
                 Object.assign(state, { provider: 'nous', model: 'deepseek/deepseek-v3.2-exp' }); renderPills();
                 const tb = $('tobottom'); tb.classList.add('show'); await new Promise((r) => setTimeout(r, 250));
                 const r = tb.getBoundingClientRect(), l = $('log').getBoundingClientRect(), box = document.querySelector('.cbox').getBoundingClientRect(), n = $('cmodel').querySelector('.nm');
-                const last = [...$('pills').children].pop().getBoundingClientRect();
-                const out = [r.top >= l.bottom - 1 && r.top >= box.bottom - 1, last.right <= r.left, n.textContent, n.scrollWidth <= n.clientWidth + 1];
+                const last = $('cmode').getBoundingClientRect();
+                const out = [r.top >= l.bottom - 1 && r.bottom <= box.bottom, last.right <= r.left && r.right <= $('send').getBoundingClientRect().left, n.textContent, n.scrollWidth <= n.clientWidth + 1];
                 tb.classList.remove('show'); state = JSON.parse(was); renderPills(); return out; }""")
-            ck(low[0] and low[1], f"[phone] the ring back to the newest covers none of the chat, nor the row it is in {low[:2]}")
+            ck(low[0] and low[1], f"[phone] the ring back to the newest covers none of the chat, nor its neighbors in the box {low[:2]}")
             ck(low[2] == 'deepseek-v3.2-exp' and low[3], f"[phone] a model from a router is named whole, without its maker ({low[2]}, whole {low[3]})")
             wk = pg.evaluate("""() => { const w = document.createElement('div'); w.className = 'work'; w.innerHTML = '<button class="whead"><span class="car">\u203a</span><span class="lbl">worked \u00b7 1 step</span></button>';
                 $('log').appendChild(w); document.body.classList.remove('landing'); w.scrollIntoView({ block: 'center' }); const h = w.firstChild.getBoundingClientRect().height; return Math.round(h); }""")

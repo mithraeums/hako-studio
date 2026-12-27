@@ -27,6 +27,33 @@ export function catStored(a, b) {
 	return o;
 }
 
+/* What a store answers to a change: true, or why not, as a number WASI has for it. C puts it in
+   errno, so hako says "Permission denied" and not whatever went wrong last (a phone that refused
+   a file read "Function not implemented", 12-25). */
+const NOT = { access: 2, exists: 20, invalid: 28, io: 29, missing: 44, room: 51, other: 75 };
+const answer = (r) => r === true ? 0 : -(typeof r === 'number' && r > 1 ? r : NOT.io);
+
+/* A file, or a folder with all in it, moved or copied inside a store that is held in memory.
+   As it is, whatever is in it; nothing already there is ever replaced. */
+function shift({ files, times, dirs, dirty, gone, key }, from, to, copy) {
+	const a = key(from), b = key(to), under = (k) => k === a || k.startsWith(a + '/');
+	if (under(b) || a === '/') return NOT.invalid;
+	if (files.has(b) || dirs.has(b) || [...files.keys()].some((k) => k.startsWith(b + '/'))) return NOT.exists;
+	const fs = [...files.keys()].filter(under), ds = [...dirs].filter(under);
+	if (!fs.length && !ds.length) return NOT.missing;
+	for (const k of fs) {
+		const t = b + k.slice(a.length);
+		files.set(t, files.get(k)); times.set(t, copy ? Math.floor(Date.now() / 1000) : times.get(k) || 0);
+		dirty.add(t); gone.delete(t);
+		if (!copy) { files.delete(k); times.delete(k); dirty.delete(k); gone.add(k); }
+	}
+	for (const d of ds) {
+		dirs.add(b + d.slice(a.length)); gone.delete(b + d.slice(a.length));
+		if (!copy) { dirs.delete(d); gone.add(d); }
+	}
+	return true;
+}
+
 export function hakoImports({ memory, storage, log }) {
 	const dec = new TextDecoder();
 	const enc = new TextEncoder();
@@ -222,8 +249,8 @@ export function hakoImports({ memory, storage, log }) {
 		},
 		/* an append is a log line: text, as it always was */
 		hkjs_fs_write: (pathPtr, dataPtr, len, append) =>
-			storage.write(norm(readStr(pathPtr)),
-			              append ? readStr(dataPtr, len) : asStored(bytes().slice(dataPtr, dataPtr + len)), !!append) ? 0 : -1,
+			answer(storage.write(norm(readStr(pathPtr)),
+			                     append ? readStr(dataPtr, len) : asStored(bytes().slice(dataPtr, dataPtr + len)), !!append)),
 		hkjs_fs_stat(pathPtr, sizePtr, mtimePtr, isDirPtr) {
 			const st = storage.stat(norm(readStr(pathPtr)));
 			if (!st) return 0;
@@ -233,26 +260,32 @@ export function hakoImports({ memory, storage, log }) {
 			if (isDirPtr) dv.setUint32(isDirPtr, st.isDir ? 1 : 0, true);
 			return 1;
 		},
-		hkjs_fs_mkdirp: (pathPtr) => storage.mkdirp(norm(readStr(pathPtr))) ? 0 : -1,
-		hkjs_fs_remove: (pathPtr) => storage.remove(norm(readStr(pathPtr))) ? 0 : -1,
+		hkjs_fs_mkdirp: (pathPtr) => answer(storage.mkdirp(norm(readStr(pathPtr)))),
+		/* hako's unlink and its rmdir: a folder with something in it stays, as on a computer */
+		hkjs_fs_remove: (pathPtr) => answer(storage.remove(norm(readStr(pathPtr)), true)),
+		hkjs_fs_move: (fromPtr, toPtr, copy) => answer(storage.move(norm(readStr(fromPtr)), norm(readStr(toPtr)), !!copy)),
 		/* One level of a directory: "name" per line, directories with a trailing
-		   slash — the shape hkListDir has always produced. */
+		   slash, the shape hkListDir has always produced. The app's shell can say one level.
+		   It was asked for all there is under a folder, and stops at five thousand files: one
+		   beside a large folder could be missing here, and from a search, as the disk had it
+		   (12-26). */
 		hkjs_fs_list(pathPtr) {
 			const base = norm(readStr(pathPtr));
 			const pre = base === '/' ? '/' : base + '/';
 			const names = new Set();
-			for (const f of storage.list(base)) {
+			const there = storage.stat(base), one = there && storage.dir ? storage.dir(base, true) : null;
+			const files = one ? one.files.map((f) => pre + f.name) : there ? storage.list(base) : [];
+			const dirs = one ? one.dirs.map((d) => pre + d) : there && storage.listDirs ? storage.listDirs(base) : [];
+			for (const f of files) {
 				if (!f.startsWith(pre)) continue;
 				const rest = f.slice(pre.length);
 				const cut = rest.indexOf('/');
 				names.add(cut === -1 ? rest : rest.slice(0, cut) + '/');
 			}
-			if (storage.listDirs) {
-				for (const d of storage.listDirs(base)) {
-					if (!d.startsWith(pre)) continue;
-					const rest = d.slice(pre.length);
-					if (rest && rest.indexOf('/') === -1) names.add(rest + '/');
-				}
+			for (const d of dirs) {
+				if (!d.startsWith(pre)) continue;
+				const rest = d.slice(pre.length);
+				if (rest && rest.indexOf('/') === -1) names.add(rest + '/');
 			}
 			return writeStr([...names].sort().join('\n') + (names.size ? '\n' : ''));
 		},
@@ -345,6 +378,7 @@ export async function dirStorage(handle) {
 			return [...dirs].filter((d) => d.startsWith(k + '/'));
 		},
 		remove(p) { const k = key(p); files.delete(k); times.delete(k); dirty.delete(k); dirs.delete(k); gone.add(k); return true; },
+		move: (from, to, copy) => shift({ files, times, dirs, dirty, gone, key }, from, to, copy),
 		mtime: (p) => times.get(key(p)) || 0,
 
 		async flush() {
@@ -365,8 +399,8 @@ export async function dirStorage(handle) {
 				} catch { /* permission revoked or locked: mirror still holds it */ }
 			}
 			dirty.clear();
-			for (const k of gone) {
-				try { (await dirHandle(k, false)).removeEntry(parts(k).pop()); } catch {}
+			for (const k of [...gone].sort((a, b) => b.length - a.length)) {      /* what is in a folder before the folder */
+				try { await (await dirHandle(k, false)).removeEntry(parts(k).pop()); } catch {}
 			}
 			gone.clear();
 		},
@@ -377,22 +411,33 @@ export async function dirStorage(handle) {
 // A WebView shell holds the folder grant and serves it over loopback. Its
 // JS-to-native channel is async and the agent blocks, so this uses sync XHR.
 export function nativeStorage(base) {
-	const call = (method, path, query, body) => {
+	const ask = (method, path, query, body, raw) => {
 		const x = new XMLHttpRequest();
 		const qs = Object.entries(query).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 		/* Relative: the shell serves under a per-launch path prefix. */
 		x.open(method, base + path + '?' + qs, false);
+		if (raw) x.responseType = 'arraybuffer';     /* a worker may, a page may not */
 		try { x.send(body === undefined ? null : body); } catch (e) { return null; }
-		return x.status >= 200 && x.status < 300 ? x.responseText : null;
+		return x;
 	};
+	const well = (x) => !!x && x.status >= 200 && x.status < 300;
+	const call = (...a) => { const x = ask(...a); return well(x) ? x.responseText : null; };
 	const json = (r) => { try { return r === null ? null : JSON.parse(r); } catch (e) { return null; } };
+	/* a change: done, or the kind of no the shell gave */
+	const SAID = { 403: NOT.access, 404: NOT.missing, 409: NOT.exists, 507: NOT.room };
+	const did = (...a) => { const x = ask(...a); return well(x) || (x && SAID[x.status]) || NOT.io; };
 	return {
 		root: () => (json(call('GET', 'fs/root', {})) || {}).path || '/',
-		read: (path) => call('GET', 'fs/read', { path }),
-		write: (path, data, append) => call('POST', 'fs/write', { path, append: append ? 1 : 0 }, data) !== null,
+		/* as bytes: read as text, a picture came out broken */
+		read: (path) => { const x = ask('GET', 'fs/read', { path }, undefined, true); return well(x) ? asStored(new Uint8Array(x.response)) : null; },
+		write: (path, data, append) => did('POST', 'fs/write', { path, append: append ? 1 : 0 }, data),
 		stat: (path) => json(call('GET', 'fs/stat', { path })),
-		mkdirp: (path) => call('POST', 'fs/mkdirp', { path }) !== null,
-		remove: (path) => call('POST', 'fs/remove', { path }) !== null,
+		mkdirp: (path) => did('POST', 'fs/mkdirp', { path }),
+		remove: (path, empty) => did('POST', 'fs/remove', empty ? { path, empty: 1 } : { path }),
+		move: (path, to, copy) => did('POST', copy ? 'fs/copy' : 'fs/move', { path, to }),
+		/* one level, sizes and times with it, or its names alone, which is quicker; an app from
+		   before it says 404, and the worker asks file by file */
+		dir: (path, names) => json(call('GET', 'fs/dir', names ? { path, names: 1 } : { path })),
 		list: (prefix) => (json(call('GET', 'fs/list', { prefix })) || {}).files || [],
 		listDirs: (prefix) => (json(call('GET', 'fs/listdirs', { prefix })) || {}).dirs || [],
 		flush: async () => {},          /* the shell writes through */
@@ -420,8 +465,10 @@ export function mountedStorage(device, mount, mountAt) {
 		read: (p) => { const { s, rel } = pick(p); return s.read(rel); },
 		write: (p, d, a) => { const { s, rel } = pick(p); return s.write(rel, d, a); },
 		stat: (p) => { const { s, rel } = pick(p); return s.stat(rel); },
+		dir: (p, names) => { const { s, rel } = pick(p); return s.dir ? s.dir(rel, names) : null; },
 		mkdirp: (p) => { const { s, rel } = pick(p); return s.mkdirp(rel); },
-		remove: (p) => { const { s, rel } = pick(p); return s.remove(rel); },
+		remove: (p, empty) => { const { s, rel } = pick(p); return s.remove(rel, empty); },
+		move: (from, to, copy) => { const a = pick(from), b = pick(to); return a.s === b.s ? a.s.move(a.rel, b.rel, copy) : NOT.other; },
 		mtime: (p) => { const { s, rel } = pick(p); return s.mtime ? s.mtime(rel) : 0; },
 		list(prefix) {
 			const { s, rel } = pick(prefix);
@@ -525,6 +572,7 @@ export async function opfsStorage() {
 			return [...dirs].filter((d) => d !== '/' && d.startsWith(k + '/'));
 		},
 		remove(p) { const k = key(p); files.delete(k); times.delete(k); dirty.delete(k); dirs.delete(k); gone.add(k); return true; },
+		move: (from, to, copy) => shift({ files, times, dirs, dirty, gone, key }, from, to, copy),
 		mtime: (p) => times.get(key(p)) || 0,
 
 		async flush() {
@@ -538,8 +586,8 @@ export async function opfsStorage() {
 				} catch (e) { /* quota or lock: the mirror still holds it this session */ }
 			}
 			dirty.clear();
-			for (const k of gone) {
-				try { (await dirHandle(k, false)).removeEntry(parts(k).pop()); } catch {}
+			for (const k of [...gone].sort((a, b) => b.length - a.length)) {      /* what is in a folder before the folder */
+				try { await (await dirHandle(k, false)).removeEntry(parts(k).pop()); } catch {}
 			}
 			gone.clear();
 		},

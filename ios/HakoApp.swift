@@ -19,7 +19,7 @@ struct HakoApp: App {
 				shell.ground.ignoresSafeArea()      // the page's own ground, under the status bar too
 				if let url = shell.pageURL {
 					WebView(url: url, shell: shell)
-						.ignoresSafeArea(.container, edges: .bottom)
+						.ignoresSafeArea(.container, edges: [.top, .bottom])   // the page keeps clear of the clock itself
 				} else {
 					ChooseFolder { shell.pickFolder() }
 				}
@@ -121,7 +121,7 @@ struct ChooseFolder: View {
 			Text("hako studio")
 				.font(.system(.title, design: .monospaced))
 				.foregroundColor(Color(red: 0.72, green: 0.59, blue: 0.34))
-			Text("Choose any folder to work in. Files are read and written in place — a synced folder stays in sync, a local one stays local.")
+			Text("Choose any folder to work in. Files are read and written in place: a synced folder stays in sync, a local one stays local.")
 				.font(.system(.footnote, design: .monospaced))
 				.foregroundColor(Color(red: 0.85, green: 0.83, blue: 0.76))
 				.multilineTextAlignment(.center)

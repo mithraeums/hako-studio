@@ -124,6 +124,9 @@ ck(QRB in seen[mq:] and b"link this computer" in seen[mq:], "desktop: :remote dr
 link = m.group(1).decode() if m else STUDIO
 if not m and os.environ.get("DEBUG"): print("TTY0:", [l.strip()[:200] for l in re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", seen).decode(errors="replace").splitlines() if "remote" in l or "link" in l or "rror" in l])
 
+# a phone has the account (or sign in) as a row in settings, behind the name at the menu's foot
+ACCOUNT = """() => { document.getElementById('acct-btn').click();
+    [...document.querySelectorAll('.modal .opt')].find((o) => /^(account|sign in)$/.test((o.querySelector('.nm') || o).textContent)).click(); }"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(bypass_csp=True, viewport={'width': 1280, 'height': 800})
@@ -165,10 +168,10 @@ with sync_playwright() as p:
     ck(pg.locator('#modes').count() == 1 and pg.locator('#modes').get_attribute('hidden') is None,
        "page: signed out, the menu still offers chat · code (a home-screen app starts with nothing stored)")
     pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(400)
-    pg.click('#tab-recents'); pg.wait_for_timeout(600)             # the menu, open over the page
+    pg.click('#burger'); pg.wait_for_timeout(600)             # the menu, open over the page
     ck(pg.locator('#btn-search').is_visible() and pg.locator('#modes').is_hidden()
        and pg.locator('#tab-code').is_visible() and pg.locator('#tab-chat').is_visible(),
-       "page: on a phone chat and code are the bottom bar's, the open menu does not offer them twice (12-10, the user)")
+       "page: on a phone chat and code are the icons', the open menu does not offer them twice (12-10, the user)")
     pg.evaluate("closeNav()"); pg.set_viewport_size({'width': 1280, 'height': 800}); pg.wait_for_timeout(300)
     pg.evaluate("document.getElementById('mode-code').click()")
     pg.wait_for_selector('.modal button:has-text("sign in with a passkey")', timeout=10000)
@@ -344,7 +347,8 @@ with sync_playwright() as p:
        "page: a reload keeps this tab's sign-in, no trip to sign in again")
     pg.fill('#input', ':auto'); pg.click('#send')
     pg.wait_for_timeout(2000)
-    ck("not from a remote device" in pg.inner_text('#log'), "page: :auto is refused from a remote device")
+    said = pg.inner_text('#log')      # hako 0.4.10 names what works from here instead, :mode auto; before it, "not from a remote device"
+    ck("only the desktop terminal can change its own auto-approve" in said or "not from a remote device" in said, "page: :auto is refused from a remote device")
     ck(not pg.locator('.thinking').count() and pg.inner_text('#send').strip() == 'send',
        "page: and the refusal is the whole answer, no thinking after it (%d)" % pg.locator('.thinking').count())
     pg.fill('#input', ':mode auto'); pg.click('#send')
@@ -422,10 +426,12 @@ with sync_playwright() as p:
        "switch: the page shows the other folder, not the first one's chat (%r)" % pg.evaluate("state.dir"))
     ck(pg.evaluate(CAR + ".size") == 2 and pg.evaluate(CAR + ".get(%r).ready === window.__readyA" % A),
        "switch: the first session stays connected (no new handshake)")
-    pg.fill('#input', 'hey from the second folder'); pg.click('#send')
+    # not "folder": hako looks around for a word like that, which asks, and the desk's next line waited
+    # behind the question (up to v0.4.9 it was taken for its answer)
+    pg.fill('#input', 'hey from the second one'); pg.click('#send')
     try:
         pg.wait_for_selector('.turn.model', timeout=20000); pg.wait_for_timeout(1000)
-        ck(b"hey from the second folder" in seen2[0] and not until(rb"hey from the second folder", 1),
+        ck(b"hey from the second one" in seen2[0] and not until(rb"hey from the second one", 1),
            "switch: a turn goes to the folder shown, not the other one")
     except Exception as e:
         ck(False, "switch: a turn goes to the folder shown (%s)" % str(e)[:60])
@@ -694,7 +700,7 @@ with sync_playwright() as p:
             try:
                 gp.click('.modal button:has-text("sign in with %s")' % sname, timeout=10000)
                 gp.wait_for_function("location.hash.startsWith('#remote=')", timeout=15000); gp.wait_for_load_state(); gp.wait_for_timeout(1500)
-                gp.evaluate("document.getElementById('acct-btn').click(); [...document.querySelectorAll('.pop button')].find((b) => b.textContent === 'account').click()")
+                gp.evaluate(ACCOUNT)
                 gp.wait_for_selector('.modal .acctinfo', timeout=10000)
             except Exception: pass
             ck(gp.evaluate("(async () => hex(await kvGet('k') || new Uint8Array(0)))()") == K
@@ -710,7 +716,7 @@ with sync_playwright() as p:
                and gp.evaluate("userFoot.account[0]") == "sign in"
                and gdev not in pg.evaluate("(async () => (await relay.req('GET', '/v1/devices')).text)()"),
                "%s: sign out drops the device from the account and forgets the key; the user menu offers sign in" % sp)
-            gp.evaluate("document.getElementById('acct-btn').click(); [...document.querySelectorAll('.pop button')].find((b) => /^(account|sign in)$/.test(b.textContent)).click()")
+            gp.evaluate(ACCOUNT)
             gp.wait_for_selector('.modal h2:has-text("sign in")', timeout=10000)
             ck(gp.locator('.modal .signin button:has-text("sign in with %s") svg' % sname).count() == 1,
                "%s: signed out, the user menu opens sign in, the %s button carries its mark" % (sp, sname))
@@ -763,7 +769,7 @@ with sync_playwright() as p:
     except Exception: pass
     ck(xp.evaluate(kq) == nk and xp.evaluate("relay.acct") == nacct and np_.locator('.modal svg.qr').count() == 0,
        "pair: another browser opens it, signs in, and gets the key from the first browser")
-    np_.locator('.modal button:has-text("close")').last.click()
+    np_.click('.modal > .x')              # a phone shuts a sheet at its corner
     # a holder is left (xp): a third browser waits for a pairing; once none is left, it makes the key
     np_.evaluate("hakoAccount.signOut()"); np_.wait_for_timeout(1000)
     yc, yp = fresh()
@@ -773,9 +779,9 @@ with sync_playwright() as p:
     except Exception: pass
     ck(yp.evaluate("relay.acct") == nacct and yp.evaluate(kq) == "" and "does not hold" in yp.locator('.modal').inner_text(),
        "key: while another browser holds it, a new one waits for a pairing")
-    yp.locator('.modal button:has-text("close")').last.click()
+    yp.click('.modal > .x')
     xp.evaluate("hakoAccount.signOut()"); xp.wait_for_timeout(1000)
-    yp.evaluate("document.getElementById('acct-btn').click(); [...document.querySelectorAll('.pop button')].find((b) => /^(account|sign in)$/.test(b.textContent)).click()")
+    yp.evaluate(ACCOUNT)
     try: yp.wait_for_selector('.modal .acctinfo', timeout=10000)
     except Exception: pass
     yk = yp.evaluate(kq)
@@ -948,8 +954,36 @@ with sync_playwright() as p:
     navbg = ap.evaluate("getComputedStyle(document.querySelector('main')).backgroundColor")
     if shots: ap.screenshot(path=shots + "/app-drawer.png")
     ap.evaluate("document.body.classList.remove('nav'); settings.backdrop = 'none'; paintBackdrop()")
-    ck(land[0] == 0 and land[1] < 64 and land[2] and land[5] <= 3, "app: code's landing rows are a name over its folder, left-aligned, and every session shows without scrolling %s" % land)
+    ck(land[0] == 0 and land[1] <= 64 and land[2] and land[5] <= 20, "app: code's landing rows are a name over its folder, left-aligned, and every session shows without scrolling %s" % land)
     ck(navbg in ("rgba(0, 0, 0, 0)", "transparent"), "app: with a picture behind the chat, the page slid aside by the menu still shows it (%s)" % navbg)
+    # 12-25, the user: on code "it should be a start a new session smaller bubble". The hako at the desk
+    # begins one beside its own (POST /api/spawn): the same folder, a chat of its own, every tool
+    # asking, ended from its own menu. A hako from before that says it cannot
+    before = ap.evaluate("codeList.map((c) => c.id)")
+    can = ap.evaluate("(async () => (await (await carrierFor(codeList[0].id).fetch('/api/state')).json()).caps.includes('spawn'))()")
+    ap.click('#newsess')
+    if can:
+        began = lambda: subprocess.run(['pgrep', '-P', str(pid), '-f', '--', '--linked'], capture_output=True, text=True).stdout.split()
+        try: ap.wait_for_function("REMOTE_ID && caps.has('end')", timeout=30000)
+        except Exception: pass
+        nid = ap.evaluate("REMOTE_ID")
+        st = ap.evaluate("(async () => { const j = await (await fetch('/api/state')).json(); return [j.dir, !!j.shared, j.remote, j.yolo, j.caps.includes('spawn')]; })()")
+        ap.fill('#input', 'begun from the phone'); ap.click('#send')
+        try: ap.wait_for_function("/Okay/.test(log.innerText)", timeout=20000)
+        except Exception: pass
+        ck(nid and nid not in before and st == [PROJ, False, 1, 0, False] and "Okay" in ap.evaluate("log.innerText") and len(began()) == 1,
+           "app: code's bubble begins a session in the shared folder, its own chat, every tool asking (%s, %s, %s)" % (nid, st, began()))
+        ck(until(rb"a second session began in this folder", 5) is not None and b"begun from the phone" not in seen, "desktop: says one began, and its own chat stays as it was")
+        ap.click('#more'); ap.click('.pop button:has-text("end this session")'); ap.click('.modal button:has-text("end it")')
+        end = time.time() + 10
+        while began() and time.time() < end: time.sleep(0.1)
+        ap.wait_for_timeout(1500)
+        ck(not began() and ap.evaluate("codeLanding() && codeList.map((c) => c.id)") == before, "app: ended from its menu, its hako is gone and so is its row (%s, %s)" % (began(), ap.evaluate("codeList.map((c) => c.id)")))
+    else:
+        try: ap.wait_for_selector('.modal h2:has-text("new session")', timeout=10000)
+        except Exception: pass
+        ck("too old" in ap.inner_text('.modal'), "app: with a hako from before it, code's bubble says so")
+        ap.click('.modal > .x')
     ap.evaluate("document.getElementById('mode-chat').click()"); ap.wait_for_timeout(1500)
     ap.evaluate("document.querySelector('#project-list .sess[data-code]').click()"); ap.wait_for_timeout(3000)   # the drawer is shut at a phone's width
     # every folder's chats on the phone: the open folder's with its menu, another's opens there

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.7-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.7"/>
+  <img src="https://img.shields.io/badge/version-v0.2.8-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.8"/>
   <img src="https://img.shields.io/badge/license-GPL--3.0-ece7da?style=flat-square&labelColor=14130f" alt="GPL-3.0"/>
   <img src="https://img.shields.io/badge/UI-single%20file-ece7da?style=flat-square&labelColor=14130f" alt="single file UI"/>
   <img src="https://img.shields.io/badge/deps-none-ece7da?style=flat-square&labelColor=14130f" alt="no dependencies"/>
@@ -77,7 +77,7 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>No backend.</b><br/><sub>Static files and your own device. No database, no account, no telemetry, nothing proxied. A conversation, a key and a file never reach a server of ours; there isn't one.</sub></td>
+    <td width="33%" valign="top"><b>No backend.</b><br/><sub>Static files and your own device. No database, no account, no telemetry, nothing proxied. What you write, your key and the files the model opens go from your device to the provider you picked, never to a server of ours.</sub></td>
     <td width="33%" valign="top"><b>One agent, three shapes.</b><br/><sub>The same <code>hako.c</code> compiled natively and to WebAssembly. Hosted page, container, or <code>hako --serve</code>: same loop, same tools, same session format. Nothing reimplemented in JavaScript.</sub></td>
     <td width="33%" valign="top"><b>Every device you own.</b><br/><sub>Run it from the machine with your files and drive it from the couch, or open the page on a phone and let the agent run there. <code>--token</code> when it leaves the loopback.</sub></td>
   </tr>
@@ -155,11 +155,13 @@
   reads each new one. Only the device's own voices are used, so the text never leaves it.
 - **Your code sessions, from anywhere** *(invite beta)*. Run `:remote on` in a terminal hako
   and sign in at hako.mithraeum.studio on any device: the code view lists the sessions running on
-  your computers, one per shared folder, and opening one turns the page into that session.
+  your computers, and opening one turns the page into that session. From a phone, "new session"
+  begins another beside the one in your terminal, in the same folder; `:remote off` ends both.
   Every byte is sealed in the tab (Noise, by `hako.wasm`) and opened only by your computer; the
   relay in between routes ciphertext and keeps no chats. Details below.
-- **Works on a phone.** A tab bar where a thumb goes, a composer that holds + and the model with a
-  round send, touch targets, keyboard-aware layout, add-to-home-screen.
+- **Works on a phone.** No bars: a box to write in, which holds +, the model, the mode and send, with
+  chat, code and files as icons under it; every menu a page of its own; touch targets,
+  keyboard-aware layout, add-to-home-screen.
   Serve it from the machine you are sitting at and drive it from the couch, or open the hosted
   page and let the agent run on the phone itself. On a home screen it keeps the chats of your last
   eight code sessions, so one opens at once on the line you were reading, and is there to read
