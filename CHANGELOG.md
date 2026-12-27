@@ -4,6 +4,33 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built from the hako-code release `agent.pin` names) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
+## [v0.2.8] - 2026-12-27
+
+### changed
+- the phone's screens are new, and none has a bar. Small boxes stand at the corners (the menu, or the way back; what you have left of a plan; find and the chat's own menu), the chat fades out under them, and the box you write in stands at one place on the screens that have one, with +, the model, the mode and send in it. Under it, chat, code and files as three icons, a line under the open one and a dot on code when a session asks you something. The desktop is as it was
+- code on a phone is a list by computer: each session with its chat's name, the last thing said or the question it waits on, and whether it is working, asks you, or when it last spoke. Tap one to open it. In place of a box to write in there is one button, new session: the hako that shares a folder begins another beside its own, with a chat of its own and every tool asking (with hako v0.4.10). It ends from its own menu, with `:remote off` at the computer, or after two idle hours
+- every menu on a phone is a page of its own that comes up from the foot, with its name in large letters and one box to shut it: settings (one page, no tabs), the provider, the mode, usage, all chats, adding a device, your profile
+- models have a page of their own on a phone: what the provider you use offers, the ones on your machine, the ones to fetch, and a line for every other provider you are signed in to. Typing in its box finds one, or takes a name as typed. The names of providers are words now, with what each needs beside it
+- usage asks the provider by itself when what it has is older than ten minutes, says when each limit starts over, and when a provider says no, says why. With a key that has no plan to ask about it says that the numbers come with the next reply
+- adding a computer from a phone says what to do there, step by step, before the code to scan
+- files on a phone are a page: pictures of what was made lately, the folder under them, and a box to ask about a file or have one made
+- a picture you attach is shown small above what you write
+- the hako in the page is v0.4.10: in the chats that run there, and in the app, it makes, moves, copies and deletes files with simple commands of its own (`mkdir`, `mv`, `cp`, `rm`), where a file could not be renamed or deleted, and it finds your skills and your past chats (`:skills`, `:sessions`)
+- a first visit, and the question before a folder is opened, say what goes to the model's provider: what you write or attach, the chat so far, and the files hako opens to answer. They said your files never leave, while a model reads the ones it opens, and the first named a desktop app there is not
+
+### fixed
+- the page beside the open menu keeps its round corners with a picture or a pattern behind the chat too
+- code in a reply has the page's own type at every width: it came in the browser's Courier, too large
+- the greeting's mark stays with its words at every width: on an iPad held upright a longer greeting took two lines and left its mark at the far edge
+- a letter or a note in a folder of your computer opens as text on the phone: only pictures did, and the rest came up empty (with hako v0.4.10)
+- in the app hako sees a file that lies beside a very large folder. It asked the phone for all there is under a folder and got the first five thousand files, so one could be missing from a list and from a search, as the phone's disk had it. It asks for one folder at a time now, and is quicker
+- in the browser's own chats and in the app, a folder's list asks for names and sizes only. It read every file to learn how long it was, so a folder in iCloud was fetched whole
+- there, too, a file or a folder that could not be made, saved, moved or deleted says so, to you and to the model. Both were told it had worked
+- the phone app's folder code (`ios/`) writes a file that is not there yet. Every path to one was taken for a place outside the folder, so nothing new was ever saved. It moves and copies too, says why it could not, and the page runs up behind the clock
+- usage shows the numbers when they come, however long the provider takes. The page looked once, a moment after it asked, and what came later was not shown. And in the browser's own chats the answer of a command still at work goes to the chat: usage took it for its own
+- signing in to Nous in the browser's own chats, or in the app, names the page that hands out a key. Since v0.2.2 that line held the drawing of its logo, all of it
+- a question goes when its turn is over. After a stop the card asking to allow a call stood on, its buttons doing nothing, and so did the box for a key or a code. A box answered on one page stayed up on the others, and a second one could come over it when a line to a computer came back
+
 ## [v0.2.7] - 2026-12-22
 
 ### added

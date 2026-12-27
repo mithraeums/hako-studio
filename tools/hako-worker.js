@@ -42,7 +42,7 @@ async function boot(wasmUrl) {
 		/* Safari gives a private window no on-device storage, and says so as an
 		   "unknown transient" failure that tells nobody what to do. */
 		throw new Error('this browser gave the page no on-device storage (' + (e && e.name || e) +
-			'). A private window does that — open hako studio in a normal window.');
+			'). A private window does that. Open hako studio in a normal window.');
 	}
 	device.mkdirp(WORKSPACE);
 	storage = mountedStorage(device, null, null);
@@ -312,14 +312,15 @@ self.onmessage = async (ev) => {
 		if (msg.type === 'dirs') {
 			/* Synthesised from the mirror: OPFS has no readdir the C side can call,
 			   but the whole tree is already in memory here. */
-			const base = msg.path || workDir;
+			const base = msg.path || workDir, whole = storage.dir && storage.dir(base);
+			if (whole) { self.postMessage({ type: 'dirs', id: msg.id, path: base, dirs: whole.dirs || [], files: whole.files || [] }); return; }
 			const dirs = new Set(), files = [];
 			const under = (p) => p.startsWith(base === '/' ? '/' : base + '/');
 			for (const p of storage.list(base)) {
 				if (!under(p) || p.startsWith('/hako/')) continue;
 				const rest = p.slice(base === '/' ? 1 : base.length + 1);
 				const cut = rest.indexOf('/');
-				if (cut === -1) files.push({ name: rest, bytes: (storage.read(p) || '').length, mtime: storage.mtime ? storage.mtime(p) : 0 });
+				if (cut === -1) { const st = storage.stat(p) || {}; files.push({ name: rest, bytes: st.size || 0, mtime: st.mtime || (storage.mtime ? storage.mtime(p) : 0) }); }
 				else dirs.add(rest.slice(0, cut));
 			}
 			for (const d of storage.listDirs(base)) {
@@ -345,9 +346,9 @@ self.onmessage = async (ev) => {
 			return;
 		}
 		if (msg.type === 'mkdir') {
-			storage.mkdirp(msg.path);
+			const ok = storage.mkdirp(msg.path) === true;
 			await storage.flush();
-			self.postMessage({ type: 'open', id: msg.id, path: workDir });
+			self.postMessage({ type: 'open', id: msg.id, path: workDir, ok });
 			return;
 		}
 		if (msg.type === 'image') {
@@ -357,32 +358,33 @@ self.onmessage = async (ev) => {
 			const ext = { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }[msg.mime] || 'jpg';
 			const path = INBOX + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.' + ext;
 			storage.mkdirp(INBOX);
-			storage.write(path, new Uint8Array(msg.bytes), false);
-			self.postMessage({ type: 'ok', id: msg.id, path });
+			const ok = storage.write(path, new Uint8Array(msg.bytes), false) === true;
+			self.postMessage({ type: 'ok', id: msg.id, path: ok ? path : null });
 			return;
 		}
 		if (msg.type === 'file-read') {
-			const text = storage.read(msg.path);
-			self.postMessage({ type: 'ok', id: msg.id, text: typeof text === 'string' ? text : null });
+			const got = storage.read(msg.path), text = typeof got === 'string';
+			self.postMessage({ type: 'ok', id: msg.id, text: text ? got : null, bytes: !text && got ? got : null });
 			return;
 		}
 		if (msg.type === 'file-delete') {
 			/* A folder is a prefix here, so removing one means removing what is
-			   under it — there is no directory object to unlink. */
+			   under it — there is no directory object to unlink. A store answers true, or
+			   a number that says why not. */
 			const p = msg.path;
-			let n = 0;
-			for (const f of storage.list(p)) { storage.remove(f); n++; }
-			storage.remove(p);
+			let n = 0, ok = true;
+			for (const f of storage.list(p)) { if (storage.remove(f) === true) n++; else ok = false; }
+			if (storage.remove(p) !== true) ok = false;
 			if (n === 0) n = 1;
 			await storage.flush();
-			self.postMessage({ type: 'ok', id: msg.id, ok: true, removed: n });
+			self.postMessage({ type: 'ok', id: msg.id, ok, removed: ok ? n : 0 });
 			return;
 		}
 		if (msg.type === 'file-write') {
 			storage.mkdirp(msg.path.replace(/\/[^/]*$/, '') || '/');
-			storage.write(msg.path, msg.text, false);
+			const ok = storage.write(msg.path, msg.text, false) === true;
 			await storage.flush();
-			self.postMessage({ type: 'ok', id: msg.id, ok: true });
+			self.postMessage({ type: 'ok', id: msg.id, ok });
 			return;
 		}
 		if (msg.type === 'session-use') {

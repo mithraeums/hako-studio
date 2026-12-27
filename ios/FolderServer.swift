@@ -122,14 +122,22 @@ final class FolderServer {
 	/// Resolve a path from the agent against the chosen folder, refusing anything
 	/// that climbs out of it. The agent is not hostile, but a model writing a
 	/// path it invented should not be able to reach the rest of the device.
-	private func resolve(_ path: String) -> URL? {
-		guard let root else { return nil }
-		let rel = path.hasPrefix("/") ? String(path.dropFirst()) : path
-		let url = root.appendingPathComponent(rel).standardizedFileURL
-		let base = root.standardizedFileURL.path
-		guard url.path == base || url.path.hasPrefix(base + "/") else { return nil }
-		return url
+	/// By the path's own parts, never by asking the disk: standardizedFileURL drops a
+	/// leading /private only from a path that exists, and every folder on a phone is under
+	/// /private/var. So a file not there yet read as outside the folder, and no new file
+	/// was ever written (12-25).
+	static func inside(_ root: URL, _ path: String) -> URL? {
+		var parts: [Substring] = []
+		for p in path.split(separator: "/") where p != "." {
+			if p != ".." { parts.append(p) } else if parts.popLast() == nil { return nil }
+		}
+		return parts.isEmpty ? root : root.appendingPathComponent(parts.joined(separator: "/"))
 	}
+
+	private func resolve(_ path: String) -> URL? { root.flatMap { Self.inside($0, path) } }
+
+	/// The same file is /var/... from one call and /private/var/... from the next.
+	private static func plain(_ u: URL) -> String { u.path.hasPrefix("/private/") ? String(u.path.dropFirst(8)) : u.path }
 
 	private func handleFS(_ conn: NWConnection, method: String, op: String,
 	                      query: [String: String], body: Data) {
@@ -153,8 +161,15 @@ final class FolderServer {
 		case "write":
 			guard let u = resolve(query["path"] ?? "") else { return send(conn, 403, "text/plain", Data()) }
 			try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-			Self.write(u, body, append: query["append"] == "1")
-			return sendJSON(conn, "{\"ok\":true}")
+			// a write that did not land is said, or hako tells the model the file is there (12-25)
+			return done(conn, Self.write(u, body, append: query["append"] == "1"))
+
+		// as they are, whatever is in them: a picture or a song is not text to be read and written back
+		case "move", "copy":
+			guard let u = resolve(query["path"] ?? ""), let to = resolve(query["to"] ?? ""), u != root, to != root else {
+				return send(conn, 403, "text/plain", Data())
+			}
+			return done(conn, Self.move(u, to, copy: op == "copy"))
 
 		case "stat":
 			guard let u = resolve(query["path"] ?? "") else { return send(conn, 404, "text/plain", Data()) }
@@ -172,13 +187,40 @@ final class FolderServer {
 
 		case "mkdirp":
 			guard let u = resolve(query["path"] ?? "") else { return send(conn, 403, "text/plain", Data()) }
-			try? fm.createDirectory(at: u, withIntermediateDirectories: true)
-			return sendJSON(conn, "{\"ok\":true}")
+			do { try fm.createDirectory(at: u, withIntermediateDirectories: true) } catch { return done(conn, error) }
+			return done(conn, nil)
 
 		case "remove":
-			guard let u = resolve(query["path"] ?? "") else { return send(conn, 403, "text/plain", Data()) }
-			try? fm.removeItem(at: u)
-			return sendJSON(conn, "{\"ok\":true}")
+			guard let u = resolve(query["path"] ?? ""), u != root else { return send(conn, 403, "text/plain", Data()) }
+			// hako itself takes a folder only when nothing is in it, hidden or not. The page's own
+			// delete, which asks first, takes it with all in it
+			if query["empty"] == "1", let all = try? fm.contentsOfDirectory(atPath: u.path), !all.isEmpty {
+				return send(conn, 409, "text/plain; charset=utf-8", Data("the folder is not empty".utf8))
+			}
+			do { try fm.removeItem(at: u) } catch { return done(conn, fm.fileExists(atPath: u.path) ? error : nil) }
+			return done(conn, nil)
+
+		// one level, each file's size and time with it: the page's list of a folder. It asked for
+		// every file's bytes to learn how many there were, and so brought every one down from
+		// iCloud (12-26). "away": not on this phone yet, so nobody opens it just to show it small
+		case "dir":
+			// hako's own list needs the names alone, and a file's state in iCloud is slow to ask for
+			let want: Set<URLResourceKey> = query["names"] == "1" ? [.isDirectoryKey]
+				: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .ubiquitousItemDownloadingStatusKey]
+			guard let u = resolve(query["path"] ?? "/"),
+			      let all = try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: Array(want), options: [.skipsHiddenFiles]) else {
+				return send(conn, 404, "text/plain", Data())
+			}
+			var files: [[String: Any]] = [], dirs: [String] = []
+			for f in all.prefix(5000) {
+				let v = try? f.resourceValues(forKeys: want)
+				if v?.isDirectory == true { dirs.append(f.lastPathComponent); continue }
+				var row: [String: Any] = ["name": f.lastPathComponent, "bytes": v?.fileSize ?? 0,
+				                          "mtime": Int(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)]
+				if let st = v?.ubiquitousItemDownloadingStatus, st == .notDownloaded { row["away"] = true }
+				files.append(row)
+			}
+			return send(conn, 200, "application/json", (try? JSONSerialization.data(withJSONObject: ["files": files, "dirs": dirs])) ?? Data())
 
 		case "list", "listdirs":
 			let dirsOnly = (op == "listdirs")
@@ -190,8 +232,7 @@ final class FolderServer {
 					let isDir = (try? u.resourceValues(forKeys: want))?.isDirectory ?? false
 					if isDir != dirsOnly { continue }
 					if u.lastPathComponent.hasPrefix(".") { e.skipDescendants(); continue }
-					let full = u.standardizedFileURL.path
-					let rootPath = root.standardizedFileURL.path
+					let full = Self.plain(u), rootPath = Self.plain(root.standardizedFileURL)      // a//b is a/b
 					// from the folder's own top: the page puts the folder's name before it. Named here
 					// too, everything in Downloads read as Downloads/Downloads/..., and the files
 					// sheet and the agent saw one folder that is not there (12-22, on the phone)
@@ -199,8 +240,8 @@ final class FolderServer {
 					if out.count > 5000 { break }
 				}
 			}
-			let items = out.map { "\"\($0.replacingOccurrences(of: "\"", with: "\\\""))\"" }.joined(separator: ",")
-			return sendJSON(conn, "{\"\(dirsOnly ? "dirs" : "files")\":[\(items)]}")
+			let list = (try? JSONSerialization.data(withJSONObject: [dirsOnly ? "dirs" : "files": out])) ?? Data()
+			return send(conn, 200, "application/json", list)
 
 		default:
 			return send(conn, 404, "text/plain", Data())
@@ -234,19 +275,61 @@ final class FolderServer {
 		return out
 	}
 
-	static func write(_ url: URL, _ body: Data, append: Bool) {
+	/// What a change to the folder answers: ok, or why not. The status says which kind it was
+	/// (403 not allowed, 404 gone, 409 already there, 507 no room, 500 anything else), the body
+	/// says it in words.
+	private func done(_ conn: NWConnection, _ why: Error?) {
+		guard let why = why as NSError? else { return sendJSON(conn, "{\"ok\":true}") }
+		let st: Int
+		switch (why.domain, why.code) {
+		case (NSCocoaErrorDomain, NSFileWriteNoPermissionError), (NSCocoaErrorDomain, NSFileWriteVolumeReadOnlyError),
+		     (NSCocoaErrorDomain, NSFileReadNoPermissionError): st = 403
+		case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError): st = 507
+		case (NSCocoaErrorDomain, NSFileWriteFileExistsError): st = 409
+		case (NSCocoaErrorDomain, NSFileNoSuchFileError), (NSCocoaErrorDomain, NSFileReadNoSuchFileError): st = 404
+		default: st = 500
+		}
+		send(conn, st, "text/plain; charset=utf-8", Data(why.localizedDescription.utf8))
+	}
+
+	/// Moved or copied by the phone itself, both ends told to whoever syncs the folder. A
+	/// file already there is never replaced.
+	static func move(_ from: URL, _ to: URL, copy: Bool) -> Error? {
+		if copy { materialize(from) }
+		var err: NSError?
+		var why: Error?
+		let c = NSFileCoordinator()
+		c.coordinate(writingItemAt: from, options: copy ? [] : .forMoving, writingItemAt: to, options: .forReplacing, error: &err) { a, b in
+			do {
+				try FileManager.default.createDirectory(at: b.deletingLastPathComponent(), withIntermediateDirectories: true)
+				if copy { try FileManager.default.copyItem(at: a, to: b) } else {
+					try FileManager.default.moveItem(at: a, to: b)
+					c.item(at: a, didMoveTo: b)
+				}
+			} catch { why = error }
+		}
+		return why ?? err
+	}
+
+	/// nil, or why nothing was written: the folder's owner refused it, no space, no access.
+	static func write(_ url: URL, _ body: Data, append: Bool) -> Error? {
 		if append { materialize(url) }
 		var err: NSError?
+		var why: Error?
 		NSFileCoordinator().coordinate(writingItemAt: url,
 		                               options: append ? [] : .forReplacing, error: &err) { u in
-			if append, let h = try? FileHandle(forWritingTo: u) {
-				defer { try? h.close() }
-				_ = try? h.seekToEnd()
-				try? h.write(contentsOf: body)
-			} else {
-				try? body.write(to: u, options: .atomic)
-			}
+			do {
+				if append, FileManager.default.fileExists(atPath: u.path) {
+					let h = try FileHandle(forWritingTo: u)
+					defer { try? h.close() }
+					_ = try h.seekToEnd()
+					try h.write(contentsOf: body)
+				} else {
+					try body.write(to: u, options: .atomic)
+				}
+			} catch { why = error }
 		}
+		return why ?? err
 	}
 
 	// MARK: - replies

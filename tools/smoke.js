@@ -23,6 +23,8 @@ const mkEl = (id) => ({
 	setAttribute(){}, getAttribute(){ return null; }, removeAttribute(){}, closest(){ return null; },
 	setSelectionRange(){}, content: { firstChild: { id: 'tpl' } }, innerHTML: '',
 	getBoundingClientRect(){ return { top: 0, bottom: 0, left: 0, right: 0 }; }, parentNode: null,
+	firstElementChild: { textContent: '', classList: { add(){}, remove(){}, toggle(){} } }, lastElementChild: { textContent: '', classList: { add(){}, remove(){}, toggle(){} } },
+	lastChild: { textContent: '' },
 });
 const els = new Map(ids.map(i => [i, mkEl(i)]));
 const body = mkEl('body'); body.parentNode = body;
@@ -63,6 +65,13 @@ if (!failed) {
 if (!failed && listeners.size < 5) {
 	console.log('smoke: FAIL — only ' + listeners.size + ' handlers bound');
 	failed = 1;
+}
+/* The words people read do without the long dash. Written as a code it hides from a search:
+   a look by eye found seven, there were fifteen (12-26). */
+for (const [name, text] of [['the page', html], ...['hako-worker.js', 'hako-glue.js'].map((f) => [f, fs.readFileSync(__dirname + '/' + f, 'utf8')])]) {
+	const said = text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '').split('\n')
+		.filter((l) => /\u2014|\\u2014|&mdash;/.test(l.replace(/(^|\s)\/\/\s.*$/, '')));
+	for (const l of said) { console.log('smoke: FAIL: a long dash in ' + name + ': ' + l.trim().slice(0, 120)); failed = 1; }
 }
 console.log(failed ? 'smoke: FAIL' : 'smoke: ok (' + listeners.size + ' handlers bound)');
 process.exit(failed);

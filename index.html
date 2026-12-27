@@ -10,12 +10,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mithraeum">
 <meta property="og:url" content="https://hako.mithraeum.studio/">
-<meta property="og:title" content="hako studio — the agent, in your browser tab">
-<meta property="og:description" content="No account, no backend, no install. Your key goes straight to the provider; your work stays on your device.">
+<meta property="og:title" content="hako studio, the agent in your browser tab">
+<meta property="og:description" content="No account, no backend, no install. Your key goes straight to the provider; your chats are kept on your device.">
 <meta property="og:image" content="https://hako.mithraeum.studio/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="スタジオ · hako studio, the agent in your browser tab — beside a screenshot of a session">
+<meta property="og:image:alt" content="スタジオ · hako studio, the agent in your browser tab, beside a screenshot of a session">
 <meta name="twitter:card" content="summary_large_image">
 <!-- Added to the home screen, this runs chromeless — which is the point: the
      phone is meant to be a real client, not a page you visit. -->
@@ -276,6 +276,7 @@
 	.usage.text { width: auto; height: auto; padding: .05rem .25rem; font-size: 11px; color: var(--dim); }
 	@media (prefers-reduced-motion: reduce) { .usage .fill { transition: none; } }
 	.lim { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .35rem .7rem; align-items: center; font-size: 13px; }
+	.lw, .lim .pc b { display: contents; }
 	.lim .nm { color: var(--bone); }
 	.lim .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
 	.lim .bar i { display: block; height: 100%; background: var(--bone); border-radius: 99px; }
@@ -329,6 +330,7 @@
 	.md code { background: var(--panel); border-radius: 4px; padding: .05em .3em; }
 	.md pre { white-space: pre; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .75rem; }
 	.md pre code { background: none; padding: 0; }
+	.md code, .md pre { font-family: var(--mono); }      /* else the browser's own, Courier on a Mac or a phone */
 	.md blockquote { border-left: 2px solid var(--line-2); padding-left: .75rem; color: var(--dim); }
 	.md hr { border: 0; border-top: 1px solid var(--line); margin: .9rem 0; }
 	.md table { border-collapse: collapse; display: block; overflow-x: auto; }
@@ -624,7 +626,9 @@
 		width: 100%; max-width: calc(var(--col) + 1.8rem); margin: 0 auto; padding: 1.1rem 1.15rem 1rem;
 	}
 	.greet {
-		display: flex; align-items: center; justify-content: center; gap: .65rem; text-align: center;
+		/* wraps: words that do not fit beside the mark go under it. They took two lines in a box as
+		   wide as the page, with the mark at the far left of it (12-23, an iPad held upright) */
+		display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem .65rem; text-align: center;
 		font-family: var(--serif); font-size: clamp(25px, 4vw, 36px); line-height: 1.2; letter-spacing: -.005em;
 		color: var(--bone); text-wrap: balance;
 	}
@@ -699,6 +703,8 @@
 		border: 1px solid var(--line-2); border-radius: 6px; padding: .4rem .5rem;
 	}
 	.modal input:focus { outline: none; border-color: var(--gold); }
+	.inw { padding: .35rem .55rem; }      /* a sheet's field in its list */
+	.ftext { padding: .3rem .55rem; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); }
 	.opt {
 		display: block; width: 100%; text-align: left; border: 1px solid transparent;
 		background: transparent; color: var(--bone); font: inherit; padding: .4rem .55rem;
@@ -805,29 +811,11 @@
 		aside { transition: margin-left .18s ease, visibility 0s; }
 		body.side-off aside { margin-left: calc(-1 * var(--sidebar) - 1px); visibility: hidden; transition: margin-left .18s ease, visibility 0s .18s; }
 	}
-	.tabbar { display: none; }
+	.tabbar, .pgname, .pg, .where, .chooser .host, .st, .back, #more, .tsub, .cmode, .ctarget, .pgfind, .morerows, .newsess { display: none; }
+	.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	.names { display: contents; }
 	/* a phone: the menu is a drawer over the page */
 	@media (max-width: 720px) {
-		/* the bar along the bottom: it takes the home-bar inset, so the composer above it does not */
-		.tabbar {
-			display: flex; flex: none; gap: .15rem; border-top: 1px solid var(--line); background: var(--bg);
-			padding: .2rem max(.35rem, env(safe-area-inset-right)) max(.25rem, env(safe-area-inset-bottom)) max(.35rem, env(safe-area-inset-left));
-		}
-		.tabbar button {
-			flex: 1 1 0; min-width: 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-			border: 0; border-radius: 10px; background: none; color: var(--dim); padding: .25rem 0 .1rem;
-			font-size: 10.5px; letter-spacing: .05em; line-height: 1;
-		}
-		.tabbar button[hidden] { display: none; }
-		.tabbar svg.i { width: 22px; height: 22px; }
-		.tabbar .avatar { width: 22px; height: 22px; font-size: 11px; }
-		.tabbar button.on, body.nav #tab-recents { color: var(--bone); }
-		.tabbar button.on svg.i { stroke-width: 2; }
-		.tabbar button:active { background: var(--panel); }
-		body:not(.kb) form { padding-bottom: .4rem; }
-		body.kb .tabbar { display: none; }      /* the keyboard is up: the composer sits on it alone */
-		/* the bar along the bottom has chat and code: the menu does not say it twice (12-10, the user) */
-		aside .modes { display: none !important; }
 		aside {
 			position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px);
 			transform: translateX(-100%); transition: transform .18s ease, visibility 0s .18s; visibility: hidden;
@@ -848,9 +836,6 @@
 		.cmd .c { display: none; }
 		/* Under 16px, iOS zooms the page on focus and never zooms back. */
 		textarea, .modal input, .searchbox input { font-size: 16px; }
-		.modal { width: 100%; max-height: min(88dvh, 100%); }
-		.scrim { padding: .5rem; align-items: flex-end; }
-		body:not(.kb) .modal .foot { padding-bottom: max(.5rem, calc(env(safe-area-inset-bottom) - .4rem)); }      /* its buttons clear of the home bar */
 		body.kb .pills { display: none; }
 		/* the box on a phone: + and the model at the left, send a round arrow at the right,
 		   lifted off the chat; the pill row under it keeps the folder, hakos and mode */
@@ -862,7 +847,6 @@
 			border: 0; border-radius: 15px; background: none; color: var(--dim); font-size: 13px; white-space: nowrap;
 		}
 		.cmodel .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the name in a box of its own: the chip's tap band is outside it */
-		.cmodel:not([hidden])::after { content: '\2304'; margin-left: .3rem; font-size: 11px; position: relative; top: -2px; }
 		.cmodel:active { background: var(--panel-2); }
 		.pills .p-model { display: none; }
 		#send {
@@ -881,110 +865,359 @@
 		body.kb.landing .greet svg { display: none; }
 		.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	}
-	/* header's right side: one group (a pill of its own on a phone) */
+	/* header's right side: one group (a box of its own on a phone) */
 	.hend { display: contents; }
-	/* A phone, the way apps feel there: the header is words and marks on the page's own ground,
-	   the chat fading out under it; the composer is a raised surface, the bar along the bottom
-	   a pill of its own, and the menu pushes the page aside instead of covering it. The header
-	   had a pill each for the menu, the name and the marks, and the last ran off the screen
-	   (12-22, the user: "I'm wondering if we even need pills in some spots") */
+	header .burger svg.thumb { display: none; }
+	/* A phone (12-24, the user: Claude's approach to each screen in hako's own look, for the phone
+	   only, and no bars). hako means box: what a thumb takes is a small box. The frame stands still
+	   on every screen: a box at each upper corner, the box you write in, and three icons under it
+	   on the page's own ground. Everything else runs under it and fades out by itself, a mask:
+	   a fade painted in the page's color shows as a band on the paper's grain */
 	@media (max-width: 720px) {
+		body {
+			--top: calc(env(safe-area-inset-top) + .5rem); --foot: max(.35rem, env(safe-area-inset-bottom)); --navw: min(86vw, 364px);
+			--rim: color-mix(in srgb, var(--bone) 11%, transparent); --soft: color-mix(in srgb, var(--bone) 8%, transparent);
+			--i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+			--i-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5.5M6 11.2l6-6 6 6'/%3E%3C/svg%3E");
+			--i-in: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+			--i-yes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 9.5 17 19 7.5'/%3E%3C/svg%3E");
+			--gl: max(18px, env(safe-area-inset-left)); --gr: max(18px, env(safe-area-inset-right));
+		}
+		body.app { --top: calc(env(safe-area-inset-top) + 26px); }     /* iOS 26 blurs a band below the status bar there */
 		main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
-		header {
-			position: absolute; top: 0; left: 0; right: 0; z-index: 6; gap: .55rem; min-height: 0;
-			padding-bottom: 1.1rem; pointer-events: none;
-			/* solid behind the words, so the chat never reads through between them, then a short fade */
-			background: linear-gradient(var(--bg) calc(100% - 1.5rem), color-mix(in srgb, var(--bg) 60%, transparent) calc(100% - .7rem), transparent);
-			-webkit-backdrop-filter: none; backdrop-filter: none;
+
+		/* ---- the upper corners ---- */
+		header, body.app header {
+			position: absolute; top: var(--top); left: var(--gl); right: var(--gr); z-index: 6; height: 44px; min-height: 0; padding: 0; gap: 12px;
+			background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
 		}
 		header > * { pointer-events: auto; }
-		header { gap: .3rem; }
-		header .burger { width: 42px; height: 42px; color: var(--bone); }
-		header .burger svg.i { width: 20px; height: 20px; }
-		header .hmark { padding: 0 .35rem; }
-		header:has(.title:not(:empty)) .hmark { display: none; }
-		header .title:not(:empty) { flex: 0 1 auto; display: block; height: 42px; line-height: 42px; padding: 0; font-size: 17px; }
-		/* the name gives way to the marks, never the other way round: they are the ones that ran off */
-		header .hend { display: inline-flex; align-items: center; gap: .55rem; flex: none; max-width: 62%; height: 42px; padding: 0 .3rem 0 .5rem; }
-		header .hend .meta { max-width: none; min-width: 0; }
-		header .findbtn { width: 30px; height: 30px; color: var(--dim); }
-		header .findbtn svg.i { width: 18px; height: 18px; }
-		/* all of code is remote here, and how many screens or turns is a desk's business */
-		header .ind .on, header .presence .dev, header .meta.turns { display: none; }
-		header .presence:not(:has(.av)), header .dot.on { display: none; }
-		header .hend:has(.meta:not(.turns):not(:empty)) .ind { display: none; }      /* a word on the connection comes before a new version */
-		header .findbar { height: 42px; padding: 0 .35rem 0 .65rem; border-radius: 21px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+		header .hmark, header .spacer, header .findbtn, header .dot, header .meta, header .ind, header .presence .dev { display: none !important; }
+		header .burger, header .back, header .hend {
+			flex: none; height: 44px; min-width: 44px; border: 0; border-radius: 15px; color: var(--bone);
+			background: color-mix(in srgb, var(--panel-2) 88%, transparent); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14);
+		}
+		header .burger, header .back { width: 44px; }
+		header .burger svg.desk { display: none; }
+		header .burger svg.thumb { display: block; }
+		header .ib svg.i { width: 21px; height: 21px; stroke-width: 1.8; }
+		header .back { display: none; }
+		body.inchat:not(.filespg) header .back { display: inline-flex; }
+		body.inchat:not(.filespg) header .burger { display: none; }
+		header .names { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+		header .title { font: 500 17.5px/1.15 var(--serif); color: var(--bone); padding: 0; }
+		header .title:empty, header .tsub:empty, body:not(.inchat) header .title, body.filespg header .title { display: none; }
+		header .tsub { display: block; font: 12.5px/1.2 var(--sans); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		header .hend { display: none; align-items: center; justify-content: center; }
+		body.inchat header .hend, body.codeland header .hend, body.filespg header .hend { display: inline-flex; }
+		header .hend .ib { width: 44px; height: 44px; }
+		header .usage { width: 28px; height: 28px; min-height: 0; margin: 0 0 0 9px; }
+		header .usage svg { width: 28px; height: 28px; }
+		header .usage .n { font: 600 10px/1 var(--sans); display: grid; }
+		header .usage.text { width: auto; margin: 0 0 0 12px; font: 12px/28px var(--sans); }
+		header .presence { padding-left: 9px; }
+		header .presence:not(:has(.av)) { display: none; }
+		body.inchat:not(.filespg) header #more { display: inline-flex; }
+		body.codeland header .pgfind, body.filespg header .pgfind { display: inline-flex; }
+		body.codeland header :is(.usage, .presence, #more), body.filespg header :is(.usage, .presence, #more) { display: none; }
+		header .findbar { height: 44px; padding: 0 .35rem 0 .7rem; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14); }
 		header .findbar input { font-size: 16px; }   /* under 16 px iOS zooms the page on focus */
-		#log { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
-		body.app #log { padding-top: calc(env(safe-area-inset-top) + 26px + 64px); }
-		body.landing .hello { padding-top: calc(max(.45rem, env(safe-area-inset-top)) + 64px); }
+		header.finding > :is(.burger, .back) { display: none !important; }
 
-		/* the composer: a filled, raised block, no outline; the model a chip, send a bigger circle */
-		.cbox { border-color: transparent; background: var(--panel-2); border-radius: 26px; box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 1px 3px rgba(0,0,0,.12); }
-		.cbox:focus-within { border-color: transparent; box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 0 0 1px var(--line-2); }
-		textarea { padding: .85rem 1.05rem .15rem; }
-		.crow { padding: .3rem .5rem .5rem; gap: .35rem; }
-		/* back to the newest: at the end of the row under the box, where it covers no words */
-		body:not(.landing) .pills { padding-right: 46px; }
-		.tobottom { width: 32px; height: 32px; top: auto; bottom: .45rem; right: calc(max(.6rem, env(safe-area-inset-right)) + .6rem); box-shadow: none; }
-		.attach { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line-2); font-size: 20px; }
-		.cmodel:not([hidden]) { height: 36px; padding: 0 .4rem; color: var(--bone); }
-		#send { width: 40px; height: 40px; }
-
-		/* the bar along the bottom: a pill, off the edges, the open tab filled */
-		.tabbar {
-			margin: 0 max(.75rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
-			padding: .3rem; border: 0; border-radius: 30px; background: var(--panel);
-			box-shadow: 0 6px 24px rgba(0,0,0,.2), 0 0 0 1px var(--line);
+		/* ---- what runs under the corners ---- */
+		#log {
+			padding: calc(var(--top) + 66px) var(--gr) 26px var(--gl); scrollbar-width: none;
+			--m: linear-gradient(transparent calc(var(--top) + 41px), rgba(0,0,0,.08) calc(var(--top) + 48px), rgba(0,0,0,.42) calc(var(--top) + 62px), #000 calc(var(--top) + 83px), #000 calc(100% - 30px), transparent);
 		}
-		.tabbar button { min-height: 52px; border-radius: 24px; }
-		.tabbar button.on, body.nav #tab-recents { background: var(--panel-2); }
+		/* a chat's first line starts below the fade; its padding is the room */
+		#log > :first-child { margin-top: 18px; }
+		body.landing .hello, .pg {
+			--m: linear-gradient(transparent calc(var(--top) + 37px), rgba(0,0,0,.4) calc(var(--top) + 48px), #000 calc(var(--top) + 61px), #000 calc(100% - 30px), transparent);
+			scrollbar-width: none;
+		}
+		#log, body.codeland .hello, .pg { -webkit-mask-image: var(--m); mask-image: var(--m); }
+		#log::-webkit-scrollbar, .hello::-webkit-scrollbar, .pg::-webkit-scrollbar, .made::-webkit-scrollbar { display: none; }
 
-		/* the menu pushes the page aside, the page a card with a rounded edge */
-		aside { width: min(82vw, 320px); background: var(--bg); border-right: 0; }
+		/* ---- the box you write in: one place on every screen ---- */
+		form, body.landing:not(.kb) form { padding: 0 max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+		body.kb form { padding: 0 8px 8px; }
+		.cbox, .cbox:focus-within { min-height: 102px; border-color: transparent; border-radius: 26px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 8px 28px rgba(0,0,0,.2); }
+		textarea { font-size: 17px; padding: 15px 18px 2px; min-height: 46px; }
+		textarea::placeholder, input::placeholder { color: var(--dim); }
+		.crow { margin-top: auto; padding: 6px 10px 10px; gap: 4px; }
+		.crow .grow { min-width: 44px; }      /* the way back to the newest stands here */
+		.attach { width: 36px; height: 36px; border: 0; border-radius: 12px; background: var(--soft); color: var(--bone); font-size: 0; }
+		.attach::before { content: ''; display: block; width: 19px; height: 19px; margin: auto; background: currentColor; -webkit-mask: var(--i-plus) center / contain no-repeat; mask: var(--i-plus) center / contain no-repeat; }
+		.cmodel:not([hidden]), .cmode:not([hidden]), .ctarget:not([hidden]) {
+			position: relative; display: inline-flex; align-items: center; gap: 5px; height: 36px; min-height: 0; min-width: 44px; flex: 0 1 auto; padding: 0 8px;
+			border: 0; border-radius: 12px; background: none; color: var(--bone); font: 15px/1.2 var(--sans); white-space: nowrap;
+		}
+		.cmode:not([hidden]) { color: var(--dim); flex: none; }
+		.cmode svg.i, .ctarget svg.i { width: 16px; height: 16px; flex: none; color: var(--dim); }
+		.cmode::after, .ctarget::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+		.ctarget span { overflow: hidden; text-overflow: ellipsis; }
+		#send { width: 38px; height: 36px; border: 0; border-radius: 12px; }
+		#send::before { content: ''; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--i-up) center / contain no-repeat; mask: var(--i-up) center / contain no-repeat; }
+		#send[data-act="stop"]::before, #send[data-act="queue"]::before, #send[data-act="wait"]::before { -webkit-mask: none; mask: none; }
+		#send[data-act="queue"]::before, #send[data-act="wait"]::before { width: auto; height: auto; background: none; }
+		#send.idle { background: var(--soft); color: var(--dim); }
+		.pills { display: none; }      /* the folder, model and mode are in the box, and under a chat's name */
+		.tobottom { width: 36px; height: 36px; top: auto; bottom: 16px; right: calc(max(16px, env(safe-area-inset-right)) + 57px); border: 0; border-radius: 12px; background: var(--soft); box-shadow: none; }
+		body.kb .tobottom { bottom: 18px; right: 65px; }
+		.tray, .queued { padding: 12px 12px 0; }
+		.tray { flex-wrap: nowrap; gap: 9px; overflow-x: auto; scrollbar-width: none; }
+		.tray .chip { position: relative; flex: none; width: 126px; height: 76px; padding: 11px 12px; border: 0; border-radius: 15px; box-shadow: inset 0 0 0 1px var(--rim); font: 14px/1.3 var(--sans); flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; }
+		.tray .chip .nm { max-width: 100%; }
+		.tray .chip .sz { font-size: 12px; color: var(--dim); }
+		.tray .chip.pic { width: 76px; padding: 0; background: var(--bg) center / cover no-repeat; }
+		.tray .chip.pic .nm { display: none; }
+		.tray .chip .rm { position: absolute; right: 5px; top: 5px; width: 21px; height: 21px; min-height: 0; padding: 0; border-radius: 8px; background: var(--bone); color: var(--ink); font: 600 15px/21px var(--sans); }
+		.tray .chip .rm::after { content: ''; position: absolute; right: -5px; top: -5px; width: 44px; height: 44px; }
+
+		/* ---- the three places, where a bar was ---- */
+		.tabbar { display: flex; flex: none; justify-content: center; gap: 18px; height: calc(46px + var(--foot)); padding: 1px 0 var(--foot); }
+		body.kb .tabbar { display: none; }
+		.tabbar button { position: relative; width: 64px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; }
+		.tabbar button[hidden] { display: none; }
+		.tabbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+		.tabbar button.on { color: var(--bone); }
+		.tabbar button.on svg.i { stroke-width: 2; }
+		.tabbar button.on::before { content: ''; position: absolute; left: 50%; bottom: 3px; width: 20px; height: 1.5px; margin-left: -10px; border-radius: 1px; background: var(--bone); }
+		.tabbar button.asks::after { content: ''; position: absolute; left: calc(50% + 13px); top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--bone); }
+
+		/* ---- the greeting ---- */
+		body.landing .hello { justify-content: center; padding: var(--top) 1.6rem 0; }
+		body.landing .below { display: none; }        /* files has them */
+		.greet { font-size: 28px; line-height: 1.22; flex-direction: column; gap: .8rem; }
+		.greet svg { width: 46px; height: 46px; }
+		body.kb.landing .hello { padding-bottom: .8rem; }
+		body.kb.landing .greet svg { display: none; }
+		.where { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: 14.5px/1.3 var(--sans); color: var(--dim); }
+		.where:empty { display: none; }
+		.where svg.i { width: 14px; height: 14px; }
+
+		/* ---- code and files: rows under a name set large ---- */
+		body.codeland .greet, body.codeland .hello > .sub, body.codeland .hello > .where { display: none; }
+		body.codeland .hello, .pg { overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--top) + 62px) 0 34px; }
+		body.codeland .hello { display: block; }
+		body.codeland .pgname, .pg .pgname { display: block; font: 400 35px/1.1 var(--serif); letter-spacing: -.012em; margin: 0 22px; color: var(--bone); }
+		body.filespg :is(#log, .hello, .below, .chooser) { display: none !important; }
+		body.filespg .pg { display: block; flex: 1 1 0; min-height: 0; }
+		.pg .where { margin: 0 22px; min-height: 40px; }
+		.pgq { display: block; width: calc(100% - 44px); margin: 12px 22px 0; height: 44px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16px/1.3 var(--sans); outline: 0; }
+		.chooser .host, .pg .label, aside .label { display: block; font: 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0; padding: 26px 22px 7px; }
+		.chooser { width: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+		.chooser .note { padding: 26px 22px 0; font: 15px/1.45 var(--sans); }
+		.chooser .pick, .row1 { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 10px 22px; border: 0; border-radius: 0; background: none; text-align: left; font: 17px/1.3 var(--sans); color: var(--bone); }
+		.chooser .pick[data-code] svg.i, .chooser .hst { display: none; }
+		.chooser .pick .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+		.chooser .pick .nm, .row1 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.chooser .pick .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
+		.chooser .st, .row1 .st { display: inline; flex: none; font: 14px/1.3 var(--sans); color: var(--dim); }
+		.chooser .pick[data-att="ask"] .st { color: var(--bone); font-weight: 600; }
+		.chooser .pick[data-att="ask"] .sub { color: color-mix(in srgb, var(--bone) 80%, var(--dim)); }
+		.chooser .pick[data-code]::after { content: none; }
+		.chooser .pick.add { margin-top: 16px; color: var(--dim); }
+		.row1 .nm { flex: 1; min-width: 0; }
+		.row1 svg.i { width: 21px; height: 21px; flex: none; color: var(--dim); }
+		.pg .note { padding: 8px 22px; font: 15px/1.45 var(--sans); color: var(--dim); }
+		.made { display: flex; gap: 12px; padding: 7px 22px 2px; overflow-x: auto; scrollbar-width: none; }
+		.made[hidden] { display: none; }
+		.mc { flex: none; width: 164px; padding: 0; border: 0; background: none; text-align: left; font: 15px/1.3 var(--sans); color: var(--bone); }
+		.mc .pv { display: block; height: 176px; border-radius: 16px; background: var(--panel-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--rim); overflow: hidden; padding: 14px 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.45 var(--sans); color: var(--dim); }
+		.mc .pv.code { font-family: var(--mono); font-size: 9.5px; }
+		.mc .pv.draw { background-size: contain; background-origin: content-box; padding: 12px; }
+		.mc .pv svg.i { width: 34px; height: 34px; margin: 57px auto 0; display: block; stroke-width: 1.2; }
+		.mc .nm { display: block; margin-top: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.mc .s { font-size: 13px; color: var(--dim); }
+
+		/* ---- the menu: the page steps aside, a card with round corners ---- */
+		aside, body.app aside {
+			width: var(--navw); inset: auto auto auto 0; top: var(--vt, 0); height: var(--vh, 100dvh); padding: var(--top) 0 var(--foot); background: var(--bg); border-right: 0;
+			display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 10px;
+		}
 		body.nav aside { box-shadow: none; }
-		body.nav main { transform: translateX(min(82vw, 320px)); border-radius: 26px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line), -12px 0 40px rgba(0,0,0,.3); }
-		/* with a picture behind the chat the card is see-through, so the picture stays (12-11) */
+		body.nav main { transform: translateX(var(--navw)); border-radius: 44px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), -12px 0 40px rgba(0,0,0,.2), 0 0 0 80px var(--bg); }
+		/* with a picture behind the chat the card is see-through, so the picture stays (12-11). It is
+		   drawn on the page under it: the ring of ground above keeps it inside the round corners, and
+		   is as wide as the card ever runs ahead of the menu */
 		body.nav.bd main { background: transparent; }
-		body.nav::after { left: min(82vw, 320px); background: rgba(4,4,2,.18); border-radius: 26px 0 0 26px; }
-		aside .shead { padding: .7rem .8rem .6rem 1rem; }
-		aside .wordmark svg { height: 22px; }
+		body.nav::after { left: var(--navw); background: color-mix(in srgb, var(--bg) 62%, transparent); border-radius: 44px 0 0 44px; }
+		aside .shead { grid-column: 1 / -1; min-height: 44px; padding: 0 24px; }
+		aside .wordmark svg { height: 25px; }
+		aside .modes, aside #btn-dir { display: none !important; }
+		/* a tap beside the menu shuts it; this is for a voice reading the screen, and a keyboard */
+		aside #btn-side:not(:focus-visible) { position: absolute; width: 44px; height: 44px; opacity: 0; pointer-events: none; }
 		aside .rows { display: contents; }
-		aside .navrow, aside .sess { padding: .78rem .8rem; font-size: 15px; border-radius: 12px; gap: .85rem; }
-		aside .navrow svg.i { width: 21px; height: 21px; }
-		aside .navrow, aside .searchbox { margin: 0 .55rem; width: auto; }
-		aside .recents { padding: 0 .55rem .6rem; }
-		aside .recents .label { padding: 1rem .8rem .35rem; font-size: 11px; }
-		.sess[data-att]::after { font-size: 12px; }
-		.sess[data-att="ask"]::after, .sess[data-att="fresh"]::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); align-self: center; }
-		.sess[data-att="fresh"]::after { background: var(--dim); }
-		/* new: the one big button, at the foot over who is signed in */
-		aside #btn-new {
-			order: 2; justify-content: center; margin: .5rem .9rem .4rem; width: auto; padding: .85rem 1rem; border-radius: 26px;
-			background: var(--bone); color: var(--ink); font-size: 15px;
-		}
-		aside #btn-new svg.i { color: var(--ink); }
-		aside .acct { order: 3; border-top: 0; padding: .3rem .55rem .5rem; }
-		aside .recents { order: 1; }
+		aside .recents { grid-column: 1 / -1; padding: 0 0 12px; scrollbar-width: none; }
+		aside .recents::-webkit-scrollbar { display: none; }
+		aside .label, aside .pinned .label, aside .recents .label { padding: 22px 24px 6px; }
+		aside .sess, aside .sessrow .sess { min-height: 44px; padding: 10px 24px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
+		aside .sess.cur, aside .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
+		aside .sess.cur .nm { font-weight: 600; }
+		aside .sess .sub, aside .sess::before { display: none; }
+		aside .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
+		aside .sessrow .act { min-width: 44px; margin: 0 10px 0 -18px; }
+		aside .sess.k-code[data-att][data-st]::after { content: attr(data-st); flex: none; width: auto; height: auto; background: none; border-radius: 0; font: 14px/1.3 var(--sans); color: var(--dim); }
+		aside .sess.k-code[data-att="ask"]::after { color: var(--bone); font-weight: 600; }
+		aside .allrow { margin: 0; width: 100%; padding: 10px 24px; font: 15px/1.3 var(--sans); color: var(--dim); }
+		aside .recents .note { padding: .35rem 24px; font: 15px/1.4 var(--sans); }
+		.morerows { display: block; }
+		/* its foot: you, search, new */
+		aside #acct { grid-column: 1; grid-row: 3; margin: 8px 0 4px 20px; padding: 0; border: 0; }
+		aside #acct button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+		aside #acct .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+		aside #acct .avatar { width: 48px; height: 48px; border: 0; border-radius: 16px; background-color: transparent; font: 500 19px/1 var(--serif); }
+		aside #btn-search, aside .searchbox { grid-column: 2; grid-row: 3; margin: 8px 0 4px; }
+		aside #btn-search { width: 100%; height: 48px; padding: 0 16px; gap: 9px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1 var(--sans); color: var(--dim); }
+		aside #btn-search svg.i { width: 18px; height: 18px; }
+		aside .rows:has(.searchbox:not([hidden])) #btn-search { display: none; }
+		aside .searchbox { padding: 0; }
+		aside .searchbox input { height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); font: 16.5px/1.2 var(--sans); }
+		aside #btn-new { grid-column: 3; grid-row: 3; width: 48px; height: 48px; margin: 8px 20px 4px 0; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--bone); color: var(--ink); font-size: 0; gap: 0; }
+		aside #btn-new svg.i { width: 21px; height: 21px; color: var(--ink); }
 
-		/* the chat in the phone's own typeface: your lines in a bubble, replies plain;
-		   code, tools and notices keep the mono */
-		.turn, textarea, aside .navrow, aside .sess, .tabbar button { font-family: var(--sans); }
-		.turn { font-size: 16px; line-height: 1.45; }
-		.turn .who, .turn .md code, .turn .md pre { font-family: var(--mono); }
-		.turn .md code { font-size: .86em; }
-		.turn .md pre { font-size: 13px; }
-		.turn .md code, .md code { background: color-mix(in srgb, var(--bone) 9%, transparent); }
-		.turn .md pre code { background: none; }
+		/* ---- code has no box to write in: its sessions, and a way to begin another ---- */
+		body.codeland:not(.filespg) form { display: none; }
+		body.codeland .hello { padding-bottom: 92px; }
+		.stage { position: relative; }
+		body.codeland:not(.filespg) .newsess {
+			display: inline-flex; align-items: center; gap: 8px; position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 14px; z-index: 4;
+			height: 48px; min-height: 0; padding: 0 18px 0 14px; border: 0; border-radius: 16px; background: var(--bone); color: var(--ink); font: 500 16px/1 var(--sans);
+			box-shadow: 0 8px 26px rgba(0,0,0,.24);
+		}
+		.newsess svg.i { width: 19px; height: 19px; stroke-width: 2; }
+		.newsess .sp { width: 19px; text-align: center; font: 17px/1 var(--mono); }
+		.newsess:disabled { opacity: 1; }
+
+		/* ---- every menu: a page that comes up over the chat, its name set large, a box at the
+		   corner to shut it, rows as code and files have them ---- */
+		.scrim { padding: 0; align-items: flex-end; background: rgba(4,4,2,.5); }
+		.modal, .modal.settings, .modal.sheet {
+			position: relative; width: 100%; height: auto; max-height: calc(100% - var(--top) - 2px); border: 0; border-radius: 28px 28px 0 0;
+			background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 -14px 44px rgba(0,0,0,.22); animation: rise .28s cubic-bezier(.2, .8, .2, 1);
+		}
+		.modal.page, .modal.sheet { height: calc(100% - var(--top) - 2px); }
+		.scrim.next .modal { animation: none; }       /* one page after another: the ground stays */
+		.modal h2 { flex: none; padding: 25px 76px 9px 22px; border: 0; font: 400 31px/1.1 var(--serif); letter-spacing: -.012em; text-transform: none; color: var(--bone); white-space: normal; overflow-wrap: anywhere; }
+		.modal.sheet h2 { font-size: 23px; line-height: 1.2; padding-top: 29px; white-space: nowrap; }
+		.modal > .x { position: absolute; right: var(--gr); top: 19px; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 15px; background: var(--panel-2); color: var(--bone); box-shadow: inset 0 0 0 1px var(--rim); display: inline-flex; align-items: center; justify-content: center; }
+		.modal > .x svg.i { width: 20px; height: 20px; stroke-width: 1.9; }
+		.modal .body {
+			flex: 1 1 auto; padding: 0 0 26px; scrollbar-width: none;
+			-webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent);
+		}
+		.modal .body::-webkit-scrollbar, .tiles::-webkit-scrollbar, .modal .seg::-webkit-scrollbar { display: none; }
+		.modal .grouplabel { margin: 0; padding: 26px 22px 7px; font: 11px/1 var(--mono); letter-spacing: .14em; color: var(--dim); }
+		.modal .note, .modal .limnote { margin: 0; padding: 8px 22px; font: 15px/1.5 var(--sans); color: var(--dim); }
+		.modal .note code { font-size: .9em; color: var(--bone); }
+		.modal a { color: inherit; text-underline-offset: 3px; }
+		.modal .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; min-height: 50px; padding: 11px 22px; border: 0; border-radius: 0; font: 17px/1.3 var(--sans); white-space: normal; }
+		.modal .opt .mk { display: none; }
+		.modal .opt .nm { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.modal .opt .sub { grid-column: 1; margin-top: 2px; font: 14.5px/1.35 var(--sans); color: var(--dim); overflow-wrap: anywhere; }
+		.modal .opt .tag, .modal .opt .val { grid-column: 2; grid-row: 1 / span 2; font: 14.5px/1.3 var(--sans); color: var(--dim); max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.modal .opt.sel { background: none; color: var(--bone); }
+		.modal .opt.sel .nm { font-weight: 600; }
+		.modal .opt.sel::after, .modal .opt.fact::after { content: ''; grid-column: 3; grid-row: 1 / span 2; width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--i-yes) center / contain no-repeat; mask: var(--i-yes) center / contain no-repeat; }
+		.modal .opt.fact::after { width: 16px; height: 16px; color: var(--dim); -webkit-mask-image: var(--i-in); mask-image: var(--i-in); }
+		.modal .opt:not(:has(.sub)) :is(.tag, .val), .modal .opt:not(:has(.sub))::after { grid-row: 1; }
+		.modal .opt.me { grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 14px; padding-top: 14px; }
+		.modal .opt.me .avatar { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; border: 0; border-radius: 17px; background-color: var(--panel-2); font: 500 21px/1 var(--serif); }
+		.modal .opt.me :is(.nm, .sub) { grid-column: 2; }
+		.modal .opt.swrow { display: flex; gap: 16px; }
+		.modal .swrow .sub { font: 14.5px/1.35 var(--sans); color: var(--dim); }
+		.modal .swrow .sw { width: 48px; height: 29px; border-radius: 10px; background: color-mix(in srgb, var(--bone) 22%, transparent); }
+		.modal .swrow .sw::after { top: 3px; left: 3px; width: 23px; height: 23px; border-radius: 7px; }
+		.modal .swrow.on .sw { background: var(--bone); }
+		.modal .swrow.on .sw::after { transform: translateX(19px); }
+		/* one line of choices, one box */
+		.modal .seg, .modal .tabs { display: flex; flex-wrap: nowrap; gap: 3px; width: auto; margin: 4px 22px 6px; padding: 3px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); overflow-x: auto; scrollbar-width: none; }
+		.modal .seg button, .modal .tabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 9px; overflow: hidden; white-space: nowrap; border: 0; border-radius: 12px; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
+		.modal .seg button.sel, .modal .tabs button.on { background: var(--bg); color: var(--bone); box-shadow: 0 0 0 1px var(--rim), 0 1px 5px rgba(0,0,0,.12); }
+		/* themes side by side under a thumb */
+		.modal .tiles { display: flex; gap: 11px; padding: 4px 22px 8px; overflow-x: auto; scrollbar-width: none; }
+		.modal .tile { flex: none; width: 104px; gap: 7px; padding: 0; border: 0; background: none; color: var(--dim); font: 14px/1.3 var(--sans); }
+		.modal .tile .pv { height: 66px; padding: 0 13px; border-radius: 15px; }
+		.modal .tile .pv b { font-size: 21px; }
+		.modal .tile .nm { padding: 0 2px; }
+		.modal .tile.sel { background: none; color: var(--bone); }
+		.modal .tile.sel .pv { box-shadow: inset 0 0 0 2px var(--bone); }
+		/* what you type */
+		.inw { padding: 8px 22px; }
+		.modal input:not([type="file"], [type="checkbox"]) { height: 48px; padding: 0 16px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1.3 var(--sans); color: var(--bone); }
+		.modal input:focus { box-shadow: inset 0 0 0 1.5px var(--dim); }
+		.modal .body > input { width: calc(100% - 44px); margin: 8px 22px; }
+		.modal textarea { width: calc(100% - 44px); margin: 8px 22px; border-radius: 15px; }
+		/* its foot: only what does more than shut it */
+		.modal .foot { padding: 10px 22px max(18px, env(safe-area-inset-bottom)); gap: 10px; border: 0; }
+		.modal .foot .shut, .modal .foot .grow:empty { display: none; }
+		.modal .foot:not(:has(> :not(.shut, .grow:empty))) { padding: 0; height: env(safe-area-inset-bottom); }
+		.modal .foot button { flex: 1 1 auto; min-height: 50px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
+		.modal .foot button.primary { background: var(--bone); color: var(--ink); box-shadow: none; font-weight: 500; }
+		.modal .foot button.danger { color: var(--err); }
+		.modal .foot button.primary.danger { background: var(--err); color: #fff; }
+		.modal .body .bulk, .modal .dev button { flex: none; min-height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
+		/* the pages with a shape of their own */
+		.modal .profile { gap: 18px; padding: 14px 22px; }
+		.modal .avatar.big { width: 84px; height: 84px; border: 0; border-radius: 26px; background-color: var(--panel-2); font: 500 34px/1 var(--serif); }
+		.modal .profile .btns button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
+		.modal .signin { gap: 10px; padding: 14px 22px 4px; }
+		.modal .signin button, .modal .body > button:not(.opt, .sess) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
+		.modal .body > button:not(.opt, .sess) { display: block; width: calc(100% - 44px); margin: 8px 22px; }
+		.modal .signin .or { padding: 0; font: 14.5px/1 var(--sans); }
+		.modal .acctinfo { gap: 14px; padding: 12px 22px; font: 17px/1.3 var(--sans); }
+		.modal .acctinfo span { font: 14.5px/1.4 var(--sans); color: var(--dim); }
+		.modal .acctinfo .ico { width: 28px; height: 28px; }
+		.modal .dev { gap: 12px; min-height: 54px; padding: 8px 22px; font: 17px/1.3 var(--sans); }
+		.modal .dev .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
+		.modal .sess { min-height: 48px; padding: 11px 22px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
+		.modal .sess::before { content: none; }
+		.modal .sess.cur, .modal .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
+		.modal .sess.cur .nm { font-weight: 600; }
+		.modal .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
+		.modal .sessrow .act { min-width: 44px; margin: 0 8px 0 -18px; }
+		.modal .qr { width: min(236px, 62vw); margin: 14px auto 6px; padding: 14px; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px var(--rim); }
+		.modal input.pairlink { font: 13px/1.3 var(--mono); color: var(--dim); }
+		.steps { margin: 0; padding: 2px 22px; list-style: none; counter-reset: st; }
+		.steps li { counter-increment: st; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 13px; align-items: center; min-height: 50px; padding: 7px 0; font: 16.5px/1.4 var(--sans); color: var(--bone); }
+		.steps li::before { content: counter(st); width: 30px; height: 30px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); display: grid; place-items: center; font: 14px/1 var(--mono); color: var(--dim); }
+		.steps code { padding: 3px 8px; border-radius: 8px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 14.5px/1 var(--mono); white-space: nowrap; }
+		.modal .lim { display: block; padding: 4px 22px; }
+		.modal .lw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; align-items: baseline; padding: 13px 0; font: 17px/1.2 var(--sans); }
+		.modal .lw .nm.head { color: var(--bone); }
+		.modal .lw .pc { display: contents; }
+		.modal .lw .pc b { display: block; grid-column: 2; grid-row: 1; font: 400 25px/1 var(--serif); color: var(--bone); }
+		.modal .lw .pc .sep { display: none; }
+		.modal .lw .pc .in { grid-column: 1 / -1; font: 14.5px/1.2 var(--sans); color: var(--dim); }
+		.modal .lw .pc .in::before { content: 'starts over in '; }
+		.modal .lw .bar { grid-column: 1 / -1; height: 9px; border-radius: 4px; background: color-mix(in srgb, var(--bone) 13%, transparent); }
+		.modal .lw .bar i { border-radius: 4px; }
+		.modal .crumbs { padding: 4px 18px; }
+		.modal .turn, .modal .ftext { padding: 4px 22px; }
+
+		/* a small menu at what was tapped */
+		.pop { min-width: 226px; padding: 7px 0; border: 0; border-radius: 20px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line-2), 0 14px 44px rgba(0,0,0,.3); }
+		.pop button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 0; font: 17px/1.2 var(--sans); }
+		.pop hr { margin: 6px 20px; border-color: var(--line-2); }
+
+		/* ---- the chat in the phone's own typeface: your lines in a bubble, replies plain words;
+		   code, tools and notices keep the mono ---- */
+		.turn, textarea { font-family: var(--sans); }
+		.turn { font-size: 17px; line-height: 1.46; }
+		.turn.user:not(.peer) { border-radius: 20px 20px 6px 20px; padding: .5rem .95rem; }
+		.turn .who { font-family: var(--mono); }
+		body:not(.many) .turn.model > .who { display: none; }      /* one hako here: who answers needs no saying */
+		.turn.md code { font-size: .86em; background: color-mix(in srgb, var(--bone) 9%, transparent); }
+		.turn.md pre { font-size: 14.5px; }
+		.turn.md pre code { font-size: 1em; background: none; }
 		.work > .whead { min-height: 0; padding: .32rem .7rem; position: relative; }
 		.work > .whead::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
-		/* the bar along the bottom, lighter */
-		.tabbar { padding: .22rem; box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 1px var(--line); }
-		.tabbar button { min-height: 46px; gap: 2px; font-size: 10px; letter-spacing: .02em; }
-		.tabbar svg.i { width: 21px; height: 21px; }
 	}
-	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } }
-	@media (max-width: 360px) { header .presence { display: none; } }      /* the row under the box says how many hakos, and who */
+	@keyframes rise { from { transform: translateY(100%); } }
+	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } .modal { animation: none !important; } }
+	@media (max-width: 360px) { header .presence, .cmode span { display: none; } }      /* the dots by the name say how many hakos, and who */
+	@media (max-width: 400px) { .cmodel.long ~ .cmode span { display: none; } }      /* a long name first; the shield keeps its tap, and says the mode aloud */
 	@media (prefers-reduced-motion: reduce) {
 		aside, .cbox, form, .greet { transition: none !important; animation: none !important; }
 	}
@@ -1014,15 +1247,20 @@
 		<div class="projects" id="projects" hidden><div class="sessions" id="project-list"></div></div>
 		<div class="here" id="here"><div class="sessions" id="sessions"></div>
 			<button class="navrow allrow" id="btn-all" type="button" hidden>view all</button></div>
+		<div class="morerows" id="morerows"><div class="label">more</div>
+			<button class="sess" id="m-models" type="button"><span class="nm">models</span><span class="when"></span></button>
+			<button class="sess" id="m-usage" type="button" hidden><span class="nm">usage</span><span class="when"></span></button>
+			<button class="sess" id="m-devices" type="button" hidden><span class="nm">devices</span><span class="when"></span></button></div>
 	</div>
 	<div class="acct" id="acct"></div>
 </aside>
 
 <main>
 	<header>
-		<button class="ib burger" id="burger" type="button" title="show the menu (ctrl+b)" aria-label="show the menu"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9 4.5v15"/></svg></button>
+		<button class="ib burger" id="burger" type="button" title="show the menu (ctrl+b)" aria-label="show the menu"><svg class="i desk" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9 4.5v15"/></svg><svg class="i thumb" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg></button>
 		<span class="wordmark hmark" id="hmark" role="img" aria-label="hako"></span>
-		<span class="title" id="title"></span>
+		<button class="ib back" id="back" type="button" aria-label="back"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
+		<span class="names"><span class="title" id="title"></span><span class="tsub" id="tsub"></span></span>
 		<div class="findbar" id="findbar" hidden>
 			<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
 			<input id="find" type="search" placeholder="find in this chat" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="find in this chat">
@@ -1039,14 +1277,29 @@
 		<span class="ind" id="ind"></span>
 		<span class="dot" id="dot" aria-hidden="true">●</span>
 		<span class="meta" id="meta">connecting…</span>
+		<button class="ib" id="more" type="button" aria-label="more for this chat"><svg class="i" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="4" y="10.6" width="2.9" height="2.9" rx=".7"/><rect x="10.55" y="10.6" width="2.9" height="2.9" rx=".7"/><rect x="17.1" y="10.6" width="2.9" height="2.9" rx=".7"/></g></svg></button>
+		<button class="ib pgfind" id="pgfind" type="button" aria-label="search this list"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button>
 		</span>
 	</header>
 	<div class="stage" id="stage">
 		<div id="log" role="log"></div>
 		<div class="hello" id="hello">
+			<h1 class="pgname">code</h1>
 			<div class="greet" id="greet"></div>
 			<div class="sub" id="greet-sub"></div>
+			<button class="where" type="button"></button>
 			<div class="chooser" id="chooser" hidden></div>
+		</div>
+		<!-- a phone's code: no box to write in, a session is opened or begun -->
+		<button class="newsess" id="newsess" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="sp" hidden></span><span class="w">new session</span></button>
+		<!-- a phone's files: what was made lately, then the folder -->
+		<div class="pg" id="pg-files">
+			<h1 class="pgname">files</h1>
+			<button class="where" type="button"></button>
+			<div class="label" id="made-label" hidden>made lately</div>
+			<div class="made" id="made"></div>
+			<div class="label" id="in-label"></div>
+			<div id="flist"></div>
 		</div>
 		<form id="form">
 			<button type="button" class="tobottom" id="tobottom" title="to the newest" aria-label="scroll to the newest"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v13M6.5 12.5 12 18l5.5-5.5"/></svg></button>
@@ -1058,6 +1311,8 @@
 				<div class="crow">
 					<button id="attach" type="button" class="attach" title="attach a file" aria-label="attach a file">+</button>
 					<button id="cmodel" type="button" class="cmodel" hidden></button>
+					<button id="cmode" type="button" class="cmode" hidden></button>
+					<button id="ctarget" type="button" class="ctarget" hidden></button>
 					<span class="grow"></span>
 					<button class="primary" id="send" type="submit">send</button>
 				</div>
@@ -1069,14 +1324,11 @@
 			<div class="cards" id="files"></div>
 		</div>
 	</div>
-	<!-- a phone: the places a thumb goes, along the bottom (the menu still has them all) -->
+	<!-- a phone: its three places, under the box you write in -->
 	<nav class="tabbar" id="tabbar" aria-label="sections">
-		<button type="button" id="tab-chat" hidden><svg class="i" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/></svg><span>chat</span></button>
-		<button type="button" id="tab-code" hidden><svg class="i" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.3 5.5l-2.6 13"/></svg><span>code</span></button>
-		<button type="button" id="tab-new" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>new</span></button>
-		<button type="button" id="tab-recents"><svg class="i" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg><span>recents</span></button>
-		<button type="button" id="tab-files"><svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg><span>files</span></button>
-		<button type="button" id="tab-you"><span class="avatar"></span><span>you</span></button>
+		<button type="button" id="tab-chat" aria-label="chat"><svg class="i" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/></svg></button>
+		<button type="button" id="tab-code" aria-label="code" hidden><svg class="i" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.3 5.5l-2.6 13"/></svg></button>
+		<button type="button" id="tab-files" aria-label="files"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button>
 	</nav>
 </main>
 
@@ -1098,6 +1350,8 @@ const HAKO_WASM_MODE = document.querySelector('meta[name="hako-mode"]')?.content
    have every chat available"). Studio in a browser keeps chat and code apart. */
 const ONE_LIST = !!HAKO_WASM_MODE && (!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.say) || navigator.standalone === true);
 if (ONE_LIST) document.body.classList.add('onelist');
+/* the first line of a reply, without its marks: what a list says a session said last */
+const plainLine = (t) => (String(t || '').slice(0, 600).split('\n').map((l) => l.replace(/^[\s#>*+|-]+|[*`_]+/g, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l)) || '').slice(0, 160);
 let codeList = [], codePick = '';   /* code's sessions on your computers, and where typing on its landing goes */
 
 /* ---------- code: your terminal sessions, through the relay (RELAY.md) ----------
@@ -1617,6 +1871,7 @@ async function pairDevice(idHex, secretHex) {
    K, so only a device holding K can tell a session from a browser, or read it. Each
    :remote on is a stream of that folder's device, so a session is "<id>/<tag>", or
    the bare id for an old hako's untagged stream. Only live ones exist here. */
+const ended = new Set();               /* ended from here: gone from the list now, before the relay notices */
 async function codeSessions() {
 	const K = await kvGet('k');
 	if (!relay.acct || !K) return [];
@@ -1635,7 +1890,8 @@ async function codeSessions() {
 		tags.forEach((t, k) => out.push({ id: t === '.' ? id : id + '/' + t, device: id, host: host || 'computer', dir: dir || '', base,
 			name: tags.length > 1 ? base + ' \u00b7 ' + (k + 1) : base }));
 	}
-	return out;
+	const hosts = [...new Set(out.map((c) => c.host))];      /* a computer's folders together, whatever order the account has them in */
+	return out.filter((c) => !ended.has(c.id)).sort((a, b) => hosts.indexOf(a.host) - hosts.indexOf(b.host));
 }
 
 /* ---- where /api goes ----
@@ -1976,12 +2232,12 @@ function makeCarrier(id, slot) {
 		try { m = JSON.parse(data); } catch (e) { return; }
 		if (!ours && !shown() && (m.type === 'done' || m.type === 'state')) learnTitle(id);
 		switch (m.type) {
-			case 'tool_request': a.asks.add('t' + m.id); break;
+			case 'tool_request': a.asks.add('t' + m.id); a.ask = 'may I use ' + (m.name || 'a tool') + (m.subject ? ': ' + m.subject : '') + '?'; break;
 			case 'tool_decision': a.asks.delete('t' + m.id); break;
-			case 'choice_request': a.asks.add('c' + m.id); break;
+			case 'choice_request': a.asks.add('c' + m.id); a.ask = m.question || ''; break;
 			case 'choice_decision': a.asks.delete('c' + m.id); break;
-			case 'input_request': a.asks.add('in'); break;
-			case 'message': if (m.role === 'user' && !m.by) { a.busy = true; a.asks.delete('in'); } break;
+			case 'input_request': a.asks.add('in'); a.ask = m.prompt || ''; break;
+			case 'message': if (m.role === 'ai') a.last = plainLine(m.text); if (m.role === 'user' && !m.by) { a.busy = true; a.asks.delete('in'); } break;
 			case 'done': case 'error':
 				a.busy = false; a.asks.clear();
 				if (!ours && !shown() && Date.now() > replayTill) a.fresh = true;
@@ -2155,6 +2411,7 @@ function renderUser() {
 	renderTabs();      /* a new picture or name shows in the bottom bar too */
 }
 function openUserMenu(anchor) {
+	if (narrow()) return openSettings();
 	const go = (fn) => () => { closeNav(); fn(); };
 	popMenu(anchor, [
 		['profile', go(openProfile)],
@@ -2256,7 +2513,7 @@ window.hakoAccount = {
 	   remove asks twice. "remove offline" leaves unnamed ones alone, since one of those
 	   can be a computer's own link, which would then have to be linked again. */
 	async devices() {
-		const m = modal('your devices');
+		const m = modal('your devices', narrow() ? 'page' : '');
 		const K = await kvGet('k');
 		const named = (sealed) => {
 			if (!K || !sealed || sealed === '-') return '';
@@ -2307,20 +2564,32 @@ window.hakoAccount = {
 				twice(b, 'remove ' + gone.length + ' offline', async () => { for (const d of gone) await revoke(d.id); });
 				m.foot.appendChild(b);
 			}
-			const g = document.createElement('span'); g.className = 'grow'; m.foot.appendChild(g);
-			const c = document.createElement('button'); c.textContent = 'close'; c.addEventListener('click', m.close); m.foot.appendChild(c);
+			const g = document.createElement('span'); g.className = 'grow'; m.foot.append(g, mb('close', '', m.close));
 		};
 		try { await relay.signIn(); await draw(); } catch (e) { m.body.textContent = e.message || String(e); }
 	},
 	async addDevice() {
-		const m = modal('add a device');
+		const thin = narrow(), m = modal('add a device', thin ? 'page' : '');
 		const say = (t) => { const n = document.createElement('div'); n.className = 'note'; n.textContent = t; m.body.appendChild(n); return n; };
 		const K = relay.acct && !REMOTE_ID ? await kvGet('k') : null;
+		/* from a phone it is a computer that is wanted: that one first, as steps */
+		if (thin) {
+			m.body.appendChild(groupLabel('a computer'));
+			const ol = document.createElement('ol');
+			ol.className = 'steps';
+			for (const t of ['on it, open a terminal in the folder you want to reach', 'run `hako`', 'then type `:remote on`', 'the first time, a page opens there and links it to your account']) {
+				const li = document.createElement('li'), w = document.createElement('span');
+				t.split('`').forEach((x, i) => { if (x) w.append(i % 2 ? Object.assign(document.createElement('code'), { textContent: x }) : x); });
+				li.append(w); ol.append(li);
+			}
+			m.body.append(ol);
+			say('each folder you share is a session under code, until :remote off there.');
+		}
 		if (K) {
 			const secret = keySecret(), ctl = new AbortController();
 			const url = location.origin + location.pathname + '#pair=' + b64u(unhex(relay.id)) + '.' + b64u(secret.subarray(0, 16));
 			m.onclose = () => ctl.abort();
-			m.body.appendChild(groupLabel('a phone or another browser'));
+			m.body.appendChild(groupLabel(thin ? 'another phone or browser' : 'a phone or another browser'));
 			say('scan this, or open the link on it, then sign in there. it works once, while this stays open.');
 			const q = qrSvg(url);
 			if (q) m.body.appendChild(q);
@@ -2333,19 +2602,19 @@ window.hakoAccount = {
 				if (q) q.remove();
 				link.remove();
 			}, (e) => { if (!ctl.signal.aborted) { status.textContent = e.message; status.style.color = 'var(--err)'; } });
-			m.body.appendChild(groupLabel('a computer'));
+			if (!thin) m.body.appendChild(groupLabel('a computer'));
 		} else if (relay.acct && REMOTE_ID) say('to add a phone or browser, open this from chat: a code session is using this page\u2019s connection.');
-		for (const t of ['on your computer, in the folder you want to reach: run hako, then :remote on.',
+		if (!thin) for (const t of ['on your computer, in the folder you want to reach: run hako, then :remote on.',
 		                 'the first time, it opens a page to link that computer to your account. after that, each folder you share shows up under code, one session each, until :remote off.',
 		                 'or a phone or browser from your computer: in hako there, run :remote pair and scan the code.']) say(t);
-		const b = document.createElement('button'); b.textContent = 'close'; b.addEventListener('click', m.close); m.foot.appendChild(b);
+		m.foot.append(mb('close', '', m.close));
 	},
 	async open(linkTo, pairTo, switching) {
 		const title = linkTo ? 'link this computer' : pairTo ? 'add this device' : null;
 		const m = modal(title || 'account');
 		m.foot.style.flexWrap = 'wrap';
 		const say = (t, err, where) => { const n = document.createElement('div'); n.className = 'note'; if (err) n.style.color = 'var(--err)'; n.textContent = t; (where || m.body).appendChild(n); return n; };
-		const btn = (label, fn, where) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', fn); (where || m.foot).appendChild(b); return b; };
+		const btn = (label, fn, where) => { const b = mb(label, '', fn); (where || m.foot).appendChild(b); return b; };
 		const field = (ph, type, where) => { const i = document.createElement('input'); i.placeholder = ph; i.type = type || 'text'; i.autocapitalize = 'off'; i.spellcheck = false; (where || m.body).appendChild(i); return i; };
 		const fail = (e) => say(e.name === 'NotAllowedError' ? 'no passkey for hako on this device, or it was cancelled' : e.message || String(e), true);
 		try { await relay.signIn(); await settleKey(); } catch (e) { fail(e); return; }
@@ -2389,7 +2658,7 @@ window.hakoAccount = {
 				say('your code sessions are sealed with your account key, which this browser does not hold. to get it: on a device that has it, open add a device and scan its code (on a computer, :remote pair in hako), or use a passkey if you made one.');
 				btn('use a passkey', async () => { try { await passkeyLogin(); signedIn(); } catch (e) { fail(e); } }, m.body);
 			} else if (!list.length) say('none open. in a terminal, run :remote on in hako to share that folder here.');
-			for (const c of list) m.body.appendChild(optionRow(c.name, c.host + (c.dir ? ' \u00b7 ' + c.dir : ''), '', () => {
+			for (const c of list) m.body.appendChild(optionRow(c.name, c.host + (c.dir && !narrow() ? ' \u00b7 ' + c.dir : ''), '', () => {
 				m.close(); if (c.id !== REMOTE_ID) showSession(c.id);
 			}, c.id === REMOTE_ID));
 			m.body.appendChild(optionRow('+ add a device', '', '', () => { m.close(); this.addDevice(); }));
@@ -2526,11 +2795,12 @@ window.hakoAccount = {
 				const c = carriers.get(b.dataset.code), a = c && c.id !== REMOTE_ID ? c.att : null;
 				const k = !a ? '' : a.asks.size ? 'ask' : a.busy ? 'busy' : a.fresh ? 'fresh' : '';
 				b.classList.toggle('cur', b.dataset.code === REMOTE_ID);
-				b.dataset.att = k;
+				b.dataset.att = k; b.dataset.st = attWord(k) || b.dataset.host || '';
 				b.title = k === 'ask' ? 'waiting for you' : k === 'busy' ? 'working' : k === 'fresh' ? 'finished' : c ? 'open in this window' : '';
 				if (codeLabel(b.dataset.code, b.dataset.folder || '', b.dataset.base, b.dataset.host || '').nm !== b.dataset.painted) paintCodeRow(b);
 			}
 			if (codeLanding()) renderChooser();
+			renderTabs();
 		};
 		window.addEventListener('hako-attention', marks);
 		/* chat lists this browser's chats, code the code sessions (inside a session, that
@@ -2549,6 +2819,8 @@ window.hakoAccount = {
 			if (REMOTE_ID) { showSession(''); return; }
 			show(false);
 		});
+		/* a phone: from inside a code session to the list of them */
+		this.list = () => { if (REMOTE_ID) showSession(''); return show(true); };
 		$('mode-code').addEventListener('click', async () => {
 			try { await relay.signIn(); } catch (e) { closeNav(); return this.open(); }
 			if (!relay.acct || !(await kvGet('k'))) { closeNav(); return this.open(); }
@@ -2895,7 +3167,7 @@ function bootLocal() {
 					   was originally trying to do — in one run, so the key is in
 					   place before the turn that needs it. */
 					worker.postMessage({ type: 'config', patch: { ai_provider: provider, ai_api_key: body } });
-					emit({ type: 'message', role: 'system', text: 'key saved for ' + provider + ' — stored on this device only' });
+					emit({ type: 'message', role: 'system', text: 'key saved for ' + provider + ', on this device only' });
 					const lines = [JSON.stringify({ type: 'slash', cmd: ':provider ' + provider })];
 					if (pendingPrompt) { lines.push(JSON.stringify({ type: 'prompt', text: pendingPrompt })); pendingPrompt = null; }
 					run(lines);
@@ -2930,7 +3202,7 @@ function bootLocal() {
 			const buf = new Uint8Array(await init.body.arrayBuffer());
 			if (buf.includes(0)) {
 				emit({ type: 'message', role: 'system',
-				       text: name + ' looks binary — the browser build stores text files only' });
+				       text: name + ' looks binary: the browser build stores text files only' });
 				return json({ ok: false });
 			}
 			const text = new TextDecoder().decode(buf);
@@ -2942,12 +3214,12 @@ function bootLocal() {
 		if (path === '/api/find') return json({ candidates: [] });
 		if (path === '/api/file/delete') {
 			const r = await ask('file-delete', { path: body });
-			return json({ ok: !!(r && r.ok) });
+			return done(r && r.ok);
 		}
-		if (path === '/api/media') {                      /* files here are text: a drawing (SVG) is the one kind there is */
+		if (path === '/api/media') {
 			const p = query.get('path') || '', r = await ask('file-read', { path: p.startsWith('/') ? p : workDir.replace(/\/$/, '') + '/' + p });
-			return r && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg[\s>]/.test(r.text || '')
-				? new Response(r.text, { headers: { 'Content-Type': 'image/svg+xml' } }) : new Response('', { status: 404 });
+			const type = r && (r.bytes ? kindOf(r.bytes) : /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg[\s>]/.test(r.text || '') ? 'image/svg+xml' : '');
+			return type ? new Response(r.bytes || r.text, { headers: { 'Content-Type': type } }) : new Response('', { status: 404 });
 		}
 		if (path === '/api/file') {
 			const r = await ask('file-read', { path: query.get('path') || '' });
@@ -2955,8 +3227,8 @@ function bootLocal() {
 			return new Response(r.text, { headers: { 'Content-Type': 'text/plain' } });
 		}
 		if (path === '/api/mkdir') {
-			await ask('mkdir', { path: body });
-			return json({ ok: true });
+			const r = await ask('mkdir', { path: body });
+			return done(r && r.ok);
 		}
 		if (path === '/api/open') {
 			/* a folder, and on a second line a chat of its to open (the list of every
@@ -2990,6 +3262,16 @@ function bootLocal() {
 	};
 
 	const json = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+	const done = (ok) => new Response(JSON.stringify({ ok: !!ok }), { status: ok ? 200 : 400, headers: { 'Content-Type': 'application/json' } });      /* as hako --serve says no */
+	/* a picture, a sound or a film by its first bytes, as hako's hsMediaType knows them; "" for the rest */
+	const kindOf = (b) => {
+		const t = String.fromCharCode(...b.subarray(0, 12)), at = (s, i = 0) => t.startsWith(s, i);
+		return at('\x89PNG') ? 'image/png' : at('\xff\xd8\xff') ? 'image/jpeg' : at('GIF8') ? 'image/gif'
+			: at('RIFF') ? (at('WEBP', 8) ? 'image/webp' : at('WAVE', 8) ? 'audio/wav' : '')
+			: at('ftyp', 4) ? (at('M4A', 8) ? 'audio/mp4' : at('avif', 8) ? 'image/avif' : at('qt', 8) ? 'video/quicktime' : 'video/mp4')
+			: at('OggS') ? 'audio/ogg' : at('fLaC') ? 'audio/flac' : at('\x1a\x45\xdf\xa3') ? 'video/webm'
+			: at('ID3') || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2) ? 'audio/mpeg' : '';
+	};
 
 	/* Ask for a key using the same box the native build uses for OAuth codes. */
 	/* Where each provider hands out a key. The native build opens this in a
@@ -3004,7 +3286,7 @@ function bootLocal() {
 		mistral: 'https://console.mistral.ai/api-keys',
 		cerebras: 'https://cloud.cerebras.ai',
 		openrouter: 'https://openrouter.ai/keys',
-		nous: 'M5.938 12.835c.127-.039.285.02.373.143.028.038.036.092.046.14.003.014-.02.033-.04.05-.124-.098-.24-.194-.354-.291-.011-.01-.016-.027-.025-.042zM8.396 9.412c.195-.032.39-.06.588-.05a.54.54 0 01.148.026c.202.071.402.147.601.224.028.01.05.036.075.055l-.013.027a9.203 9.203 0 01-.26-.089c-.115-.038-.213-.077-.315-.098-.25-.05-.25-.046-.292-.014l.574.144c.275.139.55.276.823.417.042.022.09.057.107.098.026.06.063.076.117.072.066-.006.132-.017.213-.027l-.04.086c.051.08.142.02.216.064-.074.13-.247.09-.334.199l.061.074-.12.087c0 .106-.038.168-.306.243l.026.085-.196.042.07.124h-.25l-.007.137c-.081-.01-.161-.018-.244-.027l-.053.123c-.027-.008-.052-.011-.073-.023-.067-.038-.128-.056-.195.006-.019.017-.063.014-.093.008-.026-.006-.05-.029-.07-.042-.11.095-.11.095-.208.003-.057.046-.12.074-.186.011-.063.027-.123-.02-.178-.014-.07.007-.097-.035-.133-.07l-.13.033c-.013-.236-.194-.19-.34-.203.005-.072.05-.092.095-.094a.474.474 0 01.159.022c.164.05.32.12.496.138.203.021.405.029.601-.015.265-.059.52-.149.707-.365.049-.056.083-.127.117-.195.019-.038.02-.084-.02-.116a1.397 1.397 0 00-.382-.217c.024.12-.031.182-.115.221 0 .014-.004.025 0 .03.08.115.084.16-.007.267a1.39 1.39 0 01-.218.211.477.477 0 01-.641-.05 1.36 1.36 0 01-.133-.152c-.078-.107-.076-.108-.033-.236-.165-.08-.128-.226-.104-.364.008-.05.028-.096.049-.163-.04.014-.067.017-.087.032a.897.897 0 00-.316.357c-.007.016-.01.034-.02.047-.012.015-.034.038-.045.035-.02-.006-.037-.027-.05-.045-.008-.012-.007-.032-.012-.057h-.126l.053-.172a14.82 14.82 0 00-.039-.049l.11-.284c-.06.026-.091.044-.124.051-.03.007-.064 0-.095 0 0-.031-.01-.07.004-.092.149-.22.305-.428.593-.476z M8.06 10.788c-.003-.038-.004-.075.037-.062.016.006.034.048.028.067-.01.04-.038.032-.064-.005z M11.981.009c.226-.012.453-.011.679 0 .247.01.495.024.74.062.401.064.798.157 1.19.273.463.138.92.299 1.356.511a7.31 7.31 0 012.948 2.642c.292.469.536.963.739 1.479.219.556.446 1.11.623 1.683.204.654.329 1.326.458 1.997.097.504.182 1.01.29 1.511.156.722.329 1.44.494 2.16.186.812.4 1.615.63 2.415.102.355.193.713.282 1.072.11.436.202.876.254 1.323.031.278.066.557.073.837a7.56 7.56 0 01-.017.88c-.037.413-.1.818-.226 1.212a5.017 5.017 0 01-.915 1.649l-.13.156.018.023c.043-.023.088-.041.127-.068.2-.138.373-.307.531-.49.4-.46.721-.973.975-1.529a3.59 3.59 0 00.325-1.72c-.024-.424-.097-.834-.3-1.213-.013-.027-.015-.06-.03-.121.05.035.082.048.101.072.107.13.22.258.315.398.33.494.46 1.052.486 1.64a3.75 3.75 0 01-.47 1.97c-.36.655-.887 1.14-1.526 1.506-.193.111-.394.21-.595.308-.157.078-.248.211-.318.365a.522.522 0 00-.033.406.359.359 0 01.013.139c-.005.077-.077.155-.14.162-.054.006-.125-.043-.15-.116a1.206 1.206 0 01-.06-.233c-.04-.314-.155-.6-.308-.87a3.906 3.906 0 00-.73-.91 2.129 2.129 0 00-.897-.524 4.093 4.093 0 00-.692-.131c-.075-.008-.15-.04-.22.01.18.06.363.11.538.18.434.173.82.43 1.18.728.308.255.58.543.794.884.098.155.186.315.227.496.027.123.042.25.067.375.013.062-.002.109-.053.144-.047.033-.122.034-.163-.01a.455.455 0 01-.08-.14c-.03-.073-.038-.159-.078-.225a7.314 7.314 0 00-1.423-1.664c-.16-.137-.329-.26-.537-.323-.376-.114-.753-.203-1.15-.154-.213.025-.427.032-.64.053a1.6 1.6 0 00-.736.278 5.14 5.14 0 00-.834.72c-.329.342-.642.699-.955 1.055-.136.155-.264.319-.314.531a5.227 5.227 0 00-.012.051.096.096 0 01-.09.076h-.31c-.046 0-.082-.048-.072-.094.023-.108.045-.216.07-.324.075-.325.19-.635.368-.917.024-.039.04-.088.104-.08l.01.049.027.077c.28-.435.571-.834.996-1.135.283-.204.584-.378.89-.55a.196.196 0 00-.098-.002c-.162.043-.325.084-.485.134-.402.124-.764.33-1.11.566-.147.1-.298.193-.414.333a7.314 7.314 0 00-1.07 1.767.845.845 0 00-.04.12.075.075 0 01-.072.056h-.494c-.04 0-.062-.051-.036-.082.123-.14.246-.282.377-.415.275-.281.58-.532.777-.884.027-.048.063-.09.095-.135.238-.333.54-.607.818-.902.082-.086.175-.16.26-.24.029-.027.053-.057.079-.085l-.018-.025-.135.041c-.034.017-.07.031-.102.05-.248.144-.494.292-.743.433-.408.23-.825.439-1.209.711-.281.2-.591.358-.889.533-.02.012-.044.015-.08.028-.015-.135.143-.201.108-.336-.033.014-.064.02-.085.038-.111.096-.227.19-.328.296-.148.157-.284.325-.425.488-.125.143-.25.286-.373.431A.153.153 0 019.89 24H8.762a.316.316 0 00.016-.042c.028-.09.085-.172.083-.28-.091-.018-.162.001-.212.077a4.45 4.45 0 00-.136.215c-.01.016-.024.03-.042.03h-.093c-.019 0-.029-.022-.017-.037.071-.088.14-.178.209-.268.001-.002-.006-.012-.012-.024-.014.004-.03.006-.045.013-.176.09-.352.181-.527.274a.363.363 0 01-.168.042H5.202c-.026 0-.039-.036-.019-.053.21-.178.402-.374.558-.605.335-.496.538-1.047.667-1.629.004-.02-.003-.043-.006-.091-.037.048-.059.072-.076.1a1.943 1.943 0 01-.334.415c-.28.258-.59.448-.983.464-.297.012-.588 0-.865-.127-.46-.21-.722-.57-.794-1.072-.025-.17-.017-.171-.182-.219A3.513 3.513 0 011.97 20.6a2.286 2.286 0 01-.808-1.13 3.569 3.569 0 01-.16-1.245c.002-.034.016-.067.024-.1.032.023.046.043.05.066.033.153.059.308.096.46.086.355.257.664.516.92.258.256.571.419.91.532.358.118.717.138 1.07-.016a1.89 1.89 0 00.621-.452c.328-.348.533-.76.648-1.223.009-.034.005-.071.007-.11-.015.006-.026.006-.03.011-.031.05-.064.1-.093.152-.284.502-.679.887-1.196 1.135-.351.17-.718.255-1.11.159a1.607 1.607 0 01-.971-.64 2.006 2.006 0 01-.368-.924 2.903 2.903 0 01.02-.886c.05-.439.466-1.17.742-1.271-.02.063-.035.112-.053.16-.043.116-.097.227-.13.345a1.901 1.901 0 00-.05.82c.033.212.09.416.204.6.147.236.346.407.62.465.11.023.225.014.338.018a.576.576 0 00.386-.131c.164-.128.282-.292.366-.481.168-.375.24-.777.309-1.179.05-.296.093-.594.133-.893.039-.281.071-.563.104-.845.026-.232.048-.464.074-.696.024-.228.052-.455.076-.683.024-.227.047-.455.069-.683.013-.14.022-.28.034-.42l.037-.417c.022-.25.041-.5.065-.748.008-.082-.02-.132-.09-.177a2.46 2.46 0 01-.492-.418c-.1-.109-.188-.228-.282-.342-.035-.042-.056-.097-.116-.118a2.084 2.084 0 00.275.597c.06.092.131.176.196.265.063.086.182.115.234.226-.028.003-.046.01-.06.006a4.74 4.74 0 01-.22-.057 2.71 2.71 0 01-1.287-.819c-.435-.487-.656-1.076-.71-1.723a5.206 5.206 0 01.014-1.06c.072-.602.22-1.186.45-1.745.155-.376.338-.741.526-1.102.205-.393.466-.75.765-1.076.512-.559 1.104-1.024 1.726-1.448.717-.49 1.478-.898 2.277-1.233C8.244.828 8.767.632 9.31.494c.655-.166 1.31-.33 1.982-.415.229-.03.458-.058.688-.07zm-1.847 22.82c-.07.06-.147.111-.207.18-.238.27-.464.549-.668.869l-.044.108a.177.177 0 00.093-.057c.174-.19.351-.378.519-.574.104-.122.195-.255.288-.386.024-.034.03-.08.046-.12l-.027-.02zm1.65-3.695a5.51 5.51 0 00-.653.593l-.37.386a.963.963 0 01-.377.25 1.372 1.372 0 01-.467.09c-.044 0-.087.006-.151.012.028.058.043.097.064.131.15.242.301.482.45.724.136.22.276.438.399.666.068.125.105.267.156.404.077.027.14-.018.202-.048.29-.135.579-.274.867-.412.213-.101.437-.186.636-.31.347-.215.68-.455 1.018-.685.015-.01.026-.028.042-.046-.023-.019-.038-.037-.056-.044-.287-.111-.527-.3-.77-.482a5.319 5.319 0 01-.506-.42 1.757 1.757 0 01-.41-.653c-.019-.049-.045-.095-.075-.156zm-5.847.264c-.06.096-.097.194-.132.293a3.38 3.38 0 01-.555 1.01c-.2.25-.455.412-.762.493-.23.06-.464.076-.7.07-.048-.002-.097.002-.158.005.016.04.021.066.035.085.1.145.23.246.4.295.157.046.316.034.498.023.181-.037.343-.115.485-.234.238-.199.402-.454.536-.732.175-.363.264-.751.342-1.144.01-.053.008-.11.011-.164zm14.945-4.586c.008.029.016.057.027.107.024.155.051.31.072.464.03.219.067.437.078.657.017.344.027.689-.014 1.033-.037.315-.063.633-.116.946a6.153 6.153 0 01-.46 1.518c-.008.018-.01.039-.02.082.047-.03.077-.042.098-.064.085-.083.17-.167.248-.255.271-.305.458-.66.596-1.043.18-.498.228-1.011.145-1.531-.103-.65-.33-1.263-.597-1.881a9.055 9.055 0 00-.024-.055l-.033.022zM5.797 8.29a.26.26 0 00.018.153c.124.251.25.501.379.75.025.049.066.09.03.163-.284.06-.578.119-.88.255.059.038.097.06.132.087.042.032.112.058.09.12-.01.033-.075.048-.117.072.017.01.043.021.067.036.166.102.33.207.447.368.138.192.229.404.188.644-.079.469-.306.85-.69 1.132-.054.04-.106.083-.161.122a.243.243 0 00-.103.245.77.77 0 00.055.195c.083.196.22.35.375.492.083.076.159.164.222.257a.37.37 0 01.025.377c-.023.05-.05.099-.076.148-.03.06-.028.111.022.162.041.042.08.089.112.138.038.058.078.079.147.05a.486.486 0 01.333-.006c.16.046.302.126.444.21.13.077.264.149.4.219.067.035.14.05.219.026.071-.022.124.01.145.076.02.064-.003.108-.074.139-.07.03-.137.063-.209.088-.1.035-.201.073-.314.077-.013-.107.11-.088.127-.159-.206-.126-.643-.145-.801-.034.063.112.035.21-.096.313-.13-.1-.025-.202.002-.3a.209.209 0 00-.249.17c-.015.101.067.216.178.224.108.007.218-.005.326-.012.06-.005.12-.027.199 0-.103.123-.248.127-.357.19.002.05.07.086.019.131-.053.048-.095-.001-.132-.03-.08-.063-.16-.126-.231-.197a.474.474 0 01-.157-.311.52.52 0 00-.043-.172c-.032-.074-.032-.137.033-.19-.018-.03-.028-.053-.045-.072a1.222 1.222 0 01-.196-.369c-.053-.137-.046-.264.048-.381.024-.03.05-.06.064-.095a.664.664 0 00.047-.168c.017-.165-.064-.287-.182-.387-.186-.156-.36-.322-.46-.551-.005-.011-.024-.017-.037-.026-.011.017-.024.027-.025.038-.019.185-.045.37-.052.557-.014.377.058.743.162 1.104.118.41.289.798.488 1.173.267.502.537 1.002.812 1.5.055.098.13.189.208.27.198.202.452.272.724.273.202 0 .404-.006.605-.026.295-.03.59-.073.884-.113.183-.025.365-.057.548-.08.21-.026.38.073.522.21.16.156.305.327.447.5.22.265.397.56.554.867.05.098.07.1.147.03.13-.121.26-.242.394-.36.067-.059.088-.12.067-.213a3.535 3.535 0 01-.085-.796c.002-.157.006-.314.018-.471.015-.224.03-.45.06-.672a59.114 59.114 0 01.362-2.298c.087-.493.182-.984.268-1.477.06-.347.118-.694.162-1.043.034-.273.055-.55.063-.825.011-.332.003-.665.002-.998 0-.077.004-.155-.01-.23-.028-.142-.01-.155-.162-.19a5.826 5.826 0 00-.607-.107c-.146-.018-.207-.053-.221-.19-.006-.049-.025-.098-.041-.146-.009-.025-.024-.048-.046-.09l-.025.264c-.009.096-.029.116-.127.115-.055 0-.11-.008-.164-.008-.476 0-.952-.008-1.426.032-.095.008-.173-.015-.226-.103-.04-.066-.088-.126-.134-.186-.063-.084-.086-.093-.182-.06-.195.068-.388.138-.582.21a2.71 2.71 0 00-.675.394.986.986 0 01-.323.168c-.033.01-.07.008-.127.013.02-.066.024-.114.047-.15.064-.105.135-.205.205-.306.023-.033.049-.063.073-.095l-.015-.023-.201.037c-.146.04-.296.07-.437.122-.148.053-.266.023-.386-.072a3.623 3.623 0 01-.733-.786l-.093-.132zm8.592 8.963l-.147.09c-.22.134-.44.266-.659.402-.093.058-.184.12-.27.188-.085.07-.124.161-.072.272.047.1.093.2.147.294.047.08.124.138.213.147.11.01.228.012.336-.012.217-.05.372-.205.528-.357a.291.291 0 00.087-.308c-.046-.18-.079-.365-.118-.547-.011-.052-.027-.103-.045-.169zm-.257-2.409c-.12.291-.205.597-.325.91-.151.433-.294.87-.435 1.323.036-.01.054-.01.067-.018.261-.16.522-.324.785-.484.054-.033.071-.078.065-.138-.012-.13-.024-.262-.034-.393l-.068-.886c-.008-.103-.02-.206-.029-.31-.009 0-.017-.002-.026-.004zm3.081-8.13l.099.285c.08.231.159.463.24.714l.58 1.952c.187.63.372 1.262.558 1.893.114.382.235.762.343 1.146.072.257.126.519.186.799.044.206.087.413.127.64.034.106.023.226.077.325l.025-.006-.068-.362c-.038-.206-.077-.412-.113-.638-.015-.07-.029-.141-.046-.211-.095-.396-.177-.796-.29-1.187-.196-.685-.413-1.364-.618-2.046-.165-.549-.322-1.1-.488-1.648-.069-.227-.15-.45-.226-.695l-.117-.336c-.037-.107-.075-.216-.115-.322-.04-.106-.084-.21-.127-.314a7.558 7.558 0 01-.027.01zM6.225 14.304c-.063-.001-.115.014-.134.083a.35.35 0 00.41.012 4.533 4.533 0 00-.276-.095zM5.23 11.98c-.026-.027-.057-.048-.075.002-.012.032-.007.07-.01.113.082-.037.082-.037.085-.115zm.062-1.189a.135.135 0 00-.088.056.197.197 0 00-.025.11c.005.152.01.306.026.457a.751.751 0 00.066.218c.061.136.157.167.288.101.055-.027.06-.054.025-.11a4.52 4.52 0 01-.129-.211c-.015-.068-.066-.131-.033-.207.04-.09-.076-.116-.074-.19V10.874c-.003-.038-.006-.087-.056-.083zm-.017-.968a.867.867 0 00-.467.127c-.076.045-.084.07-.05.158.034.087.07.173.115.254.064.117.09.125.21.077a.657.657 0 01.336-.053c.202.022.357.136.504.264l.092.077c.007-.006.014-.013.022-.018-.019-.105-.035-.226-.149-.264-.157-.053-.324-.075-.508-.117l-.24-.005c.24-.169.452-.044.687.009-.063-.115-.153-.147-.23-.193-.082-.05-.17-.092-.25-.144-.06-.037-.12-.08-.072-.172zm10.233.325c-.23-.01-.427.08-.608.211-.034.026-.06.065-.105.117.087.026.15.046.232.065.044-.015.088-.03.13-.046.306-.114.61-.115.904.031.126.063.237.04.366-.005-.02-.031-.03-.054-.045-.071a.986.986 0 00-.448-.273c-.14-.044-.284-.024-.426-.03zM7.99 6.483a.308.308 0 00.002.133c.08.321.156.643.242.962.104.387.27.75.456 1.103.02.037.061.08.098.087a.404.404 0 00.253-.051l-.472-.84c-.23-.448-.405-.92-.579-1.394zM10.397.497c-.2-.008-.405.004-.603.034-.236.035-.47.087-.7.152-.287.08-.569.18-.852.273-.04.013-.074.038-.11.058.028.014.05.018.07.014.287-.068.58-.085.873-.09.134-.002.269.009.402.025.19.024.382.048.57.09.456.104.874.3 1.265.556.464.306.888.66 1.257 1.078.205.232.395.475.56.739.17.274.315.561.449.856.273.601.456 1.232.6 1.876.04.173.07.348.1.524.017.104.065.167.17.19.122.028.2.105.22.251-.003.102-.06.174-.129.24a1.065 1.065 0 00-.268.358.164.164 0 00.083-.039c.08-.086.162-.172.235-.265a.56.56 0 00.13-.333c.009-.05.022-.1.024-.15.007-.124-.017-.15-.143-.168-.025-.004-.049-.014-.073-.015-.082-.007-.125-.063-.137-.131-.033-.198-.004-.355.247-.408.086-.018.174-.03.26-.042.158-.023.315-.053.473-.067.14-.012.19.033.226.167.008.029.018.057.021.087.019.179-.008.225-.141.288-.027.013-.055.024-.078.042a.148.148 0 00-.051.067c-.039.144.073.382.206.445l.673.32c.023.011.05.015.075.023l.018-.026c-.015-.008-.032-.013-.044-.024a2.27 2.27 0 00-.544-.32 4.898 4.898 0 00-.173-.075.203.203 0 01-.126-.191c-.003-.085.045-.154.128-.187l.059-.025c.099-.044.118-.076.112-.187a.384.384 0 00-.008-.063c-.067-.294-.123-.59-.205-.88a9.478 9.478 0 00-.826-2.036 7.465 7.465 0 00-1.39-1.805 4.536 4.536 0 00-1.177-.824 3.656 3.656 0 00-1.016-.328 6.155 6.155 0 00-.712-.074zm6.719 5.955c.01.014.018.028.038.034l-.022-.044-.016.01zM4.103 3.917a.062.062 0 01-.03.012.455.455 0 01-.04.039c-.01.01-.02.02-.045.04l-.363.354c-.088.085-.17.178-.266.253-.284.22-.425.53-.544.855a.132.132 0 00-.007.071c.013.055.033.108.052.168l.074.026c-.017.056-.03.105-.047.152-.058.164-.118.327-.175.491-.005.015.008.036.019.077.08-.175.158-.33.225-.489.228-.544.484-1.074.819-1.561.09-.133.182-.266.283-.401.004-.006.007-.013.022-.03.001-.016.003-.032.015-.04l.008-.017zm12.976 2.408a.023.023 0 01.009.019.073.073 0 00-.006.01.188.188 0 00.007.02l.018.022c.002-.007.007-.016.005-.021-.003-.01-.012-.018-.02-.038a1.331 1.331 0 01-.013-.012zM4.199 4.48c-.003.004-.008.008-.027.014-.005.013-.011.025-.031.047a2.085 2.085 0 01-.124.167c-.048.07-.116.055-.181.041-.134-.028-.228.016-.287.143-.089.187-.187.37-.273.56-.049.108-.11.216-.118.36.081.003.154.007.228.008h.228a2.563 2.563 0 01-.079.264c-.01.052-.022.103-.033.155l.02.004c.018-.046.037-.092.067-.153.066-.142.13-.285.2-.426.02-.04.034-.1.116-.092 0 .043.004.084 0 .124-.005.045-.017.09-.028.143.141.043.086.174.115.269.102-.022.104-.195.248-.144v.205l.017.002.439-1.059c-.13 0-.246-.02-.358.033-.024.011-.058-.001-.108-.004.075-.15.139-.278.211-.417a.128.128 0 01.025-.036c0-.015-.001-.03.008-.038l.006-.02c-.005.006-.01.011-.028.017-.004.012-.009.024-.026.045a.085.085 0 01-.032.033c-.123.157-.09.164-.258.106-.079-.027-.078-.028-.047-.144.028-.046.056-.093.098-.15 0-.016-.001-.032.007-.042L4.2 4.48zm2.073-.67c-.003.006-.007.011-.027.016-.094.125-.194.246-.28.377-.155.238-.301.481-.451.723-.14.224-.345.368-.575.481-.017.008-.04.006-.079.011.012-.059.016-.109.033-.153a6.076 6.076 0 01.229-.518l-.007-.02a.138.138 0 01-.035.025c-.028.05-.055.1-.093.164-.26.424-.443.817-.442.95.024.004.048.011.073.013.177.013.188.007.26-.165.03-.07.077-.12.147-.15l.175-.07c.044-.018.085-.057.146-.032.003.05-.01.11.014.145.042.062.044.125.047.193.002.049.017.098.026.147.029-.034.039-.065.05-.097.142-.39.277-.782.428-1.17.1-.256.22-.504.33-.756.013-.03.013-.067.03-.092V3.81zm3.987-.34c0 .045.01.084.021.123.042.16.094.318.124.48.024.133.023.27.028.406 0 .033-.019.067-.032.11-.094-.058-.047-.158-.106-.215h-.125c-.015.072-.01.152-.046.2-.066.085-.155.154-.236.227-.043.038-.078.018-.103-.025l-.046-.087c-.065.035-.117.069-.172.093-.116.051-.235.095-.35.147-.085.038-.09.053-.07.147.014.075.034.148.047.223.013.072.05.109.123.124.233.05.462.115.657.265.058-.102.058-.102.168-.151.03-.014.06-.03.092-.042.08-.03.115-.017.15.06.023.048.041.098.066.158.06-.14-.042-.267.017-.416.157.18.24.39.375.567a.235.235 0 00.022-.098c.002-.124 0-.247.002-.371 0-.034.013-.067.02-.1l.032-.003c.11.155.13.354.226.52a3.036 3.036 0 00-.01-.392c-.004-.045 0-.074.05-.088.08.036.116.14.215.158-.03-.275-.423-1.137-.798-1.635-.114-.127-.2-.28-.34-.386zm-2.667.696c-.019.034-.03.05-.037.067-.061.185-.125.37-.18.556-.031.105-.087.169-.195.19-.09.019-.178.052-.268.073-.038.009-.089.015-.118-.003-.024-.016-.025-.069-.036-.106-.064.076-.082.087-.17.047-.133-.062-.262-.135-.393-.201-.048-.025-.093-.063-.17-.03-.043.12-.091.25-.137.382-.099.28-.087.242.095.453.046.048.102.03.154.023.054-.009.106-.03.16-.036.13-.013.26-.08.367-.015.204-.064.387-.122.571-.178.05-.015.089.005.114.054.022.042.034.093.082.121.038-.056-.013-.128.063-.178l.14.241-.042-1.46zm.278.358c-.096-.01-.107.01-.11.108-.002.038-.003.078.002.115.03.2.099.386.174.57.002.006.012.01.022.015l.078-.05c.052.036.081.088.153.088.205-.002.41.014.616.012.099-.001.158.042.205.12.018.03.024.077.088.066l-.08-.394c-.05-.195-.085-.395-.172-.589-.057.057-.114.068-.18.046a.72.72 0 00-.135-.028c-.22-.028-.44-.059-.66-.08zm10.254-1.727c.089.163.155.316.139.491-.016.168.026.342-.044.516-.047-.033-.088-.082-.112-.075-.117.035-.164-.057-.227-.115a4.772 4.772 0 01-.286-.29l-.104-.113a4.856 4.856 0 01-.023.019c.035.046.07.093.11.156.04.064.084.127.122.193.034.058.065.118.031.205-.082-.01-.164-.019-.246-.032-.06-.01-.101 0-.124.07-.031.098-.037.096-.15.09.02.042.036.08.057.116.041.074.03.138-.03.196-.06.06-.118.122-.178.181a.175.175 0 01-.185.046c-.222-.061-.447-.113-.67-.174-.032-.009-.063-.04-.086-.068-.03-.04-.052-.087-.08-.13-.044-.07-.09-.138-.136-.207a.18.18 0 00-.014.105c.012.127.03.253.035.38.005.1-.024.12-.121.104-.104-.017-.206-.04-.31-.058-.064-.012-.131-.028-.202.03l.081.208c.09 0 .166-.01.237.002a.819.819 0 01.458.251c.078.083.154.168.241.26l.018-.005c-.004-.006-.008-.013-.01-.04.014-.056-.062-.118.018-.178.031.03.064.057.088.09.058.078.111.159.169.257l.089.141.024-.013a2093.819 2093.819 0 01-.427-.934c.055.007.083.007.108.016.193.07.385.142.577.216.074.028.147.06.219.094.062.028.112.018.157-.033.05-.056.102-.112.154-.167.05-.051.095-.046.132.014.016.025.026.053.04.08.071.138.143.277.217.433l.159.308.025-.011c-.044-.106-.07-.218-.138-.334-.057-.182-.168-.346-.206-.545.136.034.362.326.567.732l.057.074.018-.011a1.563 1.563 0 01-.052-.127c-.046-.145-.097-.29-.136-.436-.022-.083-.036-.173.022-.26l.109.058-.026-.207.027-.016c.022.02.05.036.065.06.073.108.143.22.215.33.01.016.029.029.043.043-.036-.217-.2-.38-.229-.626l.155.112c.014-.166.012-.319.042-.465.032-.158-.023-.297-.063-.445.024.004.036.006.055.025.092.124.183.249.277.371.02.027.05.047.069.087l.04.063.019-.015a.293.293 0 01-.053-.082 27.922 27.922 0 01-.332-.49c-.221-.311-.363-.467-.485-.521zm-6.57.327c-.003.161.092.275.069.415l-.368.087c.09.139.032.237-.052.331-.05.057-.092.122-.143.178-.037.04-.046.078-.018.126l.16.275c.029.048.072.066.128.064.076-.003.152 0 .228-.001.116-.003.216.022.275.137.006.014.02.024.044.052.004-.059-.003-.098.01-.13.016-.04.04-.099.072-.108.084-.023.173-.024.26-.03.013-.001.027.018.04.029l.071.065c.019-.11-.082-.198-.024-.31l.126.04c-.026-.123-.07-.245-.071-.366 0-.123.051-.243.115-.36.107.062.16.156.234.253.183.265.36.533.494.834.165-.078.27.068.407.088-.003-.106-.133-.441-.197-.492a.142.142 0 00-.102-.028c-.06.011-.119.039-.191.063-.025-.039-.056-.078-.077-.122a3.936 3.936 0 00-.473-.783c-.076-.094-.16-.182-.228-.26l-.391.285c-.049.035-.094.03-.132-.017l-.169-.207c-.025-.03-.053-.059-.097-.108z',
+		nous: 'https://portal.nousresearch.com',
 		xai: 'https://console.x.ai',
 		together: 'https://api.together.ai/settings/api-keys',
 		fireworks: 'https://fireworks.ai/api-keys',
@@ -3321,6 +3603,7 @@ const buildId = (document.querySelector('meta[name="hako-build"]') || {}).conten
 /* The fields a core may add to /api/state, the init event or a state event
    (DESIGN 2026-10-29 §4). Every one is optional: an older core sends none of them,
    and the page then shows what it showed before. */
+let limShown = null;       /* the usage page while it is open: new numbers go on it as they come */
 function takeState(j) {
 	if (!j || typeof j !== 'object') return;
 	if ('session_name' in j && (j.session_name || '') !== state.session_name) { state.session_name = j.session_name || ''; renderSessions(); }
@@ -3330,7 +3613,7 @@ function takeState(j) {
 	if ('remote' in j) state.remote = !!j.remote;
 	if ('shared' in j) state.shared = !!j.shared;       /* :remote on in a terminal: its open chat is the one shared */
 	if ('update' in j) state.update = j.update && j.update.latest ? j.update : null;
-	if ('limits' in j) state.limits = j.limits && Array.isArray(j.limits.windows) ? j.limits : null;
+	if ('limits' in j) { state.limits = j.limits && Array.isArray(j.limits.windows) ? j.limits : null; if (limShown) limShown(); }
 	if ('voice' in j) state.voice = +j.voice || 0;
 	if ('voice_rate' in j) state.voice_rate = +j.voice_rate || 0;
 	if ('mode' in j) state.mode = j.mode || '';
@@ -4015,6 +4298,7 @@ function syncSend() {
 	send.disabled = busy && !typed && !caps.has('stop');
 	send.textContent = !busy ? 'send' : typed ? (/^[:/]/.test(t) ? 'send' : 'queue') : caps.has('stop') ? 'stop' : '…';
 	send.dataset.act = send.textContent === '…' ? 'wait' : send.textContent;
+	send.classList.toggle('idle', !busy && !t && !attached.length);
 }
 
 /* Said while a turn runs: held on this page, then sent as one message when the
@@ -4080,12 +4364,16 @@ async function post(path, body) {
 	catch (e) { if (window.hakoDebug) hakoTrace('[api] post failed', path, e.message); add('turn error', '', 'send failed: ' + e.message); setBusy(false); }
 }
 
-/* ---------- generic modal ---------- */
-function modal(title) {
+/* ---------- generic modal ----------
+   On a phone each comes up over the chat with its name set large and a box at the corner to
+   shut it, so its foot keeps only what does more than that. kind: "page" fills the height. */
+let modalGone = 0;
+function modal(title, kind) {
 	const scrim = document.createElement('div');
-	scrim.className = 'scrim';
+	scrim.className = 'scrim' + (Date.now() - modalGone < 200 ? ' next' : '');      /* one after another: it does not rise again */
 	const box = document.createElement('div');
-	box.className = 'modal';
+	box.className = 'modal' + (kind ? ' ' + kind : '');
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', title);
 	const h = document.createElement('h2');
 	h.textContent = title;
 	const body = document.createElement('div');
@@ -4095,7 +4383,13 @@ function modal(title) {
 	box.append(h, body, foot);
 	scrim.appendChild(box);
 	const m = { scrim, box, title: h, body, foot, onclose: null };
-	m.close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (m.onclose) m.onclose(); };
+	m.close = () => { modalGone = Date.now(); scrim.remove(); document.removeEventListener('keydown', onKey); if (m.onclose) m.onclose(); };
+	m.close.shuts = true;
+	if (narrow()) {
+		const x = mb('close', 'x', m.close);
+		x.type = 'button'; x.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg><span class="vh">close</span>';
+		box.append(x);
+	}
 	function onKey(e) { if (e.key === 'Escape') m.close(); }
 	document.addEventListener('keydown', onKey);
 	scrim.addEventListener('click', (e) => { if (e.target === scrim) m.close(); });
@@ -4113,7 +4407,8 @@ function flashStatus(text) {
 function optionRow(label, sub, tag, onClick, current) {
 	const b = document.createElement('button');
 	b.className = 'opt' + (current ? ' sel' : '');
-	b.appendChild(document.createTextNode((current ? '◎ ' : '  ') + label));
+	b.append(Object.assign(document.createElement('span'), { className: 'mk', textContent: current ? '◎ ' : '  ' }),
+	         Object.assign(document.createElement('span'), { className: 'nm', textContent: label }));
 	if (tag) {
 		const s = document.createElement('span');
 		s.className = 'tag'; s.textContent = '  ' + tag; b.appendChild(s);
@@ -4123,6 +4418,13 @@ function optionRow(label, sub, tag, onClick, current) {
 		s.className = 'sub'; s.textContent = '  ' + sub; b.appendChild(s);
 	}
 	b.addEventListener('click', onClick);
+	return b;
+}
+/* a thing with a value: its name, what it is now, a way in */
+function factRow(label, value, onClick) {
+	const b = optionRow(label, '', '', onClick);
+	b.classList.add('fact');
+	b.append(Object.assign(document.createElement('span'), { className: 'val', textContent: value || '' }));
 	return b;
 }
 function groupLabel(text) {
@@ -4164,6 +4466,7 @@ function switchRow(label, sub, on, onFlip) {
 function mb(label, cls, fn) {
 	const b = document.createElement('button');
 	if (cls) b.className = cls;
+	if (fn.shuts && cls !== 'x' && /^(close|done|cancel)$/.test(label)) b.classList.add('shut');
 	b.textContent = label;
 	b.addEventListener('click', fn);
 	return b;
@@ -4229,14 +4532,21 @@ function askChoice(m) {
 	if (m.id) askBoxes.set('c' + m.id, box);
 	if (stick) log.scrollTop = log.scrollHeight;
 }
-function settleOpenChoices() {
-	for (const [k, box] of askBoxes)
-		if (k[0] === 'c' && !box.classList.contains('settled')) settle(box, 'closed');
+/* The turn is over, so nothing waits any more. hako sends no decision for a question a stop
+   ended: an approval stood on, its buttons doing nothing (12-23). Nor for a line of text, whose
+   box stood on too, on the other pages also once one had answered: that one goes unless a turn
+   of the past is being drawn, or the page asked itself (the browser build's key: it asks, then
+   ends the turn) */
+function settleOpenAsks() {
+	for (const box of askBoxes.values()) if (!box.classList.contains('settled')) settle(box, 'closed');
+	if (replaying || isWasmNow()) return;
+	pendingInput = null; renderPending();
+	if (inputBox) inputBox.close();
 }
 
 /* The core asks for a line of text — an OAuth code, a yes/no. Without this the
    agent would be waiting on a terminal the browser does not have. */
-let pendingInput = null;
+let pendingInput = null, inputBox = null;      /* what is asked, and its box while it is up */
 
 /* Dismissing the box must not strand the turn: the request stays pending and a
    banner offers it back. Only an explicit cancel answers (empty), which is what
@@ -4252,13 +4562,17 @@ function renderPending() {
 		bar.addEventListener('click', () => askInput(pendingInput));
 		form.parentNode.insertBefore(bar, form);
 	}
-	bar.textContent = '● the agent is waiting: ' + (pendingInput.prompt || 'input needed') + ' — tap to answer';
+	bar.textContent = '● the agent is waiting: ' + (pendingInput.prompt || 'input needed') + ' (tap to answer)';
 }
 
 function askInput(m) {
 	pendingInput = m;
 	renderPending();
-	const box = modal(m.prompt || 'input needed');
+	if (inputBox && inputBox.asks === m.prompt) return;     /* the state read once more: its box is up, with what is typed in it */
+	if (inputBox) inputBox.close();
+	const box = inputBox = modal(m.prompt || 'input needed');
+	box.asks = m.prompt;
+	box.onclose = () => { if (inputBox === box) inputBox = null; };
 	const n = document.createElement('div');
 	n.className = 'note';
 	n.textContent = m.hidden
@@ -4267,7 +4581,7 @@ function askInput(m) {
 	box.body.appendChild(n);
 
 	const wrap = document.createElement('div');
-	wrap.style.padding = '.35rem .55rem';
+	wrap.className = 'inw';
 	const inp = document.createElement('input');
 	inp.type = m.hidden ? 'password' : 'text';
 	inp.autocapitalize = 'off'; inp.autocomplete = 'off'; inp.spellcheck = false;
@@ -4310,15 +4624,28 @@ function settle(box, ans) {
    whose rows are columns of prose — the scrape matched nothing, so the picker
    always came up empty while typing a name by hand worked fine. */
 const providersSeen = new Map();   /* REMOTE_ID -> the last /api/providers answer */
+/* hako says "Claude \u00b7 Pro or Max plan" of anthropic: a phone's rows lead with the name */
+function provWords(p) {
+	const [a, b] = String(p.desc || '').split(' \u00b7 ');
+	return b ? [a, b] : p.name === 'mithraeum' ? ['hako', 'models that run ' + onThis()] : [p.name, a];
+}
+function provNow() {
+	const p = ((providersSeen.get(REMOTE_ID) || {}).providers || []).find((x) => x.name === state.provider);
+	return !state.provider || state.provider === 'none' ? 'none yet' : p ? provWords(p)[0] : state.provider;
+}
+function onThis() {
+	const c = REMOTE_ID && codeList.find((x) => x.id === REMOTE_ID);
+	return c ? 'on ' + c.host : ONE_LIST ? 'on this phone' : 'on this machine';
+}
 async function openProviderPicker(onPicked, only) {
-	const m = modal(only === 'oauth' ? 'sign in' : only === 'key' ? 'API key' : 'provider');
+	const thin = narrow(), m = modal(only === 'oauth' ? 'sign in' : only === 'key' ? 'API key' : 'provider', thin ? 'page' : '');
 	/* opens on the last list (per session), the fresh one replaces it if it changed */
 	const seen = providersSeen.get(REMOTE_ID);
 	const draw = (j) => {
 		m.body.textContent = '';
 
 		const groups = [['signed in', (p) => p.saved],
-		                ['local — no account', (p) => !p.saved && p.kind === 'local'],
+		                ['local, no account', (p) => !p.saved && p.kind === 'local'],
 		                ['sign in', (p) => !p.saved && p.kind === 'oauth'],
 		                ['api key', (p) => !p.saved && p.kind === 'key']];
 
@@ -4329,7 +4656,7 @@ async function openProviderPicker(onPicked, only) {
 			shown += rows.length;
 			m.body.appendChild(groupLabel(label));
 			rows.forEach((p) => m.body.appendChild(optionRow(
-				p.name, p.desc, p.saved ? 'ready' : (p.kind === 'oauth' ? 'login' : ''),
+				thin ? provWords(p)[0] : p.name, thin ? provWords(p)[1] : p.desc, thin || (!p.saved && p.kind !== 'oauth') ? '' : p.saved ? 'ready' : 'login',
 				async () => {
 					m.close();
 					state.provider = p.name; state.model = ''; renderMeta();
@@ -4423,7 +4750,87 @@ function warmPickers() {
 			if (at === REMOTE_ID && !dirsSeen.has(dkey)) dirsSeen.set(dkey, j);
 		}).catch(() => {});
 }
+/* what this agent has to offer, in groups, into el: the provider's own list first, then what
+   runs on its machine. hit: only the ids it says yes to (a phone's search) */
+function modelGroups(m, el, j, hit, title) {
+	const local = state.provider === 'mithraeum';
+	const group = (label, rows, make) => { rows = rows.filter((x) => hit(x.id || x)); if (rows.length) el.append(groupLabel(label), ...rows.map(make)); };
+	if (!local) group(title, j.catalog || [], (id) => optionRow(id, '', '', () => { m.close(); setModel(id, false); }, id === state.model));
+	const installed = j.installed || [];
+	if (!local && !installed.length) return;
+	group(local ? 'installed' : narrow() ? onThis() : 'on this machine, switches to mithraeum', installed,
+		(x) => optionRow(x.id, fmtGB(x.bytes), 'ready', () => { m.close(); setModel(x.id, true); }, x.id === state.model));
+	const installedIds = new Set(installed.map((x) => x.id));
+	const found = (j.found || []).filter((x) => !installedIds.has(x.id));
+	group('found on this device, link to use', found, (x) => optionRow(x.id, x.path, 'link', async () => {
+		m.close();
+		add('turn system', '', 'linking ' + x.id + ' from ' + x.path);
+		const r = await post('/api/link', x.path);
+		if (r && r.ok) setModel(x.id, true);
+		else add('turn error', '', 'could not link ' + x.path);
+	}));
+	group('available to download', (j.known || []).filter((id) => !installedIds.has(id) && !found.some((f) => f.id === id)),
+		(id) => optionRow(id, 'from huggingface.co/mithraeum', 'pull', () => {
+			m.close();
+			add('turn system', '', 'downloading ' + id + ': several GB, on the machine that runs hako.');
+			post('/api/slash', ':pull ' + id);
+		}));
+}
+/* ---------- models, on a phone: a page of its own ----------
+   The provider's models with the one at work marked, what runs here, then the other providers:
+   a tap on one turns this page to its models. It was the provider list coming up at the bottom,
+   then a second sheet (12-25, the user: "the models button should perhaps have its own menu"). */
+async function openModels() {
+	const m = modal('models', 'page'), at = REMOTE_ID, key = () => at + '|' + state.provider;
+	const f = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'find a model, or type its name', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
+	f.setAttribute('aria-label', 'model');
+	const top = document.createElement('div'), list = document.createElement('div');
+	top.className = 'inw'; top.append(f);
+	m.body.append(top, list);
+	let J = modelsSeen.get(key()), P = providersSeen.get(at), turning = '', failed = false;
+	const note = (t) => list.append(Object.assign(document.createElement('div'), { className: 'note', textContent: t }));
+	const none = () => !state.provider || state.provider === 'none';
+	const draw = () => {
+		const q = f.value.trim().toLowerCase(), hit = (id) => !q || id.toLowerCase().includes(q), all = (P && P.providers) || [];
+		const now = all.find((p) => p.name === state.provider) || { name: state.provider, desc: '' };
+		list.textContent = '';
+		if (turning) note('asking ' + turning + ' for its models\u2026');
+		else if (!none() && !J) note(failed ? 'no list of models came. type a name above, or try again in a moment' : 'loading\u2026');
+		else if (J) modelGroups(m, list, J, hit, provWords(now)[0]);
+		if (q && !none() && !list.querySelector('.opt')) list.append(optionRow('use \u201c' + f.value.trim() + '\u201d', 'a name ' + provWords(now)[0] + ' knows, as you typed it', '', () => { m.close(); setModel(f.value.trim(), state.provider === 'mithraeum'); }));
+		if (q) return;
+		const rest = all.filter((p) => p !== now && (p.saved || (p.kind === 'local' && !none())) && !(p.name === 'mithraeum' && J && (J.installed || []).length));
+		if (rest.length) list.append(groupLabel(none() ? 'signed in' : 'other providers'), ...rest.map((p) => factRow(provWords(p)[0], '', () => turn(p))));
+		if (none() || all.length) list.append(groupLabel(none() ? 'none yet' : 'more'), factRow('add a provider', '', () => { m.close(); openProviderPicker(() => openModels()); }));
+	};
+	const ask = async () => {
+		const was = key();
+		const [j, p] = await Promise.all([modelsQuery(), '/api/providers'].map((u) => fetch(u).then((r) => r.json()).catch(() => null)));
+		if (at !== REMOTE_ID || was !== key()) return;
+		failed = !j;
+		if (j && (!j.provider || none() || j.provider === state.provider)) { J = j; modelsSeen.set(was, j); }
+		if (p) { P = p; providersSeen.set(at, p); }
+		if (list.isConnected) draw();
+	};
+	const turn = async (p) => {
+		turning = provWords(p)[0]; state.provider = p.name; state.model = ''; J = modelsSeen.get(key()) || null;
+		renderMeta(); draw(); m.body.scrollTop = 0;
+		await post('/api/slash', ':provider ' + p.name);
+		await settledOnProvider(p.name);
+		turning = '';
+		await ask();
+	};
+	f.addEventListener('input', draw);
+	f.addEventListener('keydown', (e) => {
+		if (e.key !== 'Enter' || !f.value.trim()) return;
+		const id = f.value.trim(), rows = [...list.querySelectorAll('.opt')], one = rows.find((r) => r.querySelector('.nm').textContent === id) || rows[0];
+		if (one) one.click();
+	});
+	draw();
+	await ask();
+}
 async function openModelPicker() {
+	if (narrow()) return openModels();
 	/* No provider means the model list is meaningless — ask the question that
 	   actually needs answering first, then come back here. */
 	if (!state.provider || state.provider === 'none') {
@@ -4442,50 +4849,11 @@ async function openModelPicker() {
 
 		/* The provider you are on decides what is offered first. Everything else is
 		   noise you have to scroll past. */
-		if (!local && (j.catalog || []).length) {
-			m.body.appendChild(groupLabel(state.provider + ' models'));
-			j.catalog.forEach((id) => m.body.appendChild(
-				optionRow(id, '', '', () => { m.close(); setModel(id, false); }, id === state.model)));
-		}
-
-		if (local || (j.installed || []).length) {
-			const installed = j.installed || [];
-			if (installed.length) {
-				m.body.appendChild(groupLabel(local ? 'installed' : 'on this machine — switches to mithraeum'));
-				installed.forEach((x) => m.body.appendChild(
-					optionRow(x.id, fmtGB(x.bytes), 'ready',
-						() => { m.close(); setModel(x.id, true); }, x.id === state.model)));
-			}
-
-			const installedIds = new Set(installed.map((x) => x.id));
-			const found = (j.found || []).filter((x) => !installedIds.has(x.id));
-			if (found.length) {
-				m.body.appendChild(groupLabel('found on this device — link to use'));
-				found.forEach((x) => m.body.appendChild(
-					optionRow(x.id, x.path, 'link', async () => {
-						m.close();
-						add('turn system', '', 'linking ' + x.id + ' from ' + x.path);
-						const r = await post('/api/link', x.path);
-						if (r && r.ok) setModel(x.id, true);
-						else add('turn error', '', 'could not link ' + x.path);
-					})));
-			}
-
-			const missing = (j.known || []).filter((id) => !installedIds.has(id) && !found.some((f) => f.id === id));
-			if (missing.length) {
-				m.body.appendChild(groupLabel('available to download'));
-				missing.forEach((id) => m.body.appendChild(
-					optionRow(id, 'from huggingface.co/mithraeum', 'pull', () => {
-						m.close();
-						add('turn system', '', 'downloading ' + id + ' — multi-GB, runs on the machine hosting hako.');
-						post('/api/slash', ':pull ' + id);
-					})));
-			}
-		}
+		modelGroups(m, m.body, j, () => true, state.provider + ' models');
 
 		if (!m.body.children.length)
 			m.body.appendChild(Object.assign(document.createElement('div'),
-				{ className: 'note', textContent: 'no models listed for ' + state.provider + ' — type one below' }));
+				{ className: 'note', textContent: 'no models listed for ' + state.provider + ': type one below' }));
 	};
 	if (seen) draw(seen);
 	else m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'loading…' }));
@@ -4538,15 +4906,20 @@ function renderTray() {
 		nm.className = 'nm';
 		const img = a.file && isImage(a.file) && caps.has('image');
 		nm.textContent = (img ? '▣ ' : a.file ? '↑ ' : '') + a.name.split('/').pop();
-		nm.title = img ? a.name + ' — the model sees it with your message' : a.file ? a.name + ' — uploads when you send' : a.name;
+		nm.title = img ? a.name + ', the model sees it with your message' : a.file ? a.name + ', uploads when you send' : a.name;
 		const rm = document.createElement('button');
 		rm.className = 'rm'; rm.type = 'button'; rm.textContent = '×';
 		rm.title = 'remove';
 		rm.setAttribute('aria-label', 'remove ' + a.name.split('/').pop());
-		rm.addEventListener('click', () => { attached.splice(i, 1); renderTray(); });
+		rm.addEventListener('click', () => { if (a.url) URL.revokeObjectURL(a.url); attached.splice(i, 1); renderTray(); });
 		chip.append(nm, rm);
+		if (narrow() && a.file) {
+			if (isImage(a.file)) { a.url = a.url || URL.createObjectURL(a.file); chip.classList.add('pic'); chip.style.backgroundImage = 'url("' + a.url + '")'; }
+			else nm.after(Object.assign(document.createElement('span'), { className: 'sz', textContent: fmtSize(a.file.size) }));
+		}
 		tray.appendChild(chip);
 	});
+	syncSend();
 }
 function attach(name, file) {
 	if (!attached.some((a) => a.name === name && !!a.file === !!file)) attached.push({ name, file });
@@ -4601,9 +4974,12 @@ async function flushAttachments() {
 /* A file the agent wrote is only useful if it can leave. The browser's download
    is the one exit every platform has, including iOS, where it lands in Files. */
 async function saveOut(path, name) {
-	const r = await fetch('/api/file?path=' + encodeURIComponent(path));
+	const r = await fetch(wordsAt(path));
 	if (r.ok) handOver(new Blob([await r.text()], { type: 'application/octet-stream' }), name);
+	else flashStatus('could not read ' + name);
 }
+/* where a file's words come from: this browser's own agent, or the hako the page talks to */
+const wordsAt = (path) => isWasmNow() ? '/api/file?path=' + encodeURIComponent(path) : '/api/media?path=' + encodeURIComponent(path) + '&text=1';
 /* On a phone a picture goes to the share sheet, which has "save image" in it */
 async function saveMedia(name, url, blob) {
 	if (!blob) try { blob = await (await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })).blob(); } catch (e) {}
@@ -4630,22 +5006,25 @@ function handOver(blob, name) {
 /* ---------- folder picker ---------- */
 /* Said once, before anything is typed. Where the work lives is the first thing
    a person needs to know about this build, not something to discover when it
-   disappears. */
+   disappears. What a model is sent is said the same way here and before a folder
+   is opened: both once said files stay, while a cloud model reads the ones it opens
+   (12-23). The site's privacy page is the long form. */
+const TO_PROVIDER = 'what you write or attach, the chat so far, and the files hako opens to answer';
 function browserNotice() {
 	if (!isWasmNow() || settings.browser_notice || LINK || PAIR || INVITE || SSO_BACK || HASH === '#signin') return;
 	const m = modal('this runs in your browser');
 	const n = document.createElement('div');
 	n.className = 'note';
 	n.innerHTML =
-		'The agent runs on <b>this device</b>. Nothing is sent to a server of ours — '
-		+ 'your key goes straight to the model provider, and your files never leave here.'
+		'hako runs on <b>this device</b>. nothing comes to us: there is no server of ours in between.'
 		+ '<br><br>'
-		+ '<b>Work is kept in this browser\u2019s storage.</b> Clearing site data, or '
-		+ '\u201cclear history\u201d in some browsers, <b>erases your sessions and files</b>. '
-		+ 'Anything you want to keep, save out from the files list.'
+		+ '<b>what goes to your model\u2019s provider:</b> ' + TO_PROVIDER + '. it goes straight there from this page, with your key.'
 		+ '<br><br>'
-		+ 'For real folders on a disk, a shell, and local hako models, run '
-		+ '<code>hako --serve</code> or the desktop app.';
+		+ '<b>chats and files are kept in this browser\u2019s storage.</b> clearing site data, or '
+		+ '\u201cclear history\u201d in some browsers, <b>erases them</b>. '
+		+ 'anything you want to keep, save out from the files list.'
+		+ '<br><br>'
+		+ 'for a shell, and models that run on your own computer, install hako there and run <code>hako --serve</code>.';
 	m.body.appendChild(n);
 	const ok = document.createElement('button');
 	ok.textContent = 'understood';
@@ -4659,14 +5038,15 @@ function consentNotice(onOk) {
 	const n = document.createElement('div');
 	n.className = 'note';
 	n.innerHTML =
-		'<b>The agent gets read and write access to the folder you choose.</b> It can create, ' +
-		'modify and delete files there, and every one of those actions asks your permission first ' +
-		'unless you pick “always”.<br><br>' +
-		'<b>Nothing is stored by us.</b> There is no account and no server holding your data. ' +
-		'Your files stay on this machine. Conversations and settings are written to ' +
-		'<code>~/.hako/</code> and your browser’s local storage on this device — the same ' +
-		'files the hako CLI uses, which is why sessions are shared between them.<br><br>' +
-		'What you send to a <b>cloud</b> model does go to that provider, using your own API key.';
+		'<b>hako can read and write in the folder you open.</b> it asks before it creates, changes or '
+		+ 'deletes a file there, unless you pick \u201calways\u201d or turn on auto.'
+		+ '<br><br>'
+		+ '<b>we see none of it.</b> chats and settings are kept on the machine hako runs on, in '
+		+ '<code>~/.hako/</code> (hako in the terminal uses the same files, so both have the same chats), '
+		+ 'and in this browser\u2019s storage.'
+		+ '<br><br>'
+		+ '<b>what goes to a cloud model\u2019s provider:</b> ' + TO_PROVIDER + ', on your own key or sign-in. '
+		+ 'a model on your own machine sends nothing.';
 	m.body.appendChild(n);
 	m.foot.append(document.createElement('div'), mb('cancel', '', m.close), mb('understood', 'primary', () => {
 		settings.consented = true; saveSettings(); m.close(); onOk();
@@ -4756,14 +5136,14 @@ async function openBrowser() {
 			const n = document.createElement('div');
 			n.className = 'note';
 			n.innerHTML = caps.has('pickfolder')
-				? 'Choose any folder on this machine to work in — a repo, notes, a '
+				? 'Choose any folder on this machine to work in: a repo, notes, a '
 				  + 'scratch directory, a synced folder. The agent reads and writes those '
 				  + 'files in place, and nothing is copied anywhere else.'
 				: 'This web instance of hako studio runs entirely in your browser, and '
 				  + 'uses your browser\u2019s storage to keep your settings, your sessions '
 				  + 'and the files the agent writes.<br><br>'
-				  + 'Its working directory is <code>' + (state.dir || '/workspace').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';') + '</code> '
-				  + '\u2014 a folder inside that storage, not a folder on your device. It will '
+				  + 'Its working directory is <code>' + (state.dir || '/workspace').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';') + '</code>, '
+				  + 'a folder inside that storage, not a folder on your device. It will '
 				  + 'not appear in Files, and clearing this site\u2019s data erases it. Save '
 				  + 'anything you want to keep from the files list.<br><br>'
 				  + 'Opening a real folder on your device needs an API your browser does not '
@@ -5006,27 +5386,39 @@ async function openBrowser() {
 
 /* ---------- settings ---------- */
 let settingsTab = 'look';
+/* a phone's settings begin with you: the name and picture, the account, its devices */
+function youRows(m) {
+	const go = (fn) => () => { m.close(); fn(); }, A = window.hakoAccount;
+	const me = optionRow((settings.name || '').trim() || 'your name', userFoot.sub || 'a name and a picture, kept on this device', '', go(openProfile));
+	me.classList.add('me'); me.prepend(avatarEl());
+	const rows = [me];
+	if (userFoot.account) rows.push(factRow(userFoot.account[0], '', go(userFoot.account[1])));
+	if (HAKO_WASM_MODE && relay.acct) rows.push(factRow('your devices', '', go(() => A.devices())), factRow('add a device', '', go(() => A.addDevice())));
+	return rows;
+}
 function openSettings() {
-	const m = modal('settings');
+	const thin = narrow(), m = modal('settings', thin ? 'page' : '');
 	m.box.classList.add('settings');      /* one height for every tab, so switching never jumps */
 	/* three tabs, so nothing needs a long scroll: how it looks, the agent, what is kept */
 	const panes = { look: document.createElement('div'), hako: document.createElement('div'), data: document.createElement('div') };
-	m.body.appendChild(segRow([['look', 'look'], ['hako', 'hako'], ['data', 'your data']], settingsTab, (k) => {
-		settingsTab = k;
-		for (const [n, el] of Object.entries(panes)) el.hidden = n !== k;
-		m.body.scrollTop = 0;
-	}));
-	m.body.lastChild.classList.add('stabs');
-	for (const [n, el] of Object.entries(panes)) { el.className = 'spane'; el.dataset.pane = n; el.hidden = n !== settingsTab; m.body.appendChild(el); }
+	if (thin) m.body.append(...youRows(m));
+	else {
+		m.body.appendChild(segRow([['look', 'look'], ['hako', 'hako'], ['data', 'your data']], settingsTab, (k) => {
+			settingsTab = k;
+			for (const [n, el] of Object.entries(panes)) el.hidden = n !== k;
+			m.body.scrollTop = 0;
+		}));
+		m.body.lastChild.classList.add('stabs');
+	}
+	for (const n of thin ? ['hako', 'look', 'data'] : Object.keys(panes)) { const el = panes[n]; el.className = 'spane'; el.dataset.pane = n; el.hidden = !thin && n !== settingsTab; m.body.appendChild(el); }
 	let pane = panes.hako;
 
-	pane.appendChild(groupLabel('model'));
-	pane.appendChild(optionRow(state.model || '(none)', 'change', '', () => {
-		m.close(); openModelPicker();
-	}));
-	pane.appendChild(optionRow(state.provider || '(none)', 'provider', '', () => {
-		m.close(); openProviderPicker();
-	}));
+	const toModel = () => { m.close(); openModelPicker(); }, toProvider = () => { m.close(); openProviderPicker(); };
+	pane.appendChild(groupLabel(thin ? 'hako' : 'model'));
+	if (thin) {
+		pane.append(factRow('model', modelShort(), toModel), factRow('provider', provNow(), toProvider));
+		if (caps.has('approve')) pane.append(factRow('mode', state.mode || (state.yolo ? 'auto' : 'ask'), () => { m.close(); openModePicker(); }));
+	} else pane.append(optionRow(state.model || '(none)', 'change', '', toModel), optionRow(state.provider || '(none)', 'provider', '', toProvider));
 
 	pane = panes.look;
 	/* Tapping through themes previews them; closing settings keeps the last one,
@@ -5062,6 +5454,8 @@ function openSettings() {
 		tiles.appendChild(b);
 	});
 	pane.appendChild(tiles);
+	const shown = tiles.querySelector('.sel');
+	if (thin && shown) setTimeout(() => { tiles.scrollLeft = shown.offsetLeft - tiles.offsetLeft - 22; }, 0);
 	/* light, dark or the system's, for mithraeum and terminal (the rest have one look) */
 	pane.appendChild(groupLabel('light or dark'));
 	pane.appendChild(segRow([['auto', 'auto', 'follows this device'], ['light', 'light'], ['dark', 'dark']], settings.appearance || 'auto', (a) => {
@@ -5087,10 +5481,10 @@ function openSettings() {
 	if (voice.ok) {
 		pane.appendChild(groupLabel('replies'));
 		const rc = state.voice === 1;
+		const how = Object.assign(document.createElement('div'), { className: 'note', hidden: !(settings.voice || rc), textContent: 'for a voice closer to a person\u2019s: Settings, Accessibility, Read & Speak, Voices, your language, and download one marked Premium or Enhanced. hako reads with the best one here' });
 		pane.appendChild(switchRow('read replies aloud', rc ? 'on in your .hakorc (voice=1)' : 'this device\u2019s own voices; nothing is sent anywhere',
-			!!(settings.voice || rc), (on) => { settings.voice = on; saveSettings(); voice.stop(); }));
-		if (/iPhone|iPad|Macintosh/.test(navigator.userAgent))
-			pane.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'for a voice closer to a person\u2019s: Settings, Accessibility, Read & Speak, Voices, your language, and download one marked Premium or Enhanced. hako reads with the best one here' }));
+			!!(settings.voice || rc), (on) => { settings.voice = on; saveSettings(); voice.stop(); how.hidden = !on; }));
+		if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) pane.appendChild(how);
 	}
 
 	pane.appendChild(groupLabel('thinking indicator'));
@@ -5103,7 +5497,7 @@ function openSettings() {
 	const note = document.createElement('div');
 	note.className = 'note';
 	note.innerHTML = '<code>~/.hako/models</code> and <code>~/Downloads</code> are always searched. ' +
-	                 'Add folders here — a weight found elsewhere is <b>symlinked</b> into place, never copied or moved.';
+	                 'Add folders here. A weight found elsewhere is <b>symlinked</b> into place, never copied or moved.';
 	pane.appendChild(note);
 	settings.modelPaths.forEach((p, i) => {
 		pane.appendChild(optionRow(p, '', 'remove', () => {
@@ -5111,7 +5505,7 @@ function openSettings() {
 		}));
 	});
 	const addWrap = document.createElement('div');
-	addWrap.style.padding = '.35rem .55rem';
+	addWrap.className = 'inw';
 	const addInp = document.createElement('input');
 	addInp.placeholder = 'add a folder path, press enter';
 	addInp.addEventListener('keydown', (e) => {
@@ -5136,9 +5530,10 @@ function openSettings() {
 	pane.appendChild(groupLabel('your data'));
 	const priv = document.createElement('div');
 	priv.className = 'note';
-	priv.innerHTML = 'These settings live in this browser’s local storage, on this device. ' +
-	                 'Conversations live in <code>~/.hako/projects/</code> on the machine running the agent. ' +
-	                 'We keep nothing — there is no account and no server-side copy.';
+	priv.innerHTML = (isWasmNow() ? 'These settings, and the chats you have here, live in this browser’s storage, on this device. '
+	                 : 'These settings live in this browser’s storage, on this device. ' +
+	                   'Chats live in <code>~/.hako/projects/</code> on the machine that runs hako. ') +
+	                 'We keep no copy of either, with or without an account.';
 	pane.appendChild(priv);
 	pane.appendChild(optionRow('forget settings on this device', '', '', () => {
 		try { localStorage.removeItem(SETTINGS_KEY); } catch (e) {}
@@ -5350,7 +5745,7 @@ function renameSession(s) {
 	m.body.appendChild(n);
 
 	const wrap = document.createElement('div');
-	wrap.style.padding = '.35rem .55rem';
+	wrap.className = 'inw';
 	const inp = document.createElement('input');
 	inp.value = (named && state.session_name) || s.title || '';
 	inp.maxLength = 200;
@@ -5388,7 +5783,7 @@ function confirmDelete(s) {
 	n.style.whiteSpace = 'pre-wrap';
 	m.body.appendChild(n);
 	const g = document.createElement('div'); g.className = 'grow';
-	m.foot.append(g, mb('keep it', '', m.close), mb('delete', 'primary', async () => {
+	m.foot.append(g, mb('keep it', '', m.close), mb('delete', 'primary danger', async () => {
 		m.close();
 		const r = await post('/api/session/delete', s.id);
 		if (r && r.ok) {
@@ -5433,6 +5828,7 @@ function otherFolderRow(s) {
 	row.appendChild(b);
 	return row;
 }
+const codeWhen = new Map();     /* and when it was last said something in */
 const codeTitles = new Map();   /* each code session's chat title ('' = no messages yet), as seen here */
 const CODE_TITLES = 'hako-code-titles';
 try { for (const [k, v] of JSON.parse(localStorage.getItem(CODE_TITLES) || '[]')) codeTitles.set(k, v); } catch (e) {}
@@ -5449,8 +5845,9 @@ function learnTitle(id) {
 	titleAsk.set(id, Date.now() + 3000);
 	c.ready.then(() => c.fetch('/api/sessions')).then((r) => r.json()).then((j) => {
 		const s = (j.sessions || []).find((x) => x.id === j.current);
-		const t = s && s.title ? s.title : '';
-		if (codeTitles.get(id) === t) return;
+		const t = s && s.title ? s.title : '', at = s && s.mtime || 0, moved = codeWhen.get(id) !== at;
+		codeWhen.set(id, at);
+		if (codeTitles.get(id) === t) { if (moved) window.dispatchEvent(new Event('hako-attention')); return; }
 		codeTitles.delete(id); codeTitles.set(id, t); keepTitles();
 		window.dispatchEvent(new Event('hako-attention'));
 	}).catch(() => {});
@@ -5534,14 +5931,29 @@ async function setMark(s, mark) {
 	s.mark = mark || undefined;
 	return true;
 }
-function sessionMenu(s, anchor, after) {
+const sessionMenu = (s, anchor, after) => popMenu(anchor, sessionItems(s, after));
+function sessionItems(s, after) {
 	const set = async (mark) => { if (await setMark(s, mark)) { renderSessions(); if (after) after(); } };
-	popMenu(anchor, [
+	return [
 		[isPinned(s) ? 'unpin' : 'pin', () => set(isPinned(s) ? '' : 'pinned')],
 		['rename', () => renameSession(s)],
 		[isArchived(s) ? 'unarchive' : 'archive', () => set(isArchived(s) ? '' : 'archived')],
 		'sep',
 		['delete', () => confirmDelete(s), 'danger'],
+	];
+}
+/* A phone's dots, by the chat's name: find in it, what its row in the menu offers, and what a
+   desk has room for in its header (who else is on it, a newer hako) */
+function openChatMenu(anchor) {
+	const s = sessionList.find((x) => x.id === state.session), own = [['rename', () => renameSession(s)]];
+	if (!deskOnly()) own.push('sep', ['delete', () => confirmDelete(s), 'danger']);
+	const u = state.update;
+	popMenu(anchor, [
+		!landing && ['find', findOpen],
+		agentsNow.agents.length > 1 && [agentsNow.agents.length + ' hakos here', openAgents],
+		u && u.latest && ['update to ' + u.latest, () => { input.value = ':update'; input.focus(); syncInput(); }],
+		...(!s ? [landing && ['files', openFiles]] : REMOTE_ID ? own : sessionItems(s)),
+		REMOTE_ID && caps.has('end') && ['end this session', endSession],
 	]);
 }
 function sessionRow(s, onPick, after) {
@@ -5671,12 +6083,12 @@ function syncCodeRow() {
    are kept in many folders, every folder's, a tap on one opening it in its folder. */
 function openAllChats(e) {
 	closeNav();
-	const m = modal('all chats');
+	const m = modal('all chats', narrow() ? 'page' : '');
 	const everywhere = caps.has('allchats') && !REMOTE_ID;
 	let tab = everywhere && e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tab === 'folders' ? 'folders' : 'chats';
 	let folders = null;                         /* every folder's chats, asked for once the tab is opened */
 	const box = document.createElement('div');
-	box.style.padding = '.35rem .55rem';
+	box.className = 'inw';
 	const inp = document.createElement('input');
 	inp.type = 'search'; inp.placeholder = 'search chats'; inp.autocomplete = 'off'; inp.spellcheck = false;
 	box.appendChild(inp);
@@ -5743,6 +6155,7 @@ function openAllChats(e) {
 /* The working folder's newest files, as cards on the landing. A tap puts the
    file on the tray, so the next message names it. */
 async function loadFiles() {
+	if (filesOn()) showFiles(filesAt, true);
 	if (!filesEl) return;
 	try {
 		if (document.body.classList.contains('codeland')) { filesEl.textContent = ''; $('files-label').hidden = true; return; }
@@ -5767,6 +6180,133 @@ async function loadFiles() {
 			filesEl.appendChild(c);
 		});
 	} catch (e) {}
+}
+
+/* ---------- a phone's files: a screen of its own ----------
+   What hako makes is a file in your folder, so what was made lately stands on top, as cards
+   with a look inside, then the folder. A tap opens a file to read; asking about it is one more. */
+const FILES_ASK = 'make something, or ask about a file';
+const filesOn = () => document.body.classList.contains('filespg');
+let filesAt = '', filesGen = 0;
+const looks = new Map();               /* path|mtime|bytes -> a look inside: { url } or { text } */
+const PICS = /\.(png|jpe?g|gif|webp|svg)$/i, READS = /\.(md|markdown|txt|csv|tsv|json|html?|css|js|mjs|ts|py|sh|c|h|cpp|rs|go|java|rb|toml|ya?ml|ini|log|xml|tex)$/i;
+async function lookIn(full, f) {
+	const key = REMOTE_ID + '|' + full + '|' + (f.mtime || 0) + '|' + (f.bytes || 0);
+	if (looks.has(key)) return looks.get(key);
+	let v = {};
+	try {
+		if (PICS.test(f.name) && (f.bytes || 0) < 6e6) {
+			const r = await fetch('/api/media?path=' + encodeURIComponent(full));
+			if (r.ok) v = { url: URL.createObjectURL(await r.blob()) };
+		} else if (READS.test(f.name) && (f.bytes || 0) < 4e5) {
+			const r = f.bytes === 0 ? null : await fetch(wordsAt(full));
+			if (!r) v = { text: '' };
+			else if (r.ok) v = { text: await r.text() };
+		}
+	} catch (e) { return v; }            /* the line dropped: asked again next time */
+	looks.set(key, v);
+	if (looks.size > 40) { const [k, old] = looks.entries().next().value; if (old.url) URL.revokeObjectURL(old.url); looks.delete(k); }
+	return v;
+}
+const proseOf = (name, t) => /\.html?$/i.test(name) ? (new DOMParser().parseFromString(t, 'text/html').body.textContent || '').replace(/\s*\n\s*/g, '\n').trim()
+	: /\.(md|markdown)$/i.test(name) ? t.replace(/^[#>\s]+|[*`]+/gm, '') : t;
+/* a file, open: a picture, a page of markdown or its text; then ask about it, or save it out */
+async function openFile(full, f) {
+	const m = modal(f.name);
+	m.box.classList.add('sheet');
+	const g = document.createElement('div'); g.className = 'grow';
+	const root = (state.dir || '').replace(/\/$/, '') + '/', rel = full.startsWith(root) ? full.slice(root.length) : full;
+	if (inBrowserStore()) m.foot.append(mb('delete', '', async () => {
+		if (!confirm('Delete ' + f.name + '? This cannot be undone.')) return;
+		const r = await post('/api/file/delete', full);
+		if (!r || !r.ok) return flashStatus('could not delete ' + f.name);
+		dirsSeen.delete(REMOTE_ID + '|' + full.replace(/\/[^/]*$/, '')); m.close(); loadFiles();
+	}));
+	m.foot.append(g, mb('save', '', async () => { const v = await lookIn(full, f); if (v.url) saveMedia(f.name, v.url); else saveOut(full, f.name); }),
+		mb('ask about it', 'primary', () => { m.close(); attach(rel); }));
+	const note = Object.assign(document.createElement('div'), { className: 'note', textContent: 'opening\u2026' });
+	m.body.append(note);
+	const v = await lookIn(full, f);
+	if (v.url) { const i = Object.assign(new Image(), { src: v.url, alt: f.name }); i.style.cssText = 'display:block;max-width:100%;margin:0 auto'; note.replaceWith(i); }
+	else if (v.text != null) {
+		const d = document.createElement('div');
+		if (/\.(md|markdown)$/i.test(f.name)) { d.className = 'turn md'; d.append(md(v.text)); }
+		else { d.className = 'ftext'; d.textContent = v.text; }
+		if (v.text.trim()) note.replaceWith(d); else note.textContent = 'nothing in it yet';
+	} else note.textContent = 'no look inside this kind here (' + fmtSize(f.bytes || 0) + '). hako can still work with it.';
+}
+function openFiles() {
+	if (!narrow()) return openBrowser();
+	document.body.classList.add('filespg');
+	input.placeholder = FILES_ASK;
+	$('pg-files').scrollTop = 0;
+	renderChrome(); showFiles('');
+}
+/* true when files were showing */
+function closeFiles() {
+	if (!filesOn()) return false;
+	document.body.classList.remove('filespg');
+	filesGen++; dropPgq();
+	renderChooser(); renderChrome();
+	if (!landing) syncToBottom();
+	return true;
+}
+async function showFiles(p, again) {
+	filesAt = p;
+	const gen = ++filesGen, at = p || state.dir || '.', key = REMOTE_ID + '|' + at, seen = dirsSeen.get(key);
+	if (seen && !again) drawFiles(seen, at, gen);
+	let j;
+	try { j = await (await fetch('/api/dirs?path=' + encodeURIComponent(at))).json(); }
+	catch (e) { if (gen === filesGen && !seen) { $('flist').textContent = ''; $('flist').append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'cannot read this folder right now' })); } return; }
+	if (gen !== filesGen) return;
+	dirsSeen.set(key, j);
+	if (!seen || again || JSON.stringify(j) !== JSON.stringify(seen)) drawFiles(j, at, gen);
+}
+function drawFiles(j, at, gen) {
+	const here = (j.path || at).replace(/\/$/, ''), top = !filesAt, el = (t, c, x) => { const e = document.createElement(t); if (t === 'button') e.type = 'button'; e.className = c; if (x) e.textContent = x; return e; };
+	const files = (j.files || []).filter((f) => f.name && f.name[0] !== '.').sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
+	const dirs = (j.dirs || []).filter((d) => d[0] !== '.').sort(), made = $('made'), list = $('flist');
+	const lately = top && files.some((f) => f.mtime) ? files.slice(0, 6) : [];
+	made.textContent = ''; made.hidden = $('made-label').hidden = !lately.length;
+	for (const f of lately) {
+		const c = el('button', 'mc'), pv = el('span', 'pv');
+		c.append(pv, el('span', 'nm', f.name), el('span', 's', when(f.mtime)));
+		c.addEventListener('click', () => openFile(here + '/' + f.name, f));
+		made.appendChild(c);
+		if (f.away) { pv.appendChild(iconEl('file')); continue; }      /* still in iCloud: fetched when it is opened, not to show it small */
+		lookIn(here + '/' + f.name, f).then((v) => {
+			if (gen !== filesGen) return;
+			if (v.url) { pv.style.backgroundImage = 'url("' + v.url + '")'; if (/\.svg$/i.test(f.name)) pv.classList.add('draw'); }
+			else if (v.text && v.text.trim()) { pv.textContent = proseOf(f.name, v.text).slice(0, 700); if (!/\.(md|markdown|txt|html?)$/i.test(f.name)) pv.classList.add('code'); }
+			else pv.appendChild(iconEl('file'));
+		});
+	}
+	$('in-label').textContent = 'in ' + (here.split(/[\\/]/).filter(Boolean).pop() || '/');
+	list.textContent = '';
+	const row = (ico, name, say, fn) => { const b = el('button', 'row1'); b.append(iconEl(ico), el('span', 'nm', name), el('span', 'st', say)); b.addEventListener('click', fn); list.appendChild(b); return b; };
+	if (!top) { const up = here.replace(/[\\/][^\\/]*$/, ''), root = (state.dir || '').replace(/\/$/, ''); row('up', 'back to ' + (up.split(/[\\/]/).pop() || 'the top'), '', () => showFiles(up.length > root.length ? up : '')).dataset.stay = '1'; }
+	dirs.forEach((d) => row('folder', d, '', () => { $('pg-files').scrollTop = 0; showFiles(here + '/' + d); }));
+	files.slice(0, 200).forEach((f) => row('file', f.name, f.mtime ? when(f.mtime) : fmtSize(f.bytes || 0), () => openFile(here + '/' + f.name, f)));
+	if (!dirs.length && !files.length) list.append(el('div', 'note', 'nothing here yet. what hako makes for you shows up here'));
+	if (files.length > 200) list.append(el('div', 'note', 'and ' + (files.length - 200) + ' more: ask hako for one by name'));
+	filterRows();
+}
+/* the glass at the corner: a field over the rows of code's list or the files, and only they answer */
+let pgq = null;
+function togglePgq() {
+	if (pgq) { dropPgq(); return; }
+	pgq = Object.assign(document.createElement('input'), { type: 'search', className: 'pgq', placeholder: filesOn() ? 'find a file here' : 'find a session', autocomplete: 'off', spellcheck: false });
+	pgq.setAttribute('aria-label', pgq.placeholder);
+	document.querySelector(filesOn() ? '.pg .pgname' : '.hello .pgname')?.after(pgq);
+	pgq.addEventListener('input', filterRows);
+	pgq.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); dropPgq(); } });
+	pgq.focus();
+}
+function dropPgq() { if (!pgq) return; pgq.remove(); pgq = null; filterRows(); }
+function filterRows() {
+	const q = pgq ? pgq.value.trim().toLowerCase() : '';
+	for (const r of document.querySelectorAll('#flist .row1, #chooser .pick[data-code]')) r.hidden = !!q && !r.dataset.stay && !r.textContent.toLowerCase().includes(q);
+	for (const h of document.querySelectorAll('#chooser .host')) { let n = h.nextElementSibling, any = false; for (; n && n.dataset.code; n = n.nextElementSibling) any = any || !n.hidden; h.hidden = !any; }
 }
 
 /* ---------- event stream ---------- */
@@ -5989,17 +6529,17 @@ const esMessage = (ev) => {
 			for (let i = doneWaits.length - 1; i >= 0; i--)
 				if (doneWaits[i].id === m.session) { doneWaits[i].res(true); doneWaits.splice(i, 1); }
 			dropLive();
+			settleOpenAsks();                  /* before the row closes: a call's card folds into it */
 			closeWork();
 			state.turns = m.turn || state.turns;
 			renderMeta(); setBusy(false);
 			receipt(m.use || '');
-			settleOpenChoices();
 			loadSessions();
 			loadFiles();
 			loadAgents(true);
 			flushQueued();
 			break;
-		case 'error': dropLive(); closeWork(); add('turn error', '', m.text || 'error'); setBusy(false); flushQueued(); break;
+		case 'error': dropLive(); settleOpenAsks(); closeWork(); add('turn error', '', m.text || 'error'); setBusy(false); flushQueued(); break;
 	}
 };
 function openEvents() {
@@ -6035,6 +6575,7 @@ function showSession(id) {
 	log = fresh;
 	REMOTE_ID = id;
 	noteShown();
+	closeFiles();
 	if (id) carrierFor(id).att.fresh = false; else bootLocal();
 	history.replaceState(null, '', location.pathname + (id ? '#remote=' + id : ''));
 	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = listFor.get(id) || []; listed = listFor.has(id);
@@ -6100,6 +6641,9 @@ const ICO = {
 	folder: '<svg class="i" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
 	model: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8z"/><path d="M12 12 19.5 8M12 12v8.5M12 12 4.5 8"/></svg>',
 	mode: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6z"/></svg>',
+	down: '<svg class="i" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>',
+	file: '<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg>',
+	up: '<svg class="i" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.2l6-6 6 6"/></svg>',
 	device: '<svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8.5 20h7M12 16v4"/></svg>',
 	speak: '<svg class="i" viewBox="0 0 24 24"><path d="M4.5 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.8a7.5 7.5 0 0 1 0 10.4"/></svg>',
 	stop: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
@@ -6110,7 +6654,7 @@ const ICO = {
 const iconEl = (k) => { const t = document.createElement('template'); t.innerHTML = ICO[k]; return t.content.firstChild; };
 
 let chromeWord = '';
-const inCode = () => !HAKO_WASM_MODE || !!REMOTE_ID || document.body.classList.contains('code');
+function inCode() { return !HAKO_WASM_MODE || !!REMOTE_ID || document.body.classList.contains('code'); }
 const codeLanding = () => document.body.classList.contains('codeland');
 function currentTitle() {
 	if (state.session_name) return state.session_name;
@@ -6138,8 +6682,48 @@ function renderChrome() {
 	renderUsage();
 	renderPills();
 	renderPresence();
+	renderFrame();
 	renderTabs();
 }
+/* ---------- a phone's frame ----------
+   What stands still there: the corner boxes, a chat's name over its folder, the folder the
+   greeting and the files are in, and the menu's last rows. All of it is drawn at every width
+   and shown by the phone's styles alone. */
+const folderName_ = () => state.folder || (state.dir || '').split(/[\\/]/).filter(Boolean).pop() || '';
+function placeText() {
+	const f = folderName_(), c = REMOTE_ID && codeList.find((x) => x.id === REMOTE_ID);
+	return !f ? '' : c ? f + ' on ' + c.host : f + (HAKO_WASM_MODE && !REMOTE_ID ? (ONE_LIST ? ', on this phone' : ', in this browser') : '');
+}
+function renderFrame() {
+	const B = document.body;
+	B.classList.toggle('inchat', !landing || !!REMOTE_ID);
+	B.classList.toggle('many', agentsNow.agents.length > 1 || document.querySelectorAll('#log .turn.peer').length > 0);
+	const say = meta.classList.contains('turns') ? '' : meta.textContent, at = placeText();
+	$('tsub').textContent = say || (B.classList.contains('inchat') ? at.replace(',', '') : '');
+	for (const w of document.querySelectorAll('.where')) {
+		w.textContent = '';
+		if (!at) continue;
+		w.append(Object.assign(document.createElement('span'), { textContent: 'in ' + at }));
+		if (!REMOTE_ID) w.append(iconEl('down'));      /* a code session stays in its folder */
+		w.disabled = !!REMOTE_ID;
+	}
+	const row = (id, on, text) => { const r = $(id); r.hidden = !on; r.lastChild.textContent = text || ''; };
+	const L = state.limits, i = L ? limMain(L) : -1;
+	row('m-models', true, modelShort());
+	row('m-usage', !localOnly(), i >= 0 ? limPct(L.windows[i]) + '% used' : L ? L.note : '');
+	row('m-devices', HAKO_WASM_MODE && !!relay.acct, new Set(codeList.map((c) => c.host)).size ? new Set(codeList.map((c) => c.host)).size + ' on' : '');
+}
+const modelShort = () => (state.model || (state.provider && state.provider !== 'none' ? state.provider : 'pick a model')).replace(/^.*\//, '').replace(/^(claude|gpt|hako)-/, '');
+/* what a session is doing, in a word: hako's own spinner turns while one works */
+const attWord = (k) => k === 'ask' ? 'asks you' : k === 'busy' ? SPINNERS.braille[spinAt] + ' working' : k === 'fresh' ? 'done' : '';
+let spinAt = 2, spinRows = 0;
+function spinList() {
+	const rows = document.querySelectorAll('aside .sess[data-att="busy"], .chooser .pick[data-att="busy"] .st');
+	if (!rows.length || !narrow()) { clearInterval(spinRows); spinRows = 0; return; }
+	spinAt = (spinAt + 1) % SPINNERS.braille.length;
+	for (const r of rows) if (r.dataset.st) r.dataset.st = attWord('busy'); else r.textContent = attWord('busy');
+}
+const spinSoon = () => { if (!spinRows && narrow() && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinRows = setInterval(spinList, 140); };
 /* ---------- plan usage: what the provider says is left ----------
    hako reads it from each reply (and the usage endpoints that exist) and sends
    the windows with the state; the headline is the fullest. Off in settings. */
@@ -6185,19 +6769,27 @@ function renderUsage() {
 	const inT = limIn(w.reset);
 	el.title = el.ariaLabel = w.name + ': ' + p + '% used' + (inT ? ', resets in ' + inT : '') + ' · tap for every limit';
 }
+const LIM_SAY = { day: 'today', week: 'this week', month: 'this month', req: 'requests', tok: 'tokens', 'in tok': 'tokens in', 'out tok': 'tokens out' };
+const limSay = (n) => LIM_SAY[n] || n.replace(/^(\d+)([hd])$/, (x, k, u) => k + (u === 'h' ? ' hours' : ' days')).replace(/^week (\w+)$/, 'this week, $1');
+const localOnly = () => /^(mithraeum|ollama|none|)$/.test(state.provider || '');
 function openUsage() {
-	const m = modal('usage');
+	const thin = narrow(), m = modal('usage');
+	let asking = false, why = '';
 	const draw = () => {
 		m.body.textContent = '';
 		const Lnow = state.limits;
-		if (!Lnow) { m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'nothing reported yet' })); return; }
+		if (!Lnow) {
+			m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: asking ? 'asking ' + (thin ? provNow() : state.provider || 'the provider') + '\u2026'
+				: localOnly() ? 'a model on your own machine has no limit to show' : why || 'nothing yet: the numbers come with the next reply, where ' + (thin ? provNow() : state.provider || 'the provider') + ' sends them' }));
+			return;
+		}
 		const head = limMain(Lnow);
 		const g = document.createElement('div');
 		g.className = 'lim';
 		const order = Lnow.windows.map((w, k) => k).sort((a, b) => (a === head ? -1 : b === head ? 1 : limPct(Lnow.windows[b]) - limPct(Lnow.windows[a])));
 		for (const k of order) {
 			const w = Lnow.windows[k], p = limPct(w), inT = limIn(w.reset);
-			const nm = Object.assign(document.createElement('span'), { className: 'nm' + (k === head ? ' head' : ''), textContent: w.name });
+			const nm = Object.assign(document.createElement('span'), { className: 'nm' + (k === head ? ' head' : ''), textContent: thin ? limSay(w.name) : w.name });
 			const bar = document.createElement('span');
 			bar.className = 'bar';
 			const fill = document.createElement('i');
@@ -6205,40 +6797,70 @@ function openUsage() {
 			const t = limTone(p);
 			if (t) fill.className = t;
 			bar.appendChild(fill);
-			const pc = Object.assign(document.createElement('span'), { className: 'pc', textContent: p + '%' + (inT ? ' · ' + inT : '') });
+			const pc = Object.assign(document.createElement('span'), { className: 'pc' }), bit = (t, c, x) => pc.append(Object.assign(document.createElement(t), { className: c, textContent: x }));
+			bit('b', '', p + '%');
+			if (inT) { bit('span', 'sep', ' · '); bit('span', 'in', inT); }
 			pc.title = inT ? 'resets in ' + inT : '';
-			g.append(nm, bar, pc);
+			const lw = Object.assign(document.createElement('div'), { className: 'lw' });
+			lw.append(nm, bar, pc);
+			g.append(lw);
 		}
 		m.body.appendChild(g);
 		const bits = [];
 		if (Lnow.note) bits.push(Lnow.note);
-		bits.push('from ' + (state.provider || 'the provider') + (Lnow.at ? ', ' + agoText(Lnow.at) : ''));
+		bits.push('from ' + (thin ? provNow() : state.provider || 'the provider') + (asking ? ', asking again\u2026' : Lnow.at ? ', ' + agoText(Lnow.at) : '') + (why ? '. ' + why : ''));
 		m.body.appendChild(Object.assign(document.createElement('div'), { className: 'limnote', textContent: bits.join(' · ') }));
 	};
-	draw();
-	const refresh = document.createElement('button');
+	limShown = () => { why = ''; draw(); };
+	m.onclose = () => { limShown = null; };
+	/* hako asks the provider and answers in a line of its own, "limits: ..", the numbers just before it.
+	   It does one thing at a time, so another command's answer may come first, and a slow provider's
+	   late. The first line to come was taken for the answer: "nothing yet", and it stayed there (12-26) */
+	const ask = async () => {
+		if (asking || localOnly()) return;
+		const was = state.limits && state.limits.at || 0, came = () => state.limits && state.limits.at > was;
+		let told = false;
+		asking = refresh.disabled = true; why = ''; draw();
+		quiet.said = (t) => {
+			const own = /^limits:\s+(?:not (?:known|renewed): ([^]+)|none reported|.*% used$)/.exec(t);
+			if (!own && !(t && state.limits && t === state.limits.note)) return false;
+			told = true; why = own && own[1] || '';
+			if (!asking && m.box.isConnected) draw();
+			return true;
+		};
+		try { await quietSlash(':usage ask'); } catch (e) {}
+		for (let i = 0; i < 150 && m.box.isConnected && !told && !came(); i++) await new Promise((r) => setTimeout(r, 200));
+		if (!told && !came()) why = 'no answer yet';
+		asking = refresh.disabled = false;
+		if (m.box.isConnected) draw();
+	};
+	const refresh = mb('refresh', '', ask);
 	refresh.type = 'button';
-	refresh.textContent = 'refresh';
-	refresh.addEventListener('click', async () => { refresh.disabled = true; try { await quietSlash(':usage ask'); } catch (e) {} setTimeout(() => { draw(); refresh.disabled = false; }, 900); });
+	draw();
 	const g = document.createElement('div'); g.className = 'grow';
-	m.foot.append(refresh, g, mb('done', 'primary', m.close));
+	if (!localOnly()) m.foot.append(refresh);
+	m.foot.append(g, mb('done', 'primary', m.close));
+	if (!state.limits || !state.limits.at || Date.now() / 1000 - state.limits.at > 600) ask();
 }
 function agoText(at) {
 	const s = Math.max(0, Math.round(Date.now() / 1000 - at));
 	return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : Math.floor(s / 3600) + 'h ago';
 }
-/* The phone's bottom bar: chat and code where the menu offers them (signed-in hosted),
-   which one is showing, and your picture. */
+/* A phone's three places, under the box: chat, code (where there is one: the hosted page and
+   the app; a computer's own page is one folder) and files. A dot by code: a session there asks. */
 function renderTabs() {
-	const chat = $('tab-chat'), code = $('tab-code'), you = $('tab-you');
-	if (!chat || !code || !you) return;
-	const modes = !$('modes').hidden;
-	chat.hidden = code.hidden = !modes;
-	$('tab-new').hidden = modes;      /* without chat and code (a computer's own page), new takes their place */
-	chat.classList.toggle('on', modes && !inCode());
-	code.classList.toggle('on', modes && inCode());
-	const a = you.querySelector('.avatar');
-	if (a) a.replaceWith(avatarEl());
+	const chat = $('tab-chat'), code = $('tab-code'), files = $('tab-files');
+	if (!chat || !code || !files) return;
+	const modes = !$('modes').hidden, f = filesOn(), c = modes && inCode();
+	code.hidden = !modes;
+	for (const [el, on] of [[chat, !f && !c], [code, !f && c], [files, f]]) {
+		el.classList.toggle('on', on);
+		if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+	}
+	const asks = [...carriers.values()].some((x) => x.id !== REMOTE_ID && x.att.asks.size);
+	code.classList.toggle('asks', asks && !(codeLanding() && !f));
+	code.setAttribute('aria-label', asks ? 'code, a session asks you' : 'code');
+	if (document.querySelector('[data-att="busy"]')) spinSoon();
 }
 /* Who is on this chat: each hako (ringed or filled by its name, a pulse while it
    works), and how many pages are open on it when that is more than this one. */
@@ -6297,9 +6919,13 @@ function renderPills() {
 	if (!el) return;
 	el.textContent = '';
 	if ($('cmodel')) $('cmodel').hidden = true;
+	$('cmode').hidden = $('ctarget').hidden = true;
 	if (codeLanding()) {
 		const c = codeTarget();
 		if (c) {
+			const ct = $('ctarget');
+			ct.hidden = false; ct.title = 'typing here goes to this session: tap to pick another'; ct.textContent = '';
+			ct.append(iconEl('folder'), Object.assign(document.createElement('span'), { textContent: (c.base || c.name) + ' on ' + c.host }), iconEl('down'));
 			const fp = pill('folder', c.base || c.name, 'typing here goes to this session: tap to pick another', () => pickCodeTarget(fp));
 			el.append(pill('device', c.host, c.host), fp);
 		}
@@ -6316,7 +6942,7 @@ function renderPills() {
 		cm.hidden = false;
 		cm.title = mp.title;
 		cm.textContent = '';
-		cm.appendChild(Object.assign(document.createElement('span'), { className: 'nm', textContent: mname.replace(/^.*\//, '').replace(/^(claude|gpt|hako)-/, '') }));   /* short: the row is a thumb wide */
+		cm.appendChild(Object.assign(document.createElement('span'), { className: 'nm', textContent: modelShort() }));   /* short: the row is a thumb wide */
 		cm.setAttribute('aria-label', 'model: ' + mname);
 	}
 	if (agentsNow.agents.length > 1) {
@@ -6326,6 +6952,10 @@ function renderPills() {
 	if (caps.has('approve')) {
 		const mode = state.mode || (state.yolo ? 'auto' : 'ask');
 		el.appendChild(pill('mode', mode, 'ask: every tool asks first · plan: no changes · auto: tools run without asking', openModePicker));
+		const cm = $('cmode');
+		cm.hidden = false; cm.textContent = ''; cm.setAttribute('aria-label', 'mode: ' + mode);
+		$('cmodel').classList.toggle('long', modelShort().length > 14);
+		cm.append(iconEl('mode'), Object.assign(document.createElement('span'), { textContent: mode }));
 	}
 }
 function openModePicker() {
@@ -6369,7 +6999,7 @@ function renderGreeting() {
 /* On: the greeting with the composer centered under it. Off: the conversation,
    the composer at the foot. A message sent from the landing slides it down. */
 function setLanding(on) {
-	if (on === landing) return;
+	if (on === landing || (!on && codeLanding() && !REMOTE_ID)) return;     /* code's list stays, whatever its page keeps behind it */
 	const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const slide = !on && wantSlide && !reduce && form.animate;
 	const before = slide ? form.getBoundingClientRect().top : 0;
@@ -6409,12 +7039,15 @@ function renderChooser() {
 	const el = $('chooser');
 	if (!el) return;
 	el.hidden = !codeLanding();
-	if (el.hidden) { input.placeholder = PLACEHOLDER; return; }
+	if (el.hidden) { input.placeholder = filesOn() ? FILES_ASK : PLACEHOLDER; return; }
 	el.textContent = '';
 	const target = codeTarget();
 	if (!codeList.length) el.appendChild(Object.assign(document.createElement('div'), { className: 'note',
 		textContent: 'no code sessions open. on a computer, run hako in the folder you want to reach, then :remote on.' }));
+	let host = '';
 	for (const c of codeList) {
+		/* a phone: each computer a heading, its sessions under it (relays list them that way) */
+		if (c.host !== host) el.appendChild(Object.assign(document.createElement('div'), { className: 'host', textContent: host = c.host }));
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'pick';
@@ -6426,18 +7059,88 @@ function renderChooser() {
 		const txt = Object.assign(document.createElement('span'), { className: 'txt' });
 		txt.append(Object.assign(document.createElement('span'), { className: 'nm' + (L.quiet ? ' quiet' : ''), textContent: L.nm }),
 			Object.assign(document.createElement('span'), { className: 'sub', textContent: L.sub }));
-		b.appendChild(txt);
+		if (narrow()) {      /* the folder, then what it asks or said last; the computer is the heading */
+			const said = a ? (a.asks.size ? a.ask : a.last) : '';
+			txt.lastChild.textContent = (c.base || c.name) + (said ? ' \u00b7 ' + said : '');
+			if (L.quiet) txt.firstChild.textContent = c.name;
+		}
+		const at = codeWhen.get(c.id);
+		b.append(txt, Object.assign(document.createElement('span'), { className: 'st', textContent: attWord(b.dataset.att) || (at ? when(at) : '') }));
 		b.title = 'open: ' + c.host + (c.dir ? ' \u00b7 ' + c.dir : '');
 		b.addEventListener('click', () => { closeNav(); showSession(c.id); });
 		el.appendChild(b);
 	}
 	const add = document.createElement('button');
 	add.type = 'button';
-	add.className = 'pick';
+	add.className = 'pick add';
 	add.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: '+ add a device' }));
 	add.addEventListener('click', () => window.hakoAccount.addDevice());
 	el.appendChild(add);
 	input.placeholder = target ? 'what should hako do in ' + (target.base || target.name) + '?' : 'pick a code session first';
+	filterRows();
+}
+/* ---------- a session begun from a phone ----------
+   Code's screen there has no box to write in: a session is opened, or begun (12-25, the
+   user: "a start a new session smaller bubble"). The hako sharing a folder begins it beside
+   its own (POST /api/spawn, hako.c hsSpawn), and it shows up in the account's list like any
+   other. A folder nobody shares can only be opened at that computer. */
+let starting = false;
+function newSession() {
+	const dirs = new Map();
+	for (const c of codeList) dirs.set(c.device, [...(dirs.get(c.device) || []), c]);
+	if (!dirs.size) return window.hakoAccount.addDevice();
+	if (dirs.size === 1) return startSession(codeList);
+	const m = modal('new session');
+	let host = '';
+	for (const at of dirs.values()) {
+		const c = at[0];
+		if (c.host !== host) m.body.append(groupLabel(host = c.host));
+		m.body.append(optionRow(c.base, c.dir, '', () => { m.close(); startSession(at); }));
+	}
+	m.body.append(groupLabel('another folder'), Object.assign(document.createElement('div'), { className: 'note', textContent: 'on that computer, run hako in it, then :remote on.' }));
+	m.foot.append(mb('close', '', m.close));
+}
+async function startSession(at) {
+	if (starting) return;
+	starting = true;
+	const b = $('newsess'), plus = b.querySelector('svg'), sp = b.querySelector('.sp'), w = b.querySelector('.w'), frames = SPINNERS[settings.spinner] || ['\u2026'];
+	const show = (on) => { b.disabled = on; plus.style.display = on ? 'none' : ''; sp.hidden = !on; w.textContent = on ? 'starting\u2026' : 'new session'; };
+	let i = 0, id = '', no = '';
+	const tick = () => { sp.textContent = frames[i++ % frames.length]; }, timer = setInterval(tick, 90);
+	tick(); show(true);
+	try {
+		for (const c of at) {
+			const r = await carrierFor(c.id).fetch('/api/spawn', { method: 'POST', body: '' }).catch(() => null);
+			const j = r && r.ok ? await r.json().catch(() => null) : null;
+			if (r && r.status === 404) no = 'old'; else if (j && j.full) no = 'full';
+			if (j && j.ok && j.tag) { id = c.device + '/' + j.tag; break; }
+		}
+		/* its own line in the account's list, once it has signed in there */
+		for (const until = Date.now() + 25000; id; await new Promise((r) => setTimeout(r, 600))) {
+			const l = await codeSessions().catch(() => []);
+			if (l.some((c) => c.id === id)) { window.hakoCodeLanding(l); break; }
+			if (Date.now() > until) id = '';
+		}
+	} finally { clearInterval(timer); show(false); starting = false; }
+	if (id) { if (codeLanding()) showSession(id); return; }      /* gone elsewhere meanwhile: it waits in the list */
+	const m = modal('new session'), c = at[0];
+	m.body.append(Object.assign(document.createElement('div'), { className: 'note', textContent: no === 'full' ? 'four begun from here run in ' + c.base + ' already. open one of them, or end one from its menu first.'
+		: (no === 'old' ? 'the hako on ' + c.host + ' is too old to begin one from here. type :update there, or ' : c.host + ' could not begin one. ')
+			+ 'open another terminal in ' + c.base + ', run hako, then :remote on.' }));
+	m.foot.append(mb('close', '', m.close));
+}
+/* one begun from a device ends from one too; its chat stays in its folder */
+function endSession() {
+	const c = codeList.find((x) => x.id === REMOTE_ID), m = modal('end this session?');
+	m.body.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'what it is doing stops. its chat stays in ' + (c ? c.base + ' on ' + c.host : 'its folder') + '.' }));
+	const g = document.createElement('div'); g.className = 'grow';
+	m.foot.append(g, mb('keep it', '', m.close), mb('end it', 'primary danger', async () => {
+		m.close();
+		const r = await post('/api/end', '');      /* no line: the chat says so, and it runs on */
+		if (!r || !r.ok) return;
+		ended.add(REMOTE_ID);
+		goCode();
+	}));
 }
 window.hakoCodeLanding = (list) => {
 	codeList = list || [];
@@ -6460,10 +7163,11 @@ function quietEcho(text) {
 	if (!until) return false;
 	quiet.lines.delete(t);
 	if (Date.now() > until) return false;
-	quiet.reply = Date.now() + 5000;
+	if (t !== ':usage ask') quiet.reply = Date.now() + 5000;      /* that one's answer is known by its words */
 	return true;
 }
 function quietReply(text) {
+	if (quiet.said && quiet.said(String(text || '').trim())) { quiet.said = null; return true; }
 	if (!quiet.reply || Date.now() > quiet.reply) { quiet.reply = 0; return false; }
 	quiet.reply = 0;
 	if (text) flashStatus(String(text).split('\n')[0].slice(0, 80));
@@ -6842,7 +7546,7 @@ function syncInput() {
 }
 
 /* ---------- the menu panel: folds away, comes back (ctrl+b), remembered here ---------- */
-const narrow = () => !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+function narrow() { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }
 function setSide(off) {
 	settings.side_off = !!off;
 	saveSettings();
@@ -6869,6 +7573,7 @@ const DESK_CHATS = /^[:/](sessions\s+clear|session\s+new|resume|join)\b/i;   /* 
 form.addEventListener('submit', (e) => {
 	e.preventDefault();
 	finishSwap();                     /* a line sent goes into the chat that will stay */
+	if (input.value.trim() || attached.length) closeFiles();
 	const text = input.value.trim();
 	if (busy && !text) { if (caps.has('stop')) post('/api/stop', ''); return; }
 	if (!text && !attached.length) return;
@@ -6987,18 +7692,37 @@ input.addEventListener('blur', () => setTimeout(() => { if (document.activeEleme
 $('burger').addEventListener('click', () => { if (narrow()) document.body.classList.toggle('nav'); else setSide(false); refreshLocal(); });
 $('btn-side').addEventListener('click', () => { if (narrow()) closeNav(); else setSide(true); });
 $('btn-dir').addEventListener('click', () => { closeNav(); openBrowser(); });
-$('tab-chat').addEventListener('click', () => { closeNav(); $('mode-chat').click(); });
-$('tab-code').addEventListener('click', () => { closeNav(); $('mode-code').click(); });
-$('tab-new').addEventListener('click', () => $('btn-new').click());
-$('tab-recents').addEventListener('click', () => { document.body.classList.toggle('nav'); refreshLocal(); });
-$('tab-files').addEventListener('click', () => { closeNav(); openBrowser(); });
-$('tab-you').addEventListener('click', (e) => { e.stopPropagation(); closeNav(); openUserMenu($('tab-you')); });
+/* a tap on the place you are in goes to its start: chat to the greeting, code to its list */
+$('tab-chat').addEventListener('click', () => {
+	closeNav();
+	if (closeFiles()) { if (!inCode() || $('modes').hidden) return; }
+	else if ($('modes').hidden || (!inCode() && !landing)) { if (!landing && !busy && !deskOnly()) $('btn-new').click(); return; }
+	$('mode-chat').click();
+});
+function goCode() { closeNav(); closeFiles(); if (REMOTE_ID && window.hakoAccount.list) window.hakoAccount.list(); else $('mode-code').click(); }
+$('tab-code').addEventListener('click', () => { if (filesOn() && REMOTE_ID) { closeFiles(); return; } goCode(); });
+$('tab-files').addEventListener('click', () => { closeNav(); if (filesOn()) showFiles(''); else openFiles(); });
+/* back: from a code session to code's list, from a chat to the list of chats, the menu */
+$('back').addEventListener('click', () => { if (REMOTE_ID && !$('modes').hidden) goCode(); else { document.body.classList.add('nav'); refreshLocal(); } });
+$('more').addEventListener('click', (e) => { e.stopPropagation(); openChatMenu($('more')); });
+$('newsess').addEventListener('click', newSession);
+$('pgfind').addEventListener('click', togglePgq);
+$('cmode').addEventListener('click', openModePicker);
+$('ctarget').addEventListener('click', (e) => { e.stopPropagation(); pickCodeTarget($('ctarget')); });
+/* the folder: whatever its row under the box does (in the app its own folder menu) */
+for (const w of document.querySelectorAll('.where')) w.addEventListener('click', () => { const p = $('pills').firstChild; if (p) p.click(); });
+$('m-models').addEventListener('click', () => { closeNav(); openModelPicker(); });
+$('m-usage').addEventListener('click', () => { closeNav(); openUsage(); });
+$('m-devices').addEventListener('click', () => { closeNav(); window.hakoAccount.devices(); });
+/* a chat or a session picked in the menu, or a new one, is what shows next */
+$('side').addEventListener('click', (e) => { if (e.target?.closest('.sessions .sess, #btn-new')) closeFiles(); }, true);
 $('btn-search').addEventListener('click', () => {
 	const box = $('searchbox');
 	box.hidden = !box.hidden;
 	if (box.hidden) { $('search').value = ''; renderSessions(); }
 	else $('search').focus();
 });
+$('search').addEventListener('blur', () => { if (narrow() && !$('search').value) $('searchbox').hidden = true; });
 $('search').addEventListener('input', renderSessions);
 $('btn-all').addEventListener('click', openAllChats);
 $('search').addEventListener('keydown', (e) => {
@@ -7040,7 +7764,7 @@ document.addEventListener('drop', (e) => {
 renderUser();
 $('btn-new').addEventListener('click', () => {
 	closeNav();
-	if (codeLanding()) { input.focus(); return; }
+	if (codeLanding()) { if (narrow()) newSession(); else input.focus(); return; }
 	if (deskOnly()) { add('turn system', '', DESK_ONLY); return; }
 	voice.stop(); clearLog(); quietSlash(':session new'); post('/api/reset', '');
 	state.session_name = ''; renderChrome();
@@ -7216,7 +7940,7 @@ if (window.visualViewport) {
 	window.addEventListener('resize', sync);
 	window.addEventListener('scroll', pan, { passive: true });
 	/* A swipe that starts outside anything that scrolls would move the page itself. */
-	const SCROLLS = '#log, .recents, .modal .body, .cmdmenu, .below, textarea, .tool.result, .hello';
+	const SCROLLS = '#log, .pg, .recents, .modal .body, .cmdmenu, .below, textarea, .tool.result, .hello';
 	document.addEventListener('touchmove', (e) => {
 		const t = e.target && e.target.closest ? e.target.closest(SCROLLS) : null;
 		if (!t && document.body.classList.contains('kb')) e.preventDefault();
