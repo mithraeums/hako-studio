@@ -6,7 +6,7 @@
 //
 //   node tools/glue-test.js
 
-import { hakoImports } from './hako-glue.js';
+import { hakoImports, askOut } from './hako-glue.js';
 
 const memory = new WebAssembly.Memory({ initial: 1 });
 const text = 'é'.repeat(70000) + ' end';
@@ -33,4 +33,22 @@ try {
 	console.log('FAIL hkjs_fs_read across a memory grow: ' + e.message);
 }
 if (ok) console.log('ok   hkjs_fs_read survives memory growing under it');
+
+/* A call has an end: hako's own limit, six seconds for usage, never reached the page, so a
+   provider that said nothing held it for as long as the network did (12-28). And a reply cut
+   off on the way keeps what came, with the reason after it, where all of it was lost. */
+const check = (good, what) => { console.log((good ? 'ok   ' : 'FAIL ') + what); ok = ok && good; };
+const SOME = 'data: {"choices":[{"delta":{"content":"half"}}]}\n\n';
+let then = () => {};
+globalThis.fetch = async (url, { signal }) => new Response(new ReadableStream({ start(c) {
+	if (url === 'some') c.enqueue(enc.encode(SOME));
+	signal.addEventListener('abort', () => c.error(new Error('aborted')));
+	then(c);
+} }), { headers: { 'x-left': '7' } });
+let t = Date.now(), req = { timeout: 1 }, said = await askOut(req, 'silent', {});
+check(JSON.parse(said).error.message === 'no answer within 1 second' && Date.now() - t < 1500 && /x-left: 7/.test(req.replyHeaders), 'a call ends at its limit, and says so');
+then = (c) => setTimeout(() => c.error(new Error('the network went')), 20);
+said = await askOut({ stream: 1, timeout: 0 }, 'some', {});
+check(said.startsWith(SOME) && JSON.parse(said.trim().split('\n').pop().slice(6)).error.message === 'the network went', 'a reply cut off on the way keeps what came, and why it ended');
+check(JSON.parse(await askOut({ timeout: 0 }, 'some', {})).error.message === 'the network went', 'a plain answer cut off is an error alone');
 process.exit(ok ? 0 : 1);

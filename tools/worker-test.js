@@ -59,13 +59,31 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { st
 /* the app's shell, when there is one: a folder served over loopback (fs/...) */
 let shellRoot = null;               /* the folder's name as the shell gives it, "/hako" */
 const shellFiles = new Map();
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, init) => {
 	if (String(url).endsWith('.wasm')) return { ok: true, arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) };
-	if (String(url).startsWith('fs/root') && shellRoot) return { ok: true, json: async () => ({ path: shellRoot }) };
-	return { ok: false, status: 404, json: async () => ({}) };
+	if (String(url).startsWith('fs/root')) return shellRoot ? { ok: true, json: async () => ({ path: shellRoot }) } : { ok: false, status: 404, json: async () => ({}) };
+	return provider(String(url), init);
 };
 
-/* the provider, and the shell's folder calls, over sync XHR as the worker makes them */
+/* the provider, and the app's engine under hakm://. `drips`: what it sends of its reply before
+   it goes silent for good, as a provider that hangs does; only the page can end that */
+let drips = null;
+function provider(url, init) {
+	const body = String(init.body || ''), signal = init.signal, enc = new TextEncoder();
+	const gone = () => Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+	let text = 'data: {"choices":[{"delta":{"content":"noted"}}]}\n\ndata: [DONE]\n\n';
+	if (url.startsWith('hakm://')) {
+		hostAsked.push(url);
+		if (url.startsWith('hakm://serve/')) { asked.push(body); const r = hostModel ? hostModel(body) : 'noted'; text = 'R' + r.length + '\n' + r; } else text = hostSays;
+	} else asked.push(body);
+	if (drips !== null && url.startsWith('http')) {
+		if (!drips) return new Promise((yes, no) => signal.addEventListener('abort', () => no(gone())));
+		return new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode(drips)); signal.addEventListener('abort', () => c.error(gone())); } }));
+	}
+	return new Response(text, { headers: { 'content-type': 'text/event-stream' } });
+}
+
+/* the shell's folder calls, over sync XHR as the worker makes them */
 const asked = [];
 let hostSays = null;                /* what the app answers about its engine's model */
 const hostAsked = [];
@@ -120,13 +138,7 @@ globalThis.XMLHttpRequest = class {
 			if (op === 'remove') { shellFiles.delete(p); return ok({ ok: true }); }
 			return ok({ ok: true });                 /* mkdirp */
 		}
-		if (this.url.startsWith('hakm://')) {     /* the app's engine */
-			hostAsked.push(this.url);
-			if (this.url.startsWith('hakm://serve/')) { asked.push(String(body || '')); const r = hostModel ? hostModel(String(body || '')) : 'noted'; this.responseText = 'R' + r.length + '\n' + r; } else this.responseText = hostSays;
-			return;
-		}
-		asked.push(String(body || ''));
-		this.responseText = 'data: {"choices":[{"delta":{"content":"noted"}}]}\n\ndata: [DONE]\n\n';
+		throw new Error('a request that blocks the worker: ' + this.url);
 	}
 };
 
@@ -208,6 +220,48 @@ check(cur === a, 'going back to a folder finds the chat that was open there');
 await ask(on, 'open', { path: '/workspace/other-place' });
 await slash(on, ':session');
 check(cur === there, 'and the other folder still has its own open');
+
+/* a stop (12-28): all of a reply had to come before anything reached the worker, so the page had
+   no button for it, and a provider that said nothing held the page for as long as the network did */
+if (wasm.includes('hkjs_http_stopped')) {
+	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	const cut = async (sent, extra) => {
+		drips = sent;
+		const from = inbox.length, had = asked.length, turn = say(on, 'a line to stop');
+		await wait(60);
+		const during = await Promise.race([ask(on, 'dirs'), wait(500)]), at = Date.now();
+		if (extra) await extra();
+		on({ data: { type: 'stop' } });
+		const ended = await Promise.race([turn.then(() => true), wait(2000)]);
+		drips = null;
+		const out = inbox.slice(from).filter((m) => m.type === 'out').map((m) => JSON.parse(m.line));
+		return { ended, ms: Date.now() - at, during: !!during, asks: asked.length - had, done: out.some((m) => m.type === 'done'),
+			said: out.filter((m) => m.type === 'message' && m.role !== 'user').map((m) => m.text).join(' | '), errors: inbox.slice(from).filter((m) => m.type === 'error') };
+	};
+	const delta = (d) => 'data: ' + JSON.stringify({ choices: [{ delta: d }] }) + '\n\n';
+	const CALL = { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'write_file', arguments: '{"path":"after-stop.md","content":"no"}' } }] };
+	await ask(on, 'open', { path: '/workspace' });
+	await slash(on, ':auto on');
+	let r = await cut(delta({ content: 'The first half' }) + delta({ content: ' of it' }) + 'data: {"choices":[{"delta":{"content":" and a torn');
+	check(r.ended && r.done && r.ms < 2000 && !r.errors.length, 'a stop ends a reply halfway (' + r.ms + ' ms)');
+	check(r.said.includes('The first half of it') && !r.said.includes('torn'), 'what had come stays, whole lines of it (' + r.said + ')');
+	check(r.during, 'a folder can be looked at while a reply is on its way');
+	r = await cut('');
+	check(r.ended && r.done && /interrupted/.test(r.said) && !/rror|network|key/.test(r.said), 'a stop before the first word is told as one (' + r.said + ')');
+	r = await cut(delta({ content: 'I write it.' }) + delta(CALL));
+	check(r.ended && r.asks === 1 && !(await ask(on, 'dirs')).files.some((f) => f.name === 'after-stop.md'), 'nothing is run after a stop, no matter what had come (' + r.asks + ' ask)');
+	await say(on, 'and after it');
+	check(asked[asked.length - 1].includes('and after it') && asked[asked.length - 1].includes('The first half of it') && inbox.slice(-9).some((m) => m.type === 'out' && m.line.includes('noted')),
+		'the next message works, and the model is sent what it had said');
+	/* stopped while it still waits its turn behind another */
+	drips = '';
+	const had = asked.length, one = say(on, 'one'), two = say(on, 'two');
+	await wait(60);
+	on({ data: { type: 'stop' } });
+	check(await Promise.race([Promise.all([one, two]).then(() => true), wait(2000)]) && asked.length === had + 1, 'a stop takes what waits behind the reply too (' + (asked.length - had) + ' ask)');
+	drips = null;
+	await ask(on, 'open', { path: '/workspace/other-place' });
+} else console.log('(a stop: skipped, this hako-code does not ask whether it was stopped yet)');
 
 /* the app: a folder named hako never takes in the agent's own home */
 root = mkDir();

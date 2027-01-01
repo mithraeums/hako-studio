@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="img-src 'self' blob: data: https:; media-src 'self' blob: data: https:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' blob: data: https:; media-src 'self' blob: data: https:; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ece7da">
 <meta name="description" content="The hako coding agent, compiled to WebAssembly and running in your browser tab. No account, no backend, no install; your key goes straight to the provider.">
@@ -76,12 +76,12 @@
 	   here); other apps report that a 100vh root clears it. No browser bar to overshoot. */
 	@media (display-mode: standalone) { html { height: 100vh; } }
 	body { position: fixed; left: 0; right: 0; top: var(--vt, 0); height: var(--vh, 100dvh); }
-	button, .sess, .opt, .navrow, .card, .pill { touch-action: manipulation; }   /* no double-tap zoom */
+	button, .sess, .opt, .navrow, .card { touch-action: manipulation; }   /* no double-tap zoom */
 	/* A touch screen reacts to the tap, not to where a finger last was: hover styling is
 	   for pointers only (every :hover sits in @media (hover: hover)), and a press dims. */
 	* { -webkit-tap-highlight-color: transparent; }
 	@media (hover: none) {
-		button:active, .sess:active, .opt:active, .navrow:active, .card:active, .pill:active, .cmd:active, .crumb:active { opacity: .6; }
+		button:active, .sess:active, .opt:active, .navrow:active, .card:active, .cmd:active, .crumb:active { opacity: .6; }
 	}
 	::-webkit-scrollbar { width: 9px; height: 9px; }
 	::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 5px; }
@@ -579,16 +579,6 @@
 	.queued { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; padding: .55rem .6rem 0; }
 	.queued .nm { color: var(--dim); }
 	.queued .go { color: var(--gold); cursor: pointer; border: 0; background: none; font: inherit; padding: 0 .2rem; white-space: nowrap; }
-	.pills { display: flex; align-items: center; gap: .2rem; padding: .35rem .25rem 0; min-width: 0; }
-	.pill {
-		display: inline-flex; align-items: center; gap: .35rem; min-width: 0; max-width: 46%;
-		border: 0; background: transparent; color: var(--dim); font-size: 12px; padding: .2rem .4rem; border-radius: 6px;
-	}
-	.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.pill .i { width: 14px; height: 14px; }
-	@media (hover: hover) { .pill:hover { color: var(--bone); background: var(--panel-2); } }
-	.pill:disabled { opacity: .6; }
-	.pills .sep { color: var(--faint); }
 	.pending {
 		flex: none; width: 100%; max-width: calc(var(--col) + 1.8rem); margin: 0 auto; text-align: left; border: 0;
 		border-top: 1px solid var(--gold-dim); background: var(--panel-2); color: var(--gold); font: inherit; font-size: 12px;
@@ -735,13 +725,12 @@
 	.modal.settings { height: min(84vh, 760px); }
 	.modal.settings .body { flex: 1; }
 	.seg.stabs { position: sticky; top: 0; z-index: 1; background: var(--panel); margin: 0 0 .2rem; padding: .1rem .55rem .5rem; border-bottom: 1px solid var(--line); }
-	@media (max-width: 720px) {
-		.tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
-		.tile { padding: .22rem; font-size: 10.5px; gap: .22rem; border-radius: 9px; }
-		.tile .pv { height: 26px; padding: 0 5px; gap: 3px; }
-		.tile .pv b { font-size: 12px; }
-		.tile .pv .swatch { width: 6px; height: 6px; }
-	}
+	.tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
+	.tile { padding: .22rem; font-size: 10.5px; gap: .22rem; border-radius: 9px; }
+	.tile .pv { height: 26px; padding: 0 5px; gap: 3px; }
+	.tile .pv b { font-size: 12px; }
+	.tile .pv .swatch { width: 6px; height: 6px; }
+
 	.opt.swrow { display: flex; align-items: center; gap: .8rem; white-space: normal; }
 	.swrow .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 	.swrow .sub { font-size: 11px; color: var(--faint); }
@@ -786,19 +775,18 @@
 		.sessrow .act { min-width: 40px; color: var(--dim); }
 		.opt { padding: .6rem .55rem; }
 		.cmd { padding: .6rem .6rem; }
-		.pill { min-height: 32px; }
 		.attach, .say, .sayrow .copyr, .codebox > .copy { min-height: 0; }
 		.say, .sayrow .copyr { width: 30px; height: 26px; }
 		/* Apple's floor is a 44 pt target. These keep their look and take taps across
 		   44 x 44 around their middle, an empty ::after laid over them; side by side ones
-		   (the modes, the find arrows, the pills) only grow taller, so none takes a tap
+		   (the modes, the find arrows) only grow taller, so none takes a tap
 		   meant for its neighbor (12-21) */
-		.ib, .attach, #send, .pill { position: relative; }
-		.ib::after, .attach::after, .tobottom::after, #send::after, .pill::after {
+		.ib, .attach, #send { position: relative; }
+		.ib::after, .attach::after, .tobottom::after, #send::after {
 			content: ''; position: absolute; left: 50%; top: 50%;
 			width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 		}
-		.modes .ib::after, .findbar .ib::after, .pill::after { width: 100%; }
+		.modes .ib::after, .findbar .ib::after { width: 100%; }
 		.crumb { min-width: 44px; }   /* "/" and one-letter folders were 23 px wide */
 		/* the model chip clips its name with an ellipsis and draws its caret with ::after,
 		   so its 44 pt band is a ::before, as tall as the others and no wider than the chip */
@@ -806,65 +794,56 @@
 		.cmodel::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 	}
 
-	/* desktop: the menu folds away entirely and a button in the header brings it back */
-	@media (min-width: 721px) {
-		aside { transition: margin-left .18s ease, visibility 0s; }
-		body.side-off aside { margin-left: calc(-1 * var(--sidebar) - 1px); visibility: hidden; transition: margin-left .18s ease, visibility 0s .18s; }
-	}
-	.tabbar, .pgname, .pg, .where, .chooser .host, .st, .back, #more, .tsub, .cmode, .ctarget, .pgfind, .morerows, .newsess { display: none; }
+	.tabbar, .pgname, .pg, .where, .chooser .host, .st, .back, #more, .tsub, .cmode, .pgfind, .morerows, .newsess { display: none; }
 	.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 	.names { display: contents; }
 	/* a phone: the menu is a drawer over the page */
-	@media (max-width: 720px) {
-		aside {
-			position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px);
-			transform: translateX(-100%); transition: transform .18s ease, visibility 0s .18s; visibility: hidden;
-			padding-left: env(safe-area-inset-left);
-			padding-bottom: env(safe-area-inset-bottom);
-			background: var(--panel);          /* over the page, the see-through panel let the chat show through it */
-		}
-		body.nav aside { transform: none; visibility: visible; transition: transform .18s ease; box-shadow: 0 0 40px rgba(0,0,0,.4); }
-		body.nav::after {                      /* tap-anywhere-else closes the drawer */
-			content: ''; position: fixed; inset: 0; z-index: 29; background: rgba(4,4,2,.45);
-		}
-		header .burger, header .hmark { display: inline-flex; }
-		header { padding-left: max(.5rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
-		header .meta { font-size: 11px; max-width: 34%; }
-		#log { padding: .5rem max(.7rem, env(safe-area-inset-right)) 1rem max(.7rem, env(safe-area-inset-left)); }
-		form { padding-left: max(.6rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
-		.cmdmenu { left: .6rem; right: .6rem; }
-		.cmd .c { display: none; }
-		/* Under 16px, iOS zooms the page on focus and never zooms back. */
-		textarea, .modal input, .searchbox input { font-size: 16px; }
-		body.kb .pills { display: none; }
-		/* the box on a phone: + and the model at the left, send a round arrow at the right,
-		   lifted off the chat; the pill row under it keeps the folder, hakos and mode */
-		.cbox { border-radius: 20px; box-shadow: 0 6px 24px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.12); }
-		textarea { padding: .7rem .95rem .1rem; min-height: 2.6rem; }
-		.crow { padding: .2rem .4rem .4rem; gap: .2rem; }
-		.cmodel:not([hidden]) {
-			display: inline-flex; align-items: center; min-height: 0; height: 30px; min-width: 0; flex: 0 1 auto; padding: 0 .6rem;
-			border: 0; border-radius: 15px; background: none; color: var(--dim); font-size: 13px; white-space: nowrap;
-		}
-		.cmodel .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the name in a box of its own: the chip's tap band is outside it */
-		.cmodel:active { background: var(--panel-2); }
-		.pills .p-model { display: none; }
-		#send {
-			min-height: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%;
-			font-size: 0; display: inline-flex; align-items: center; justify-content: center;
-		}
-		#send::before { content: '\2191'; font-size: 19px; font-weight: 600; line-height: 1; }
-		#send[data-act="stop"]::before { content: ''; width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
-		#send[data-act="queue"]::before { content: '\21B3'; font-size: 17px; }
-		#send[data-act="wait"]::before { content: '\2026'; font-size: 17px; }
-		/* the keyboard is up on the landing: the composer sits on it, the greeting above */
-		body.kb.landing .below { display: none; }
-		body.kb.landing .hello { padding-bottom: .8rem; }
-		.greet { font-size: 25px; flex-direction: column; gap: .5rem; }   /* the mark above the words, not squeezing them */
-		.greet svg { width: 1.5em; height: 1.5em; }
-		body.kb.landing .greet svg { display: none; }
-		.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	aside {
+		position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px);
+		transform: translateX(-100%); transition: transform .18s ease, visibility 0s .18s; visibility: hidden;
+		padding-left: env(safe-area-inset-left);
+		padding-bottom: env(safe-area-inset-bottom);
+		background: var(--panel);          /* over the page, the see-through panel let the chat show through it */
 	}
+	body.nav aside { transform: none; visibility: visible; transition: transform .18s ease; box-shadow: 0 0 40px rgba(0,0,0,.4); }
+	body.nav::after {                      /* tap-anywhere-else closes the drawer */
+		content: ''; position: fixed; inset: 0; z-index: 29; background: rgba(4,4,2,.45);
+	}
+	header .burger, header .hmark { display: inline-flex; }
+	header { padding-left: max(.5rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
+	header .meta { font-size: 11px; max-width: 34%; }
+	#log { padding: .5rem max(.7rem, env(safe-area-inset-right)) 1rem max(.7rem, env(safe-area-inset-left)); }
+	form { padding-left: max(.6rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); }
+	.cmdmenu { left: .6rem; right: .6rem; }
+	/* Under 16px, iOS zooms the page on focus and never zooms back. */
+	textarea, .modal input, .searchbox input { font-size: 16px; }
+	/* the box on a phone: + and the model at the left, send a round arrow at the right,
+	   lifted off the chat, with the model and the mode in it */
+	.cbox { border-radius: 20px; box-shadow: 0 6px 24px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.12); }
+	textarea { padding: .7rem .95rem .1rem; min-height: 2.6rem; }
+	.crow { padding: .2rem .4rem .4rem; gap: .2rem; }
+	.cmodel:not([hidden]) {
+		display: inline-flex; align-items: center; min-height: 0; height: 30px; min-width: 0; flex: 0 1 auto; padding: 0 .6rem;
+		border: 0; border-radius: 15px; background: none; color: var(--dim); font-size: 13px; white-space: nowrap;
+	}
+	.cmodel .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the name in a box of its own: the chip's tap band is outside it */
+	.cmodel:active { background: var(--panel-2); }
+	#send {
+		min-height: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+		font-size: 0; display: inline-flex; align-items: center; justify-content: center;
+	}
+	#send::before { content: '\2191'; font-size: 19px; font-weight: 600; line-height: 1; }
+	#send[data-act="stop"]::before { content: ''; width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
+	#send[data-act="queue"]::before { content: '\21B3'; font-size: 17px; }
+	#send[data-act="wait"]::before { content: '\2026'; font-size: 17px; }
+	/* the keyboard is up on the landing: the composer sits on it, the greeting above */
+	body.kb.landing .below { display: none; }
+	body.kb.landing .hello { padding-bottom: .8rem; }
+	.greet { font-size: 25px; flex-direction: column; gap: .5rem; }   /* the mark above the words, not squeezing them */
+	.greet svg { width: 1.5em; height: 1.5em; }
+	body.kb.landing .greet svg { display: none; }
+	.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
 	/* header's right side: one group (a box of its own on a phone) */
 	.hend { display: contents; }
 	header .burger svg.thumb { display: none; }
@@ -873,349 +852,508 @@
 	   on every screen: a box at each upper corner, the box you write in, and three icons under it
 	   on the page's own ground. Everything else runs under it and fades out by itself, a mask:
 	   a fade painted in the page's color shows as a band on the paper's grain */
-	@media (max-width: 720px) {
-		body {
-			--top: calc(env(safe-area-inset-top) + .5rem); --foot: max(.35rem, env(safe-area-inset-bottom)); --navw: min(86vw, 364px);
-			--rim: color-mix(in srgb, var(--bone) 11%, transparent); --soft: color-mix(in srgb, var(--bone) 8%, transparent);
-			--i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
-			--i-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5.5M6 11.2l6-6 6 6'/%3E%3C/svg%3E");
-			--i-in: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
-			--i-yes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 9.5 17 19 7.5'/%3E%3C/svg%3E");
-			--gl: max(18px, env(safe-area-inset-left)); --gr: max(18px, env(safe-area-inset-right));
-		}
-		body.app { --top: calc(env(safe-area-inset-top) + 26px); }     /* iOS 26 blurs a band below the status bar there */
-		main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
-
-		/* ---- the upper corners ---- */
-		header, body.app header {
-			position: absolute; top: var(--top); left: var(--gl); right: var(--gr); z-index: 6; height: 44px; min-height: 0; padding: 0; gap: 12px;
-			background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
-		}
-		header > * { pointer-events: auto; }
-		header .hmark, header .spacer, header .findbtn, header .dot, header .meta, header .ind, header .presence .dev { display: none !important; }
-		header .burger, header .back, header .hend {
-			flex: none; height: 44px; min-width: 44px; border: 0; border-radius: 15px; color: var(--bone);
-			background: color-mix(in srgb, var(--panel-2) 88%, transparent); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14);
-		}
-		header .burger, header .back { width: 44px; }
-		header .burger svg.desk { display: none; }
-		header .burger svg.thumb { display: block; }
-		header .ib svg.i { width: 21px; height: 21px; stroke-width: 1.8; }
-		header .back { display: none; }
-		body.inchat:not(.filespg) header .back { display: inline-flex; }
-		body.inchat:not(.filespg) header .burger { display: none; }
-		header .names { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-		header .title { font: 500 17.5px/1.15 var(--serif); color: var(--bone); padding: 0; }
-		header .title:empty, header .tsub:empty, body:not(.inchat) header .title, body.filespg header .title { display: none; }
-		header .tsub { display: block; font: 12.5px/1.2 var(--sans); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		header .hend { display: none; align-items: center; justify-content: center; }
-		body.inchat header .hend, body.codeland header .hend, body.filespg header .hend { display: inline-flex; }
-		header .hend .ib { width: 44px; height: 44px; }
-		header .usage { width: 28px; height: 28px; min-height: 0; margin: 0 0 0 9px; }
-		header .usage svg { width: 28px; height: 28px; }
-		header .usage .n { font: 600 10px/1 var(--sans); display: grid; }
-		header .usage.text { width: auto; margin: 0 0 0 12px; font: 12px/28px var(--sans); }
-		header .presence { padding-left: 9px; }
-		header .presence:not(:has(.av)) { display: none; }
-		body.inchat:not(.filespg) header #more { display: inline-flex; }
-		body.codeland header .pgfind, body.filespg header .pgfind { display: inline-flex; }
-		body.codeland header :is(.usage, .presence, #more), body.filespg header :is(.usage, .presence, #more) { display: none; }
-		header .findbar { height: 44px; padding: 0 .35rem 0 .7rem; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14); }
-		header .findbar input { font-size: 16px; }   /* under 16 px iOS zooms the page on focus */
-		header.finding > :is(.burger, .back) { display: none !important; }
-
-		/* ---- what runs under the corners ---- */
-		#log {
-			padding: calc(var(--top) + 66px) var(--gr) 26px var(--gl); scrollbar-width: none;
-			--m: linear-gradient(transparent calc(var(--top) + 41px), rgba(0,0,0,.08) calc(var(--top) + 48px), rgba(0,0,0,.42) calc(var(--top) + 62px), #000 calc(var(--top) + 83px), #000 calc(100% - 30px), transparent);
-		}
-		/* a chat's first line starts below the fade; its padding is the room */
-		#log > :first-child { margin-top: 18px; }
-		body.landing .hello, .pg {
-			--m: linear-gradient(transparent calc(var(--top) + 37px), rgba(0,0,0,.4) calc(var(--top) + 48px), #000 calc(var(--top) + 61px), #000 calc(100% - 30px), transparent);
-			scrollbar-width: none;
-		}
-		#log, body.codeland .hello, .pg { -webkit-mask-image: var(--m); mask-image: var(--m); }
-		#log::-webkit-scrollbar, .hello::-webkit-scrollbar, .pg::-webkit-scrollbar, .made::-webkit-scrollbar { display: none; }
-
-		/* ---- the box you write in: one place on every screen ---- */
-		form, body.landing:not(.kb) form { padding: 0 max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
-		body.kb form { padding: 0 8px 8px; }
-		.cbox, .cbox:focus-within { min-height: 102px; border-color: transparent; border-radius: 26px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 8px 28px rgba(0,0,0,.2); }
-		textarea { font-size: 17px; padding: 15px 18px 2px; min-height: 46px; }
-		textarea::placeholder, input::placeholder { color: var(--dim); }
-		.crow { margin-top: auto; padding: 6px 10px 10px; gap: 4px; }
-		.crow .grow { min-width: 44px; }      /* the way back to the newest stands here */
-		.attach { width: 36px; height: 36px; border: 0; border-radius: 12px; background: var(--soft); color: var(--bone); font-size: 0; }
-		.attach::before { content: ''; display: block; width: 19px; height: 19px; margin: auto; background: currentColor; -webkit-mask: var(--i-plus) center / contain no-repeat; mask: var(--i-plus) center / contain no-repeat; }
-		.cmodel:not([hidden]), .cmode:not([hidden]), .ctarget:not([hidden]) {
-			position: relative; display: inline-flex; align-items: center; gap: 5px; height: 36px; min-height: 0; min-width: 44px; flex: 0 1 auto; padding: 0 8px;
-			border: 0; border-radius: 12px; background: none; color: var(--bone); font: 15px/1.2 var(--sans); white-space: nowrap;
-		}
-		.cmode:not([hidden]) { color: var(--dim); flex: none; }
-		.cmode svg.i, .ctarget svg.i { width: 16px; height: 16px; flex: none; color: var(--dim); }
-		.cmode::after, .ctarget::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
-		.ctarget span { overflow: hidden; text-overflow: ellipsis; }
-		#send { width: 38px; height: 36px; border: 0; border-radius: 12px; }
-		#send::before { content: ''; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--i-up) center / contain no-repeat; mask: var(--i-up) center / contain no-repeat; }
-		#send[data-act="stop"]::before, #send[data-act="queue"]::before, #send[data-act="wait"]::before { -webkit-mask: none; mask: none; }
-		#send[data-act="queue"]::before, #send[data-act="wait"]::before { width: auto; height: auto; background: none; }
-		#send.idle { background: var(--soft); color: var(--dim); }
-		.pills { display: none; }      /* the folder, model and mode are in the box, and under a chat's name */
-		.tobottom { width: 36px; height: 36px; top: auto; bottom: 16px; right: calc(max(16px, env(safe-area-inset-right)) + 57px); border: 0; border-radius: 12px; background: var(--soft); box-shadow: none; }
-		body.kb .tobottom { bottom: 18px; right: 65px; }
-		.tray, .queued { padding: 12px 12px 0; }
-		.tray { flex-wrap: nowrap; gap: 9px; overflow-x: auto; scrollbar-width: none; }
-		.tray .chip { position: relative; flex: none; width: 126px; height: 76px; padding: 11px 12px; border: 0; border-radius: 15px; box-shadow: inset 0 0 0 1px var(--rim); font: 14px/1.3 var(--sans); flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; }
-		.tray .chip .nm { max-width: 100%; }
-		.tray .chip .sz { font-size: 12px; color: var(--dim); }
-		.tray .chip.pic { width: 76px; padding: 0; background: var(--bg) center / cover no-repeat; }
-		.tray .chip.pic .nm { display: none; }
-		.tray .chip .rm { position: absolute; right: 5px; top: 5px; width: 21px; height: 21px; min-height: 0; padding: 0; border-radius: 8px; background: var(--bone); color: var(--ink); font: 600 15px/21px var(--sans); }
-		.tray .chip .rm::after { content: ''; position: absolute; right: -5px; top: -5px; width: 44px; height: 44px; }
-
-		/* ---- the three places, where a bar was ---- */
-		.tabbar { display: flex; flex: none; justify-content: center; gap: 18px; height: calc(46px + var(--foot)); padding: 1px 0 var(--foot); }
-		body.kb .tabbar { display: none; }
-		.tabbar button { position: relative; width: 64px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; }
-		.tabbar button[hidden] { display: none; }
-		.tabbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
-		.tabbar button.on { color: var(--bone); }
-		.tabbar button.on svg.i { stroke-width: 2; }
-		.tabbar button.on::before { content: ''; position: absolute; left: 50%; bottom: 3px; width: 20px; height: 1.5px; margin-left: -10px; border-radius: 1px; background: var(--bone); }
-		.tabbar button.asks::after { content: ''; position: absolute; left: calc(50% + 13px); top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--bone); }
-
-		/* ---- the greeting ---- */
-		body.landing .hello { justify-content: center; padding: var(--top) 1.6rem 0; }
-		body.landing .below { display: none; }        /* files has them */
-		.greet { font-size: 28px; line-height: 1.22; flex-direction: column; gap: .8rem; }
-		.greet svg { width: 46px; height: 46px; }
-		body.kb.landing .hello { padding-bottom: .8rem; }
-		body.kb.landing .greet svg { display: none; }
-		.where { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: 14.5px/1.3 var(--sans); color: var(--dim); }
-		.where:empty { display: none; }
-		.where svg.i { width: 14px; height: 14px; }
-
-		/* ---- code and files: rows under a name set large ---- */
-		body.codeland .greet, body.codeland .hello > .sub, body.codeland .hello > .where { display: none; }
-		body.codeland .hello, .pg { overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--top) + 62px) 0 34px; }
-		body.codeland .hello { display: block; }
-		body.codeland .pgname, .pg .pgname { display: block; font: 400 35px/1.1 var(--serif); letter-spacing: -.012em; margin: 0 22px; color: var(--bone); }
-		body.filespg :is(#log, .hello, .below, .chooser) { display: none !important; }
-		body.filespg .pg { display: block; flex: 1 1 0; min-height: 0; }
-		.pg .where { margin: 0 22px; min-height: 40px; }
-		.pgq { display: block; width: calc(100% - 44px); margin: 12px 22px 0; height: 44px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16px/1.3 var(--sans); outline: 0; }
-		.chooser .host, .pg .label, aside .label { display: block; font: 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0; padding: 26px 22px 7px; }
-		.chooser { width: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
-		.chooser .note { padding: 26px 22px 0; font: 15px/1.45 var(--sans); }
-		.chooser .pick, .row1 { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 10px 22px; border: 0; border-radius: 0; background: none; text-align: left; font: 17px/1.3 var(--sans); color: var(--bone); }
-		.chooser .pick[data-code] svg.i, .chooser .hst { display: none; }
-		.chooser .pick .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-		.chooser .pick .nm, .row1 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.chooser .pick .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
-		.chooser .st, .row1 .st { display: inline; flex: none; font: 14px/1.3 var(--sans); color: var(--dim); }
-		.chooser .pick[data-att="ask"] .st { color: var(--bone); font-weight: 600; }
-		.chooser .pick[data-att="ask"] .sub { color: color-mix(in srgb, var(--bone) 80%, var(--dim)); }
-		.chooser .pick[data-code]::after { content: none; }
-		.chooser .pick.add { margin-top: 16px; color: var(--dim); }
-		.row1 .nm { flex: 1; min-width: 0; }
-		.row1 svg.i { width: 21px; height: 21px; flex: none; color: var(--dim); }
-		.pg .note { padding: 8px 22px; font: 15px/1.45 var(--sans); color: var(--dim); }
-		.made { display: flex; gap: 12px; padding: 7px 22px 2px; overflow-x: auto; scrollbar-width: none; }
-		.made[hidden] { display: none; }
-		.mc { flex: none; width: 164px; padding: 0; border: 0; background: none; text-align: left; font: 15px/1.3 var(--sans); color: var(--bone); }
-		.mc .pv { display: block; height: 176px; border-radius: 16px; background: var(--panel-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--rim); overflow: hidden; padding: 14px 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.45 var(--sans); color: var(--dim); }
-		.mc .pv.code { font-family: var(--mono); font-size: 9.5px; }
-		.mc .pv.draw { background-size: contain; background-origin: content-box; padding: 12px; }
-		.mc .pv svg.i { width: 34px; height: 34px; margin: 57px auto 0; display: block; stroke-width: 1.2; }
-		.mc .nm { display: block; margin-top: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.mc .s { font-size: 13px; color: var(--dim); }
-
-		/* ---- the menu: the page steps aside, a card with round corners ---- */
-		aside, body.app aside {
-			width: var(--navw); inset: auto auto auto 0; top: var(--vt, 0); height: var(--vh, 100dvh); padding: var(--top) 0 var(--foot); background: var(--bg); border-right: 0;
-			display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 10px;
-		}
-		body.nav aside { box-shadow: none; }
-		body.nav main { transform: translateX(var(--navw)); border-radius: 44px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), -12px 0 40px rgba(0,0,0,.2), 0 0 0 80px var(--bg); }
-		/* with a picture behind the chat the card is see-through, so the picture stays (12-11). It is
-		   drawn on the page under it: the ring of ground above keeps it inside the round corners, and
-		   is as wide as the card ever runs ahead of the menu */
-		body.nav.bd main { background: transparent; }
-		body.nav::after { left: var(--navw); background: color-mix(in srgb, var(--bg) 62%, transparent); border-radius: 44px 0 0 44px; }
-		aside .shead { grid-column: 1 / -1; min-height: 44px; padding: 0 24px; }
-		aside .wordmark svg { height: 25px; }
-		aside .modes, aside #btn-dir { display: none !important; }
-		/* a tap beside the menu shuts it; this is for a voice reading the screen, and a keyboard */
-		aside #btn-side:not(:focus-visible) { position: absolute; width: 44px; height: 44px; opacity: 0; pointer-events: none; }
-		aside .rows { display: contents; }
-		aside .recents { grid-column: 1 / -1; padding: 0 0 12px; scrollbar-width: none; }
-		aside .recents::-webkit-scrollbar { display: none; }
-		aside .label, aside .pinned .label, aside .recents .label { padding: 22px 24px 6px; }
-		aside .sess, aside .sessrow .sess { min-height: 44px; padding: 10px 24px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
-		aside .sess.cur, aside .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
-		aside .sess.cur .nm { font-weight: 600; }
-		aside .sess .sub, aside .sess::before { display: none; }
-		aside .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
-		aside .sessrow .act { min-width: 44px; margin: 0 10px 0 -18px; }
-		aside .sess.k-code[data-att][data-st]::after { content: attr(data-st); flex: none; width: auto; height: auto; background: none; border-radius: 0; font: 14px/1.3 var(--sans); color: var(--dim); }
-		aside .sess.k-code[data-att="ask"]::after { color: var(--bone); font-weight: 600; }
-		aside .allrow { margin: 0; width: 100%; padding: 10px 24px; font: 15px/1.3 var(--sans); color: var(--dim); }
-		aside .recents .note { padding: .35rem 24px; font: 15px/1.4 var(--sans); }
-		.morerows { display: block; }
-		/* its foot: you, search, new */
-		aside #acct { grid-column: 1; grid-row: 3; margin: 8px 0 4px 20px; padding: 0; border: 0; }
-		aside #acct button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
-		aside #acct .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-		aside #acct .avatar { width: 48px; height: 48px; border: 0; border-radius: 16px; background-color: transparent; font: 500 19px/1 var(--serif); }
-		aside #btn-search, aside .searchbox { grid-column: 2; grid-row: 3; margin: 8px 0 4px; }
-		aside #btn-search { width: 100%; height: 48px; padding: 0 16px; gap: 9px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1 var(--sans); color: var(--dim); }
-		aside #btn-search svg.i { width: 18px; height: 18px; }
-		aside .rows:has(.searchbox:not([hidden])) #btn-search { display: none; }
-		aside .searchbox { padding: 0; }
-		aside .searchbox input { height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); font: 16.5px/1.2 var(--sans); }
-		aside #btn-new { grid-column: 3; grid-row: 3; width: 48px; height: 48px; margin: 8px 20px 4px 0; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--bone); color: var(--ink); font-size: 0; gap: 0; }
-		aside #btn-new svg.i { width: 21px; height: 21px; color: var(--ink); }
-
-		/* ---- code has no box to write in: its sessions, and a way to begin another ---- */
-		body.codeland:not(.filespg) form { display: none; }
-		body.codeland .hello { padding-bottom: 92px; }
-		.stage { position: relative; }
-		body.codeland:not(.filespg) .newsess {
-			display: inline-flex; align-items: center; gap: 8px; position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 14px; z-index: 4;
-			height: 48px; min-height: 0; padding: 0 18px 0 14px; border: 0; border-radius: 16px; background: var(--bone); color: var(--ink); font: 500 16px/1 var(--sans);
-			box-shadow: 0 8px 26px rgba(0,0,0,.24);
-		}
-		.newsess svg.i { width: 19px; height: 19px; stroke-width: 2; }
-		.newsess .sp { width: 19px; text-align: center; font: 17px/1 var(--mono); }
-		.newsess:disabled { opacity: 1; }
-
-		/* ---- every menu: a page that comes up over the chat, its name set large, a box at the
-		   corner to shut it, rows as code and files have them ---- */
-		.scrim { padding: 0; align-items: flex-end; background: rgba(4,4,2,.5); }
-		.modal, .modal.settings, .modal.sheet {
-			position: relative; width: 100%; height: auto; max-height: calc(100% - var(--top) - 2px); border: 0; border-radius: 28px 28px 0 0;
-			background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 -14px 44px rgba(0,0,0,.22); animation: rise .28s cubic-bezier(.2, .8, .2, 1);
-		}
-		.modal.page, .modal.sheet { height: calc(100% - var(--top) - 2px); }
-		.scrim.next .modal { animation: none; }       /* one page after another: the ground stays */
-		.modal h2 { flex: none; padding: 25px 76px 9px 22px; border: 0; font: 400 31px/1.1 var(--serif); letter-spacing: -.012em; text-transform: none; color: var(--bone); white-space: normal; overflow-wrap: anywhere; }
-		.modal.sheet h2 { font-size: 23px; line-height: 1.2; padding-top: 29px; white-space: nowrap; }
-		.modal > .x { position: absolute; right: var(--gr); top: 19px; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 15px; background: var(--panel-2); color: var(--bone); box-shadow: inset 0 0 0 1px var(--rim); display: inline-flex; align-items: center; justify-content: center; }
-		.modal > .x svg.i { width: 20px; height: 20px; stroke-width: 1.9; }
-		.modal .body {
-			flex: 1 1 auto; padding: 0 0 26px; scrollbar-width: none;
-			-webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent);
-		}
-		.modal .body::-webkit-scrollbar, .tiles::-webkit-scrollbar, .modal .seg::-webkit-scrollbar { display: none; }
-		.modal .grouplabel { margin: 0; padding: 26px 22px 7px; font: 11px/1 var(--mono); letter-spacing: .14em; color: var(--dim); }
-		.modal .note, .modal .limnote { margin: 0; padding: 8px 22px; font: 15px/1.5 var(--sans); color: var(--dim); }
-		.modal .note code { font-size: .9em; color: var(--bone); }
-		.modal a { color: inherit; text-underline-offset: 3px; }
-		.modal .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; min-height: 50px; padding: 11px 22px; border: 0; border-radius: 0; font: 17px/1.3 var(--sans); white-space: normal; }
-		.modal .opt .mk { display: none; }
-		.modal .opt .nm { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.modal .opt .sub { grid-column: 1; margin-top: 2px; font: 14.5px/1.35 var(--sans); color: var(--dim); overflow-wrap: anywhere; }
-		.modal .opt .tag, .modal .opt .val { grid-column: 2; grid-row: 1 / span 2; font: 14.5px/1.3 var(--sans); color: var(--dim); max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.modal .opt.sel { background: none; color: var(--bone); }
-		.modal .opt.sel .nm { font-weight: 600; }
-		.modal .opt.sel::after, .modal .opt.fact::after { content: ''; grid-column: 3; grid-row: 1 / span 2; width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--i-yes) center / contain no-repeat; mask: var(--i-yes) center / contain no-repeat; }
-		.modal .opt.fact::after { width: 16px; height: 16px; color: var(--dim); -webkit-mask-image: var(--i-in); mask-image: var(--i-in); }
-		.modal .opt:not(:has(.sub)) :is(.tag, .val), .modal .opt:not(:has(.sub))::after { grid-row: 1; }
-		.modal .opt.me { grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 14px; padding-top: 14px; }
-		.modal .opt.me .avatar { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; border: 0; border-radius: 17px; background-color: var(--panel-2); font: 500 21px/1 var(--serif); }
-		.modal .opt.me :is(.nm, .sub) { grid-column: 2; }
-		.modal .opt.swrow { display: flex; gap: 16px; }
-		.modal .swrow .sub { font: 14.5px/1.35 var(--sans); color: var(--dim); }
-		.modal .swrow .sw { width: 48px; height: 29px; border-radius: 10px; background: color-mix(in srgb, var(--bone) 22%, transparent); }
-		.modal .swrow .sw::after { top: 3px; left: 3px; width: 23px; height: 23px; border-radius: 7px; }
-		.modal .swrow.on .sw { background: var(--bone); }
-		.modal .swrow.on .sw::after { transform: translateX(19px); }
-		/* one line of choices, one box */
-		.modal .seg, .modal .tabs { display: flex; flex-wrap: nowrap; gap: 3px; width: auto; margin: 4px 22px 6px; padding: 3px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); overflow-x: auto; scrollbar-width: none; }
-		.modal .seg button, .modal .tabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 9px; overflow: hidden; white-space: nowrap; border: 0; border-radius: 12px; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
-		.modal .seg button.sel, .modal .tabs button.on { background: var(--bg); color: var(--bone); box-shadow: 0 0 0 1px var(--rim), 0 1px 5px rgba(0,0,0,.12); }
-		/* themes side by side under a thumb */
-		.modal .tiles { display: flex; gap: 11px; padding: 4px 22px 8px; overflow-x: auto; scrollbar-width: none; }
-		.modal .tile { flex: none; width: 104px; gap: 7px; padding: 0; border: 0; background: none; color: var(--dim); font: 14px/1.3 var(--sans); }
-		.modal .tile .pv { height: 66px; padding: 0 13px; border-radius: 15px; }
-		.modal .tile .pv b { font-size: 21px; }
-		.modal .tile .nm { padding: 0 2px; }
-		.modal .tile.sel { background: none; color: var(--bone); }
-		.modal .tile.sel .pv { box-shadow: inset 0 0 0 2px var(--bone); }
-		/* what you type */
-		.inw { padding: 8px 22px; }
-		.modal input:not([type="file"], [type="checkbox"]) { height: 48px; padding: 0 16px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1.3 var(--sans); color: var(--bone); }
-		.modal input:focus { box-shadow: inset 0 0 0 1.5px var(--dim); }
-		.modal .body > input { width: calc(100% - 44px); margin: 8px 22px; }
-		.modal textarea { width: calc(100% - 44px); margin: 8px 22px; border-radius: 15px; }
-		/* its foot: only what does more than shut it */
-		.modal .foot { padding: 10px 22px max(18px, env(safe-area-inset-bottom)); gap: 10px; border: 0; }
-		.modal .foot .shut, .modal .foot .grow:empty { display: none; }
-		.modal .foot:not(:has(> :not(.shut, .grow:empty))) { padding: 0; height: env(safe-area-inset-bottom); }
-		.modal .foot button { flex: 1 1 auto; min-height: 50px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
-		.modal .foot button.primary { background: var(--bone); color: var(--ink); box-shadow: none; font-weight: 500; }
-		.modal .foot button.danger { color: var(--err); }
-		.modal .foot button.primary.danger { background: var(--err); color: #fff; }
-		.modal .body .bulk, .modal .dev button { flex: none; min-height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
-		/* the pages with a shape of their own */
-		.modal .profile { gap: 18px; padding: 14px 22px; }
-		.modal .avatar.big { width: 84px; height: 84px; border: 0; border-radius: 26px; background-color: var(--panel-2); font: 500 34px/1 var(--serif); }
-		.modal .profile .btns button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
-		.modal .signin { gap: 10px; padding: 14px 22px 4px; }
-		.modal .signin button, .modal .body > button:not(.opt, .sess) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
-		.modal .body > button:not(.opt, .sess) { display: block; width: calc(100% - 44px); margin: 8px 22px; }
-		.modal .signin .or { padding: 0; font: 14.5px/1 var(--sans); }
-		.modal .acctinfo { gap: 14px; padding: 12px 22px; font: 17px/1.3 var(--sans); }
-		.modal .acctinfo span { font: 14.5px/1.4 var(--sans); color: var(--dim); }
-		.modal .acctinfo .ico { width: 28px; height: 28px; }
-		.modal .dev { gap: 12px; min-height: 54px; padding: 8px 22px; font: 17px/1.3 var(--sans); }
-		.modal .dev .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
-		.modal .sess { min-height: 48px; padding: 11px 22px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
-		.modal .sess::before { content: none; }
-		.modal .sess.cur, .modal .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
-		.modal .sess.cur .nm { font-weight: 600; }
-		.modal .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
-		.modal .sessrow .act { min-width: 44px; margin: 0 8px 0 -18px; }
-		.modal .qr { width: min(236px, 62vw); margin: 14px auto 6px; padding: 14px; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px var(--rim); }
-		.modal input.pairlink { font: 13px/1.3 var(--mono); color: var(--dim); }
-		.steps { margin: 0; padding: 2px 22px; list-style: none; counter-reset: st; }
-		.steps li { counter-increment: st; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 13px; align-items: center; min-height: 50px; padding: 7px 0; font: 16.5px/1.4 var(--sans); color: var(--bone); }
-		.steps li::before { content: counter(st); width: 30px; height: 30px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); display: grid; place-items: center; font: 14px/1 var(--mono); color: var(--dim); }
-		.steps code { padding: 3px 8px; border-radius: 8px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 14.5px/1 var(--mono); white-space: nowrap; }
-		.modal .lim { display: block; padding: 4px 22px; }
-		.modal .lw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; align-items: baseline; padding: 13px 0; font: 17px/1.2 var(--sans); }
-		.modal .lw .nm.head { color: var(--bone); }
-		.modal .lw .pc { display: contents; }
-		.modal .lw .pc b { display: block; grid-column: 2; grid-row: 1; font: 400 25px/1 var(--serif); color: var(--bone); }
-		.modal .lw .pc .sep { display: none; }
-		.modal .lw .pc .in { grid-column: 1 / -1; font: 14.5px/1.2 var(--sans); color: var(--dim); }
-		.modal .lw .pc .in::before { content: 'starts over in '; }
-		.modal .lw .bar { grid-column: 1 / -1; height: 9px; border-radius: 4px; background: color-mix(in srgb, var(--bone) 13%, transparent); }
-		.modal .lw .bar i { border-radius: 4px; }
-		.modal .crumbs { padding: 4px 18px; }
-		.modal .turn, .modal .ftext { padding: 4px 22px; }
-
-		/* a small menu at what was tapped */
-		.pop { min-width: 226px; padding: 7px 0; border: 0; border-radius: 20px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line-2), 0 14px 44px rgba(0,0,0,.3); }
-		.pop button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 0; font: 17px/1.2 var(--sans); }
-		.pop hr { margin: 6px 20px; border-color: var(--line-2); }
-
-		/* ---- the chat in the phone's own typeface: your lines in a bubble, replies plain words;
-		   code, tools and notices keep the mono ---- */
-		.turn, textarea { font-family: var(--sans); }
-		.turn { font-size: 17px; line-height: 1.46; }
-		.turn.user:not(.peer) { border-radius: 20px 20px 6px 20px; padding: .5rem .95rem; }
-		.turn .who { font-family: var(--mono); }
-		body:not(.many) .turn.model > .who { display: none; }      /* one hako here: who answers needs no saying */
-		.turn.md code { font-size: .86em; background: color-mix(in srgb, var(--bone) 9%, transparent); }
-		.turn.md pre { font-size: 14.5px; }
-		.turn.md pre code { font-size: 1em; background: none; }
-		.work > .whead { min-height: 0; padding: .32rem .7rem; position: relative; }
-		.work > .whead::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+	body {
+		--top: calc(env(safe-area-inset-top) + .5rem); --foot: max(.35rem, env(safe-area-inset-bottom)); --navw: min(86vw, 364px);
+		--rim: color-mix(in srgb, var(--bone) 11%, transparent); --soft: color-mix(in srgb, var(--bone) 8%, transparent);
+		--i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+		--i-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5.5M6 11.2l6-6 6 6'/%3E%3C/svg%3E");
+		--i-in: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+		--i-yes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 9.5 17 19 7.5'/%3E%3C/svg%3E");
+		--gl: max(18px, env(safe-area-inset-left)); --gr: max(18px, env(safe-area-inset-right));
 	}
+	body.app { --top: calc(env(safe-area-inset-top) + 26px); }     /* iOS 26 blurs a band below the status bar there */
+	main { position: relative; transition: transform .24s cubic-bezier(.2, .7, .2, 1), border-radius .24s; }
+
+	/* ---- the upper corners ---- */
+	header, body.app header {
+		position: absolute; top: var(--top); left: var(--gl); right: var(--gr); z-index: 6; height: 44px; min-height: 0; padding: 0; gap: 12px;
+		background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+	}
+	header > * { pointer-events: auto; }
+	header .hmark, header .spacer, header .findbtn, header .dot, header .meta, header .ind { display: none !important; }
+	header .burger, header .back, header .hend {
+		flex: none; height: 44px; min-width: 44px; border: 0; border-radius: 15px; color: var(--bone);
+		background: color-mix(in srgb, var(--panel-2) 88%, transparent); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14);
+	}
+	header .burger, header .back { width: 44px; }
+	header .burger svg.desk { display: none; }
+	header .burger svg.thumb { display: block; }
+	header .ib svg.i { width: 21px; height: 21px; stroke-width: 1.8; }
+	header .back { display: none; }
+	body.inchat:not(.filespg) header .back { display: inline-flex; }
+	body.inchat:not(.filespg) header .burger { display: none; }
+	header .names { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+	header .title { font: 500 17.5px/1.15 var(--serif); color: var(--bone); padding: 0; }
+	header .title:empty, header .tsub:empty, body:not(.inchat) header .title, body.filespg header .title { display: none; }
+	header .tsub { display: block; font: 12.5px/1.2 var(--sans); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	header .hend { display: none; align-items: center; justify-content: center; }
+	body.inchat header .hend, body.codeland header .hend, body.filespg header .hend { display: inline-flex; }
+	header .hend .ib { width: 44px; height: 44px; }
+	header .usage { width: 28px; height: 28px; min-height: 0; margin: 0 0 0 9px; }
+	header .usage svg { width: 28px; height: 28px; }
+	header .usage .n { font: 600 10px/1 var(--sans); display: grid; }
+	header .usage.text { width: auto; margin: 0 0 0 12px; font: 12px/28px var(--sans); }
+	header .presence { padding-left: 9px; }
+	header .presence:not(:has(.av)) { display: none; }
+	body.inchat:not(.filespg) header #more { display: inline-flex; }
+	body.codeland header .pgfind, body.filespg header .pgfind { display: inline-flex; }
+	body.codeland header :is(.usage, .presence, #more), body.filespg header :is(.usage, .presence, #more) { display: none; }
+	header .findbar { height: 44px; padding: 0 .35rem 0 .7rem; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 4px 16px rgba(0,0,0,.14); }
+	header .findbar input { font-size: 16px; }   /* under 16 px iOS zooms the page on focus */
+	header.finding > :is(.burger, .back) { display: none !important; }
+
+	/* ---- what runs under the corners ---- */
+	#log {
+		padding: calc(var(--top) + 66px) var(--gr) 26px var(--gl); scrollbar-width: none;
+		--m: linear-gradient(transparent calc(var(--top) + 41px), rgba(0,0,0,.08) calc(var(--top) + 48px), rgba(0,0,0,.42) calc(var(--top) + 62px), #000 calc(var(--top) + 83px), #000 calc(100% - 30px), transparent);
+	}
+	/* a chat's first line starts below the fade; its padding is the room */
+	#log > :first-child { margin-top: 18px; }
+	body.landing .hello, .pg {
+		--m: linear-gradient(transparent calc(var(--top) + 37px), rgba(0,0,0,.4) calc(var(--top) + 48px), #000 calc(var(--top) + 61px), #000 calc(100% - 30px), transparent);
+		scrollbar-width: none;
+	}
+	#log, body.codeland .hello, .pg { -webkit-mask-image: var(--m); mask-image: var(--m); }
+	#log::-webkit-scrollbar, .hello::-webkit-scrollbar, .pg::-webkit-scrollbar, .made::-webkit-scrollbar { display: none; }
+
+	/* ---- the box you write in: one place on every screen ---- */
+	form, body.landing:not(.kb) form { padding: 0 max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+	body.kb form { padding: 0 8px 8px; }
+	.cbox, .cbox:focus-within { min-height: 102px; border-color: transparent; border-radius: 26px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim), 0 8px 28px rgba(0,0,0,.2); }
+	textarea { font-size: 17px; padding: 15px 18px 2px; min-height: 46px; }
+	textarea::placeholder, input::placeholder { color: var(--dim); }
+	.crow { margin-top: auto; padding: 6px 10px 10px; gap: 4px; }
+	.crow .grow { min-width: 44px; }      /* the way back to the newest stands here */
+	.attach { width: 36px; height: 36px; border: 0; border-radius: 12px; background: var(--soft); color: var(--bone); font-size: 0; }
+	.attach::before { content: ''; display: block; width: 19px; height: 19px; margin: auto; background: currentColor; -webkit-mask: var(--i-plus) center / contain no-repeat; mask: var(--i-plus) center / contain no-repeat; }
+	.cmodel:not([hidden]), .cmode:not([hidden]) {
+		position: relative; display: inline-flex; align-items: center; gap: 5px; height: 36px; min-height: 0; min-width: 44px; flex: 0 1 auto; padding: 0 8px;
+		border: 0; border-radius: 12px; background: none; color: var(--bone); font: 15px/1.2 var(--sans); white-space: nowrap;
+	}
+	.cmode:not([hidden]) { color: var(--dim); flex: none; }
+	.cmode svg.i { width: 16px; height: 16px; flex: none; color: var(--dim); }
+	.cmode::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+	#send { width: 38px; height: 36px; border: 0; border-radius: 12px; }
+	#send::before { content: ''; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--i-up) center / contain no-repeat; mask: var(--i-up) center / contain no-repeat; }
+	#send[data-act="stop"]::before, #send[data-act="queue"]::before, #send[data-act="wait"]::before { -webkit-mask: none; mask: none; }
+	#send[data-act="queue"]::before, #send[data-act="wait"]::before { width: auto; height: auto; background: none; }
+	#send.idle { background: var(--soft); color: var(--dim); }
+	.tobottom { width: 36px; height: 36px; top: auto; bottom: 16px; right: calc(max(16px, env(safe-area-inset-right)) + 57px); border: 0; border-radius: 12px; background: var(--soft); box-shadow: none; }
+	body.kb .tobottom { bottom: 18px; right: 65px; }
+	.tray, .queued { padding: 12px 12px 0; }
+	.tray { flex-wrap: nowrap; gap: 9px; overflow-x: auto; scrollbar-width: none; }
+	.tray .chip { position: relative; flex: none; width: 126px; height: 76px; padding: 11px 12px; border: 0; border-radius: 15px; box-shadow: inset 0 0 0 1px var(--rim); font: 14px/1.3 var(--sans); flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; }
+	.tray .chip .nm { max-width: 100%; }
+	.tray .chip .sz { font-size: 12px; color: var(--dim); }
+	.tray .chip.pic { width: 76px; padding: 0; background: var(--bg) center / cover no-repeat; }
+	.tray .chip.pic .nm { display: none; }
+	.tray .chip .rm { position: absolute; right: 5px; top: 5px; width: 21px; height: 21px; min-height: 0; padding: 0; border-radius: 8px; background: var(--bone); color: var(--ink); font: 600 15px/21px var(--sans); }
+	.tray .chip .rm::after { content: ''; position: absolute; right: -5px; top: -5px; width: 44px; height: 44px; }
+
+	/* ---- the three places, where a bar was ---- */
+	.tabbar { display: flex; flex: none; justify-content: center; gap: 18px; height: calc(46px + var(--foot)); padding: 1px 0 var(--foot); }
+	body.kb .tabbar { display: none; }
+	.tabbar button { position: relative; width: 64px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; }
+	.tabbar button[hidden] { display: none; }
+	.tabbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+	.tabbar button.on { color: var(--bone); }
+	.tabbar button.on svg.i { stroke-width: 2; }
+	.tabbar button.on::before { content: ''; position: absolute; left: 50%; bottom: 3px; width: 20px; height: 1.5px; margin-left: -10px; border-radius: 1px; background: var(--bone); }
+	.tabbar button.asks::after { content: ''; position: absolute; left: calc(50% + 13px); top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--bone); }
+
+	/* ---- the greeting ---- */
+	body.landing .hello { justify-content: center; padding: var(--top) 1.6rem 0; }
+	body.landing .below { display: none; }        /* files has them */
+	.greet { font-size: 28px; line-height: 1.22; flex-direction: column; gap: .8rem; }
+	.greet svg { width: 46px; height: 46px; }
+	body.kb.landing .hello { padding-bottom: .8rem; }
+	body.kb.landing .greet svg { display: none; }
+	.where { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: 14.5px/1.3 var(--sans); color: var(--dim); }
+	.where:empty { display: none; }
+	.where svg.i { width: 14px; height: 14px; }
+
+	/* ---- code and files: rows under a name set large ---- */
+	body.codeland .greet, body.codeland .hello > .sub, body.codeland .hello > .where { display: none; }
+	body.codeland .hello, .pg { overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--top) + 62px) 0 34px; }
+	body.codeland .hello { display: block; }
+	body.codeland .pgname, .pg .pgname { display: block; font: 400 35px/1.1 var(--serif); letter-spacing: -.012em; margin: 0 22px; color: var(--bone); }
+	body.filespg :is(#log, .hello, .below, .chooser) { display: none !important; }
+	body.filespg .pg { display: block; flex: 1 1 0; min-height: 0; }
+	.pg .where { margin: 0 22px; min-height: 40px; }
+	.pgq { display: block; width: calc(100% - 44px); margin: 12px 22px 0; height: 44px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16px/1.3 var(--sans); outline: 0; }
+	.chooser .host, .pg .label, aside .label { display: block; font: 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0; padding: 26px 22px 7px; }
+	.chooser { width: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+	.chooser .note { padding: 26px 22px 0; font: 15px/1.45 var(--sans); }
+	.chooser .pick, .row1 { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 10px 22px; border: 0; border-radius: 0; background: none; text-align: left; font: 17px/1.3 var(--sans); color: var(--bone); }
+	.chooser .pick[data-code] svg.i, .chooser .hst { display: none; }
+	.chooser .pick .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+	.chooser .pick .nm, .row1 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.chooser .pick .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
+	.chooser .st, .row1 .st { display: inline; flex: none; font: 14px/1.3 var(--sans); color: var(--dim); }
+	.chooser .pick[data-att="ask"] .st { color: var(--bone); font-weight: 600; }
+	.chooser .pick[data-att="ask"] .sub { color: color-mix(in srgb, var(--bone) 80%, var(--dim)); }
+	.chooser .pick[data-code]::after { content: none; }
+	.chooser .pick.add { margin-top: 16px; color: var(--dim); }
+	.row1 .nm { flex: 1; min-width: 0; }
+	.row1 svg.i { width: 21px; height: 21px; flex: none; color: var(--dim); }
+	.pg .note { padding: 8px 22px; font: 15px/1.45 var(--sans); color: var(--dim); }
+	.made { display: flex; gap: 12px; padding: 7px 22px 2px; overflow-x: auto; scrollbar-width: none; }
+	.made[hidden] { display: none; }
+	.mc { flex: none; width: 164px; padding: 0; border: 0; background: none; text-align: left; font: 15px/1.3 var(--sans); color: var(--bone); }
+	.mc .pv { display: block; height: 176px; border-radius: 16px; background: var(--panel-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--rim); overflow: hidden; padding: 14px 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.45 var(--sans); color: var(--dim); }
+	.mc .pv.code { font-family: var(--mono); font-size: 9.5px; }
+	.mc .pv.draw { background-size: contain; background-origin: content-box; padding: 12px; }
+	.mc .pv svg.i { width: 34px; height: 34px; margin: 57px auto 0; display: block; stroke-width: 1.2; }
+	.mc .nm { display: block; margin-top: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.mc .s { font-size: 13px; color: var(--dim); }
+
+	/* ---- the menu: the page steps aside, a card with round corners ---- */
+	aside, body.app aside {
+		width: var(--navw); inset: auto auto auto 0; top: var(--vt, 0); height: var(--vh, 100dvh); padding: var(--top) 0 var(--foot); background: var(--bg); border-right: 0;
+		display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 10px;
+	}
+	body.nav aside { box-shadow: none; }
+	body.nav main { transform: translateX(var(--navw)); border-radius: 44px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), -12px 0 40px rgba(0,0,0,.2), 0 0 0 80px var(--bg); }
+	/* with a picture behind the chat the card is see-through, so the picture stays (12-11). It is
+	   drawn on the page under it: the ring of ground above keeps it inside the round corners, and
+	   is as wide as the card ever runs ahead of the menu */
+	body.nav.bd main { background: transparent; }
+	body.nav::after { left: var(--navw); background: color-mix(in srgb, var(--bg) 62%, transparent); border-radius: 44px 0 0 44px; }
+	aside .shead { grid-column: 1 / -1; min-height: 44px; padding: 0 24px; }
+	aside .wordmark svg { height: 25px; }
+	aside .modes, aside #btn-dir { display: none !important; }
+	/* a tap beside the menu shuts it; this is for a voice reading the screen, and a keyboard */
+	aside #btn-side:not(:focus-visible) { position: absolute; width: 44px; height: 44px; opacity: 0; pointer-events: none; }
+	aside .rows { display: contents; }
+	aside .recents { grid-column: 1 / -1; padding: 0 0 12px; scrollbar-width: none; }
+	aside .recents::-webkit-scrollbar { display: none; }
+	aside .label, aside .pinned .label, aside .recents .label { padding: 22px 24px 6px; }
+	aside .sess, aside .sessrow .sess { min-height: 44px; padding: 10px 24px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
+	aside .sess.cur, aside .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
+	aside .sess.cur .nm { font-weight: 600; }
+	aside .sess .sub, aside .sess::before { display: none; }
+	aside .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
+	aside .sessrow .act { min-width: 44px; margin: 0 10px 0 -18px; }
+	aside .sess.k-code[data-att][data-st]::after { content: attr(data-st); flex: none; width: auto; height: auto; background: none; border-radius: 0; font: 14px/1.3 var(--sans); color: var(--dim); }
+	aside .sess.k-code[data-att="ask"]::after { color: var(--bone); font-weight: 600; }
+	aside .allrow { margin: 0; width: 100%; padding: 10px 24px; font: 15px/1.3 var(--sans); color: var(--dim); }
+	aside .recents .note { padding: .35rem 24px; font: 15px/1.4 var(--sans); }
+	.morerows { display: block; }
+	/* its foot: you, search, new */
+	aside #acct { grid-column: 1; grid-row: 3; margin: 8px 0 4px 20px; padding: 0; border: 0; }
+	aside #acct button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+	aside #acct .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	aside #acct .avatar { width: 48px; height: 48px; border: 0; border-radius: 16px; background-color: transparent; font: 500 19px/1 var(--serif); }
+	aside #btn-search, aside .searchbox { grid-column: 2; grid-row: 3; margin: 8px 0 4px; }
+	aside #btn-search { width: 100%; height: 48px; padding: 0 16px; gap: 9px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1 var(--sans); color: var(--dim); }
+	aside #btn-search svg.i { width: 18px; height: 18px; }
+	aside .rows:has(.searchbox:not([hidden])) #btn-search { display: none; }
+	aside .searchbox { padding: 0; }
+	aside .searchbox input { height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); font: 16.5px/1.2 var(--sans); }
+	aside #btn-new { grid-column: 3; grid-row: 3; width: 48px; height: 48px; margin: 8px 20px 4px 0; padding: 0; border: 0; border-radius: 16px; justify-content: center; background: var(--bone); color: var(--ink); font-size: 0; gap: 0; }
+	aside #btn-new svg.i { width: 21px; height: 21px; color: var(--ink); }
+
+	/* ---- code has no box to write in: its sessions, and a way to begin another ---- */
+	body.codeland:not(.filespg) form { display: none; }
+	body.codeland .hello { padding-bottom: 92px; }
+	.stage { position: relative; }
+	body.codeland:not(.filespg) .newsess {
+		display: inline-flex; align-items: center; gap: 8px; position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 14px; z-index: 4;
+		height: 48px; min-height: 0; padding: 0 18px 0 14px; border: 0; border-radius: 16px; background: var(--bone); color: var(--ink); font: 500 16px/1 var(--sans);
+		box-shadow: 0 8px 26px rgba(0,0,0,.24);
+	}
+	.newsess svg.i { width: 19px; height: 19px; stroke-width: 2; }
+	.newsess .sp { width: 19px; text-align: center; font: 17px/1 var(--mono); }
+	.newsess:disabled { opacity: 1; }
+
+	/* ---- every menu: a page that comes up over the chat, its name set large, a box at the
+	   corner to shut it, rows as code and files have them ---- */
+	.scrim { padding: 0; align-items: flex-end; background: rgba(4,4,2,.5); }
+	.modal, .modal.settings, .modal.sheet {
+		position: relative; width: 100%; height: auto; max-height: calc(100% - var(--top) - 2px); border: 0; border-radius: 28px 28px 0 0;
+		background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 -14px 44px rgba(0,0,0,.22); animation: rise .28s cubic-bezier(.2, .8, .2, 1);
+	}
+	.modal.page, .modal.sheet { height: calc(100% - var(--top) - 2px); }
+	.scrim.next .modal { animation: none; }       /* one page after another: the ground stays */
+	.modal h2 { flex: none; padding: 25px 76px 9px 22px; border: 0; font: 400 31px/1.1 var(--serif); letter-spacing: -.012em; text-transform: none; color: var(--bone); white-space: normal; overflow-wrap: anywhere; }
+	.modal.sheet h2 { font-size: 23px; line-height: 1.2; padding-top: 29px; white-space: nowrap; }
+	.modal > .x { position: absolute; right: var(--gr); top: 19px; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 15px; background: var(--panel-2); color: var(--bone); box-shadow: inset 0 0 0 1px var(--rim); display: inline-flex; align-items: center; justify-content: center; }
+	.modal > .x svg.i { width: 20px; height: 20px; stroke-width: 1.9; }
+	.modal .body {
+		flex: 1 1 auto; padding: 0 0 26px; scrollbar-width: none;
+		-webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 24px), transparent);
+	}
+	.modal .body::-webkit-scrollbar, .tiles::-webkit-scrollbar, .modal .seg::-webkit-scrollbar { display: none; }
+	.modal .grouplabel { margin: 0; padding: 26px 22px 7px; font: 11px/1 var(--mono); letter-spacing: .14em; color: var(--dim); }
+	.modal .note, .modal .limnote { margin: 0; padding: 8px 22px; font: 15px/1.5 var(--sans); color: var(--dim); }
+	.modal .note code { font-size: .9em; color: var(--bone); }
+	.modal a { color: inherit; text-underline-offset: 3px; }
+	.modal .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; min-height: 50px; padding: 11px 22px; border: 0; border-radius: 0; font: 17px/1.3 var(--sans); white-space: normal; }
+	.modal .opt .mk { display: none; }
+	.modal .opt .nm { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.modal .opt .sub { grid-column: 1; margin-top: 2px; font: 14.5px/1.35 var(--sans); color: var(--dim); overflow-wrap: anywhere; }
+	.modal .opt .tag, .modal .opt .val { grid-column: 2; grid-row: 1 / span 2; font: 14.5px/1.3 var(--sans); color: var(--dim); max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.modal .opt.sel { background: none; color: var(--bone); }
+	.modal .opt.sel .nm { font-weight: 600; }
+	.modal .opt.sel::after, .modal .opt.fact::after { content: ''; grid-column: 3; grid-row: 1 / span 2; width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--i-yes) center / contain no-repeat; mask: var(--i-yes) center / contain no-repeat; }
+	.modal .opt.fact::after { width: 16px; height: 16px; color: var(--dim); -webkit-mask-image: var(--i-in); mask-image: var(--i-in); }
+	.modal .opt:not(:has(.sub)) :is(.tag, .val), .modal .opt:not(:has(.sub))::after { grid-row: 1; }
+	.modal .opt.me { grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 14px; padding-top: 14px; }
+	.modal .opt.me .avatar { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; border: 0; border-radius: 17px; background-color: var(--panel-2); font: 500 21px/1 var(--serif); }
+	.modal .opt.me :is(.nm, .sub) { grid-column: 2; }
+	.modal .opt.swrow { display: flex; gap: 16px; }
+	.modal .swrow .sub { font: 14.5px/1.35 var(--sans); color: var(--dim); }
+	.modal .swrow .sw { width: 48px; height: 29px; border-radius: 10px; background: color-mix(in srgb, var(--bone) 22%, transparent); }
+	.modal .swrow .sw::after { top: 3px; left: 3px; width: 23px; height: 23px; border-radius: 7px; }
+	.modal .swrow.on .sw { background: var(--bone); }
+	.modal .swrow.on .sw::after { transform: translateX(19px); }
+	/* one line of choices, one box */
+	.modal .seg, .modal .tabs { display: flex; flex-wrap: nowrap; gap: 3px; width: auto; margin: 4px 22px 6px; padding: 3px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); overflow-x: auto; scrollbar-width: none; }
+	.modal .seg button, .modal .tabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 9px; overflow: hidden; white-space: nowrap; border: 0; border-radius: 12px; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
+	.modal .seg button.sel, .modal .tabs button.on { background: var(--bg); color: var(--bone); box-shadow: 0 0 0 1px var(--rim), 0 1px 5px rgba(0,0,0,.12); }
+	/* themes side by side under a thumb */
+	.modal .tiles { display: flex; gap: 11px; padding: 4px 22px 8px; overflow-x: auto; scrollbar-width: none; }
+	.modal .tile { flex: none; width: 104px; gap: 7px; padding: 0; border: 0; background: none; color: var(--dim); font: 14px/1.3 var(--sans); }
+	.modal .tile .pv { height: 66px; padding: 0 13px; border-radius: 15px; }
+	.modal .tile .pv b { font-size: 21px; }
+	.modal .tile .nm { padding: 0 2px; }
+	.modal .tile.sel { background: none; color: var(--bone); }
+	.modal .tile.sel .pv { box-shadow: inset 0 0 0 2px var(--bone); }
+	/* what you type */
+	.inw { padding: 8px 22px; }
+	.modal input:not([type="file"], [type="checkbox"]) { height: 48px; padding: 0 16px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 16.5px/1.3 var(--sans); color: var(--bone); }
+	.modal input:focus { box-shadow: inset 0 0 0 1.5px var(--dim); }
+	.modal .body > input { width: calc(100% - 44px); margin: 8px 22px; }
+	.modal textarea { width: calc(100% - 44px); margin: 8px 22px; border-radius: 15px; }
+	/* its foot: only what does more than shut it */
+	.modal .foot { padding: 10px 22px max(18px, env(safe-area-inset-bottom)); gap: 10px; border: 0; }
+	.modal .foot .shut, .modal .foot .grow:empty { display: none; }
+	.modal .foot:not(:has(> :not(.shut, .grow:empty))) { padding: 0; height: env(safe-area-inset-bottom); }
+	.modal .foot button { flex: 1 1 auto; min-height: 50px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
+	.modal .foot button.primary { background: var(--bone); color: var(--ink); box-shadow: none; font-weight: 500; }
+	.modal .foot button.danger { color: var(--err); }
+	.modal .foot button.primary.danger { background: var(--err); color: #fff; }
+	.modal .body .bulk, .modal .dev button { flex: none; min-height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
+	/* the pages with a shape of their own */
+	.modal .profile { gap: 18px; padding: 14px 22px; }
+	.modal .avatar.big { width: 84px; height: 84px; border: 0; border-radius: 26px; background-color: var(--panel-2); font: 500 34px/1 var(--serif); }
+	.modal .profile .btns button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15px/1 var(--sans); }
+	.modal .signin { gap: 10px; padding: 14px 22px 4px; }
+	.modal .signin button, .modal .body > button:not(.opt, .sess) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 16.5px/1.2 var(--sans); }
+	.modal .body > button:not(.opt, .sess) { display: block; width: calc(100% - 44px); margin: 8px 22px; }
+	.modal .signin .or { padding: 0; font: 14.5px/1 var(--sans); }
+	.modal .acctinfo { gap: 14px; padding: 12px 22px; font: 17px/1.3 var(--sans); }
+	.modal .acctinfo span { font: 14.5px/1.4 var(--sans); color: var(--dim); }
+	.modal .acctinfo .ico { width: 28px; height: 28px; }
+	.modal .dev { gap: 12px; min-height: 54px; padding: 8px 22px; font: 17px/1.3 var(--sans); }
+	.modal .dev .sub { font: 14.5px/1.3 var(--sans); color: var(--dim); }
+	.modal .sess { min-height: 48px; padding: 11px 22px; gap: 14px; border-radius: 0; font: 17px/1.3 var(--sans); align-items: center; }
+	.modal .sess::before { content: none; }
+	.modal .sess.cur, .modal .sessrow:has(.sess.cur) { background: none; color: var(--bone); }
+	.modal .sess.cur .nm { font-weight: 600; }
+	.modal .sess .when { font: 14px/1.3 var(--sans); color: var(--dim); }
+	.modal .sessrow .act { min-width: 44px; margin: 0 8px 0 -18px; }
+	.modal .qr { width: min(236px, 62vw); margin: 14px auto 6px; padding: 14px; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px var(--rim); }
+	.modal input.pairlink { font: 13px/1.3 var(--mono); color: var(--dim); }
+	.steps { margin: 0; padding: 2px 22px; list-style: none; counter-reset: st; }
+	.steps li { counter-increment: st; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 13px; align-items: center; min-height: 50px; padding: 7px 0; font: 16.5px/1.4 var(--sans); color: var(--bone); }
+	.steps li::before { content: counter(st); width: 30px; height: 30px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); display: grid; place-items: center; font: 14px/1 var(--mono); color: var(--dim); }
+	.steps code { padding: 3px 8px; border-radius: 8px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); font: 14.5px/1 var(--mono); white-space: nowrap; }
+	.modal .lim { display: block; padding: 4px 22px; }
+	.modal .lw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; align-items: baseline; padding: 13px 0; font: 17px/1.2 var(--sans); }
+	.modal .lw .nm.head { color: var(--bone); }
+	.modal .lw .pc { display: contents; }
+	.modal .lw .pc b { display: block; grid-column: 2; grid-row: 1; font: 400 25px/1 var(--serif); color: var(--bone); }
+	.modal .lw .pc .sep { display: none; }
+	.modal .lw .pc .in { grid-column: 1 / -1; font: 14.5px/1.2 var(--sans); color: var(--dim); }
+	.modal .lw .pc .in::before { content: 'starts over in '; }
+	.modal .lw .bar { grid-column: 1 / -1; height: 9px; border-radius: 4px; background: color-mix(in srgb, var(--bone) 13%, transparent); }
+	.modal .lw .bar i { border-radius: 4px; }
+	.modal .crumbs { padding: 4px 18px; }
+	.modal .turn, .modal .ftext { padding: 4px 22px; }
+
+	/* a small menu at what was tapped */
+	.pop { min-width: 226px; padding: 7px 0; border: 0; border-radius: 20px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line-2), 0 14px 44px rgba(0,0,0,.3); }
+	.pop button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 0; font: 17px/1.2 var(--sans); }
+	.pop hr { margin: 6px 20px; border-color: var(--line-2); }
+
+	/* ---- the chat in the phone's own typeface: your lines in a bubble, replies plain words;
+	   code, tools and notices keep the mono ---- */
+	.turn, textarea { font-family: var(--sans); }
+	.turn { font-size: 17px; line-height: 1.46; }
+	.turn.user:not(.peer) { border-radius: 20px 20px 6px 20px; padding: .5rem .95rem; }
+	.turn .who { font-family: var(--mono); }
+	body:not(.many) .turn.model > .who { display: none; }      /* one hako here: who answers needs no saying */
+	.turn.md code { font-size: .86em; background: color-mix(in srgb, var(--bone) 9%, transparent); }
+	.turn.md pre { font-size: 14.5px; }
+	.turn.md pre code { font-size: 1em; background: none; }
+	.work > .whead { min-height: 0; padding: .32rem .7rem; position: relative; }
+	.work > .whead::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+
 	@keyframes rise { from { transform: translateY(100%); } }
-	@media (max-width: 720px) and (prefers-reduced-motion: reduce) { main { transition: none; } .modal { animation: none !important; } }
+	@media (prefers-reduced-motion: reduce) { main { transition: none; } .modal { animation: none !important; } }
+	/* ==== wider than a phone (12-29, the user's yes to three pictures) ====
+	   One frame at every width: the column you read in stops at --read and the margins take the
+	   rest, so nothing jumps while a window is pulled. From 1024 on the menu stands beside the
+	   page, with chat, code and files at its top; under that it is the drawer a phone has. */
+	:root { --read: 700px; }
+	#log { padding-left: max(var(--gl), calc((100% - var(--read)) / 2)); padding-right: max(var(--gr), calc((100% - var(--read)) / 2)); }
+	form, body.landing:not(.kb) form { width: 100%; max-width: calc(var(--read) + 36px); margin-left: auto; margin-right: auto; }
+	body.codeland .hello > *, .pg > * { max-width: calc(var(--read) + 44px); margin-left: auto !important; margin-right: auto !important; }
+	body.codeland .hello > .pgname, .pg > :is(.pgname, .where) { padding-left: 22px; padding-right: 22px; }
+	body.codeland .hello > .pgname, .pg > .pgname { width: 100%; }
+	.pg > .where { display: flex; width: 100%; }
+	.pg > .pgq { width: min(calc(100% - 44px), var(--read)); }
+	@media (min-width: 721px) {
+		body { --gl: 24px; --gr: 24px; --navw: 340px; }
+		.made { flex-wrap: wrap; overflow: visible; }
+		.greet { font-size: 34px; } .greet svg { width: 52px; height: 52px; }
+		/* a menu is a card in the middle, not a page from the foot */
+		.scrim { align-items: center; justify-content: center; }
+		.modal, .modal.settings, .modal.page { width: min(560px, calc(100% - 48px)); max-height: min(760px, calc(100% - 96px)); border-radius: 28px; animation: none; }
+		.modal.page { height: min(760px, calc(100% - 96px)); }
+		.modal .foot { padding-bottom: 22px; }
+	}
+	@media (min-width: 1024px) {
+		body { --navw: 300px; --read: 740px; --top: calc(env(safe-area-inset-top) + 18px); }
+		main { margin-left: 0; transition: margin-left .24s cubic-bezier(.2, .7, .2, 1); }
+		body.nav main { transform: none; border-radius: 0; box-shadow: none; }
+		body.nav::after { content: none; }
+		/* a file open beside the chat and no room for the menu too: it comes over them, and goes with a tap */
+		body.nav.side-off aside { z-index: 60; transition: transform .24s cubic-bezier(.2, .7, .2, 1); box-shadow: 0 0 0 1px var(--line-2), 0 0 44px rgba(0,0,0,.22); }
+		body.nav.side-off::after { content: ''; z-index: 59; border-radius: 0; }
+		aside, body.app aside { grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 18px; }
+		aside .shead { padding-right: 14px; }
+		aside #btn-side:not(:focus-visible), aside #btn-side { position: static; order: 2; margin-left: auto; width: 40px; height: 40px; opacity: 1; pointer-events: auto; color: var(--dim); }
+		body:not(.side-off) aside { transform: none; visibility: visible; transition: transform .24s cubic-bezier(.2, .7, .2, 1); }
+		body:not(.side-off) main { margin-left: var(--navw); border-radius: 28px 0 0 28px; box-shadow: 0 0 0 1px var(--line-2), -10px 0 34px rgba(0,0,0,.08); }
+		body:not(.side-off) header .burger { display: none; }
+		body:not(.side-off).inchat:not(.filespg) header .back { display: none; }
+		aside .sess.two .sub { display: block; font: 12.5px/1.3 var(--sans); color: var(--dim); }      /* a code session: its folder and computer, there is room beside the page */
+		aside .sessrow:has(.sess.cur), aside :not(.sessrow) > .sess.cur { background: var(--soft); }     /* the chat beside it */
+		/* the three places, in words, at the menu's top */
+		body:not(.side-off) .tabbar {
+			position: fixed; left: 0; top: calc(var(--vt, 0px) + var(--top) + 52px); width: var(--navw); height: 42px; padding: 0 16px; gap: 5px; z-index: 31;
+		}
+		body:not(.side-off) .tabbar button { flex: 1 1 auto; width: auto; height: 40px; gap: 7px; border-radius: 13px; font: 15px/1 var(--sans); }
+		body:not(.side-off) .tabbar button::after { content: attr(aria-label); }
+		body:not(.side-off) .tabbar button::before { content: none !important; }
+		body:not(.side-off) .tabbar button.on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+		body:not(.side-off) .tabbar button.asks::after { content: attr(aria-label) ' \2022'; position: static; width: auto; height: auto; background: none; border-radius: 0; color: var(--bone); }
+		body:not(.side-off) .tabbar svg.i { width: 18px; height: 18px; }
+		body:not(.side-off) aside .recents { margin-top: 58px; }
+		body:not(.side-off) form, body:not(.side-off).landing:not(.kb) form { padding-bottom: 26px; }
+		aside .label, aside .pinned .label, aside .recents .label { padding: 18px 24px 5px; }
+		aside .sess, aside .sessrow .sess { min-height: 38px; padding: 7px 24px; font-size: 15.5px; }
+		aside .sess .when, aside .sess.k-code[data-att][data-st]::after { font-size: 13px; }
+		.turn { font-size: 16px; }
+	}
+	/* a pointer: a row's menu comes up where its time stood, and a row answers it */
+	@media (min-width: 1024px) and (hover: hover) {
+		aside .sessrow { position: relative; }
+		aside .sessrow .sess { flex: 1; min-width: 0; }
+		aside .sessrow .act { position: absolute; right: 12px; top: 0; margin: 0; }
+		aside .sessrow:not(:hover, :focus-within) .act:not(.open) { opacity: 0; }
+		aside .sessrow:is(:hover, :focus-within) .when { visibility: hidden; }
+		aside .sessrow:hover .sess, aside .sess:hover, .row1:hover, .chooser .pick:hover, .modal .opt:hover { background: var(--soft); }
+		.tabbar button:hover { color: var(--bone); }
+	}
+	/* ==== a file, open (12-29, the user: "like artifacts") ==== */
+	.artv { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; background: var(--bg); color: var(--bone); animation: rise .24s cubic-bezier(.2, .8, .2, 1); }
+	.artv:focus { outline: none; }
+	.artv.still { animation: none; }
+	.abar { flex: none; display: flex; align-items: center; gap: 8px; padding: var(--top) var(--gr) 10px var(--gl); }
+	.abar .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+	.abar .nm b { font: 500 17.5px/1.2 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.abar .nm i { font: 12.5px/1.2 var(--sans); color: var(--dim); }
+	.ibx { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 15px; background: none; color: var(--bone); display: inline-flex; align-items: center; justify-content: center; }
+	.ibx[hidden] { display: none; }
+	.ibx svg.i { width: 20px; height: 20px; stroke-width: 1.8; }
+	.abar .ibx { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+	.abody { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px var(--gr) 24px var(--gl); }
+	.abody > .note { padding: 8px 0; font: 15px/1.5 var(--sans); }
+	.abody > .turn { max-width: var(--read); margin: 0 auto; }
+	.abody > .ftext { padding: 0; max-width: var(--read); margin: 0 auto; font: 14px/1.6 var(--mono); }
+	.abody .whole { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; border-radius: 10px; }
+	.abody img.whole { cursor: zoom-in; }
+	.abody.v-picture, .abody.v-video, .abody.v-audio { display: grid; place-items: center; }
+	.abody.v-pdf, .abody.v-page:has(> .framev) { padding: 0; display: flex; }
+	.pdfv { flex: 1; display: flex; flex-direction: column; min-height: 0; align-items: center; }
+	.pdfv .whole { min-height: 0; flex: 0 1 auto; object-fit: contain; border-radius: 0; background: #fff; box-shadow: 0 0 0 1px var(--line-2); margin: 6px var(--gr) 0 var(--gl); max-width: calc(100% - var(--gl) - var(--gr)); }
+	.pdfv button { margin: 14px 0; min-height: 44px; padding: 0 18px; border: 0; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); color: var(--bone); font: 15.5px/1.2 var(--sans); }
+	.framev { flex: 1; align-self: stretch; width: 100%; height: 100%; border: 0; background: #fff; }
+	.afoot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px var(--gr) max(10px, env(safe-area-inset-bottom)) var(--gl); }
+	.afoot .grow { flex: 1; }
+	.afoot .quiet { min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
+	.aseg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 15px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+	.aseg:empty { display: none; }
+	.aseg button { min-height: 38px; padding: 0 15px; border: 0; border-radius: 12px; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
+	.aseg button.on { background: var(--bg); color: var(--bone); box-shadow: 0 0 0 1px var(--rim), 0 1px 5px rgba(0,0,0,.12); }
+	/* code: its lines numbered, in the theme's own inks; the two themes of paper and night, which
+	   are black and white, lend it three quiet ones */
+	:root { --c-key: var(--gold); --c-str: var(--phos); --c-num: var(--gold-dim); --c-fn: var(--bone); }
+	:root[data-plain][data-tone="light"] { --c-key: #7a5510; --c-str: #55631c; --c-num: #2f5d6b; --c-fn: #1d1c19; }
+	:root[data-plain][data-tone="dark"] { --c-key: #d0ac66; --c-str: #a9b866; --c-num: #8fb6c2; --c-fn: #f3eee0; }
+	.codev { font: 13px/1.55 var(--mono); tab-size: 4; }
+	.codev .cp { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc(var(--nw) + 1.6ch); }
+	.codev .cp[data-drawn] { padding-left: 0; }
+	.codev .cl { display: flex; counter-increment: l; }
+	.codev .cl::before { content: counter(l); flex: none; width: var(--nw); margin-right: 1.6ch; text-align: right; color: var(--faint); user-select: none; -webkit-user-select: none; }
+	.codev .cl > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.codev .cl.here { background: var(--soft); box-shadow: 0 0 0 3px var(--soft); border-radius: 3px; }
+	:is(.codev, .ink) i { font-style: normal; }
+	:is(.codev, .ink) .c { color: var(--dim); font-style: italic; } :is(.codev, .ink) .s { color: var(--c-str); } :is(.codev, .ink) .n { color: var(--c-num); }
+	:is(.codev, .ink) .k { color: var(--c-key); font-weight: 600; } :is(.codev, .ink) .f { color: var(--c-fn); font-weight: 600; }
+	/* a table */
+	.tablev table { border-collapse: separate; border-spacing: 0; font: 15px/1.35 var(--sans); min-width: 100%; }
+	.tablev th { position: sticky; top: -4px; z-index: 1; background: var(--bg); text-align: left; font: 11px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 10px 18px 9px 0; white-space: nowrap; }
+	.tablev td { padding: 9px 18px 9px 0; border-top: 1px solid var(--line); vertical-align: top; max-width: 32em; overflow-wrap: anywhere; }
+	.tablev .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.tablev :is(th, td):last-child { padding-right: 0; }
+	.morerow { display: block; min-height: 44px; margin: 6px 0 0; padding: 0; border: 0; background: none; color: var(--dim); font: 15px/1.2 var(--sans); }
+	.morerow[hidden] { display: none; }
+	/* a sound */
+	.player { display: flex; align-items: center; gap: 13px; width: 100%; max-width: 460px; padding: 10px 8px 10px 12px; border-radius: 18px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); }
+	.player audio { display: none; }
+	.player .play { flex: none; width: 46px; height: 46px; min-height: 0; padding: 0; border: 0; border-radius: 15px; background: var(--bone); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+	.player .play svg.i { width: 22px; height: 22px; }
+	.player .pw { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; font: 15px/1.3 var(--sans); }
+	.player b { grid-column: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.player .time { grid-column: 2; grid-row: 1; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+	.player .seek { grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+	.player .seek::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--bone) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+	.player .seek::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--bone) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+	.player .seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 5px; background: var(--bone); }
+	.player .seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 5px; background: var(--bone); }
+	.player.big { max-width: 560px; padding: 22px; gap: 20px; border-radius: 26px; }
+	.player.big .play { width: 76px; height: 76px; border-radius: 24px; } .player.big .play svg.i { width: 34px; height: 34px; }
+	.player.big .pw { font-size: 17px; }
+	/* what a turn made, under its reply */
+	.fgot { display: block; margin: 14px 0 6px; max-width: 460px; border-radius: 18px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rim); overflow: hidden; }
+	.frow { display: flex; align-items: center; padding-right: 8px; }
+	.frow + .frow, .fmore { border-top: 1px solid var(--rim); }
+	.frow .ibx { color: var(--dim); }
+	.fopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; min-height: 62px; padding: 9px 4px 9px 14px; border: 0; border-radius: 0; background: none; color: var(--bone); text-align: left; }
+	.leaf { flex: none; width: 34px; height: 42px; border-radius: 6px 11px 6px 6px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-2); display: grid; place-items: end center; padding-bottom: 6px; font: 600 9px/1 var(--mono); letter-spacing: .04em; color: var(--dim); }
+	.fopen .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.fopen .t b { font: 500 16px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.fopen .t i { font: 14px/1.3 var(--sans); color: var(--dim); }
+	.fmore { display: block; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-top: 1px solid var(--rim); border-radius: 0; background: none; color: var(--dim); text-align: left; font: 15px/1.2 var(--sans); }
+	.fref { cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--bone) 35%, transparent); text-underline-offset: 3px; }
+	@media (hover: hover) { .fopen:hover, .fmore:hover, .frow .ibx:hover { background: var(--soft); border-color: var(--rim); color: var(--bone); } .afoot .quiet:hover, .aseg button:hover { color: var(--bone); } .fref:hover { text-decoration-color: currentColor; } }
+	/* where the menu stands beside the page, a file does too, and the chat stays in reach */
+	@media (min-width: 1024px) {
+		body { --artw: clamp(440px, 46vw, 940px); }
+		.artv { left: auto; width: var(--artw); box-shadow: -1px 0 0 var(--line-2); animation: beside .24s cubic-bezier(.2, .7, .2, 1); }
+		body.art main { margin-right: var(--artw); }
+		main { transition: margin .24s cubic-bezier(.2, .7, .2, 1); }
+		.abar { padding-top: 18px; }
+		.codev .cp, .codev .cl > span { white-space: pre; overflow-wrap: normal; }
+		.codev { width: max-content; min-width: 100%; }
+		.codev .cl::before { position: sticky; left: calc(-1 * var(--gl)); padding-left: var(--gl); margin-left: calc(-1 * var(--gl)); width: calc(var(--nw) + var(--gl)); background: var(--bg); }
+	}
+	@keyframes beside { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+	@media (max-width: 720px) { .cmd .c, header .presence .dev { display: none; } }      /* a line's kind, and how many pages are open: a desk's business */
 	@media (max-width: 360px) { header .presence, .cmode span { display: none; } }      /* the dots by the name say how many hakos, and who */
 	@media (max-width: 400px) { .cmodel.long ~ .cmode span { display: none; } }      /* a long name first; the shield keeps its tap, and says the mode aloud */
 	@media (prefers-reduced-motion: reduce) {
@@ -1312,17 +1450,11 @@
 					<button id="attach" type="button" class="attach" title="attach a file" aria-label="attach a file">+</button>
 					<button id="cmodel" type="button" class="cmodel" hidden></button>
 					<button id="cmode" type="button" class="cmode" hidden></button>
-					<button id="ctarget" type="button" class="ctarget" hidden></button>
 					<span class="grow"></span>
-					<button class="primary" id="send" type="submit">send</button>
+					<button class="primary" id="send" type="submit" data-act="send">send</button>
 				</div>
 			</div>
-			<div class="pills" id="pills"></div>
 		</form>
-		<div class="below" id="below">
-			<div class="label" id="files-label">recent files</div>
-			<div class="cards" id="files"></div>
-		</div>
 	</div>
 	<!-- a phone: its three places, under the box you write in -->
 	<nav class="tabbar" id="tabbar" aria-label="sections">
@@ -2406,19 +2538,9 @@ function renderUser() {
 	b.type = 'button'; b.id = 'acct-btn';
 	b.title = 'profile, settings' + (userFoot.account ? ', account' : '');
 	b.append(avatarEl(), who);
-	b.addEventListener('click', (e) => { e.stopPropagation(); openUserMenu(b); });
+	b.addEventListener('click', (e) => { e.stopPropagation(); openSettings(); });
 	el.appendChild(b);
 	renderTabs();      /* a new picture or name shows in the bottom bar too */
-}
-function openUserMenu(anchor) {
-	if (narrow()) return openSettings();
-	const go = (fn) => () => { closeNav(); fn(); };
-	popMenu(anchor, [
-		['profile', go(openProfile)],
-		['settings', go(openSettings)],
-		userFoot.account && 'sep',
-		userFoot.account && [userFoot.account[0], go(userFoot.account[1])],
-	], true);
 }
 /* A picture is cut to a 128 px square here and kept as a small jpeg in settings. */
 function pictureFrom(file) {
@@ -2474,7 +2596,7 @@ function openProfile() {
 	m.onclose = save;
 	const g = document.createElement('div'); g.className = 'grow';
 	m.foot.append(g, mb('done', 'primary', m.close));
-	if (!narrow()) setTimeout(() => inp.focus(), 0);
+	if (!thumbs()) setTimeout(() => inp.focus(), 0);
 }
 
 let ssoBack = SSO_BACK;
@@ -2510,20 +2632,26 @@ window.hakoAccount = {
 	},
 	/* Everything bound to the account, to clear out what is gone: a device with no way
 	   to sign itself out (a deleted home-screen app, cleared site data) stays bound. A
-	   remove asks twice. "remove offline" leaves unnamed ones alone, since one of those
-	   can be a computer's own link, which would then have to be linked again. */
+	   remove asks twice. A computer has a line of its own that its folders hang on, never
+	   online: "computer:<host>" from hako v0.4.11 on, with no name before that, and it looked
+	   like rubbish (12-28, a Mac was taken off so). It says what goes with it, and "remove
+	   offline" leaves it alone. */
 	async devices() {
-		const m = modal('your devices', narrow() ? 'page' : '');
+		const m = modal('your devices', 'page');
 		const K = await kvGet('k');
 		const named = (sealed) => {
 			if (!K || !sealed || sealed === '-') return '';
 			const blob = unb64u(sealed), n = hk.run('hkw_name_open', cat(K, blob), 32 + blob.length);
 			return n > 0 ? new TextDecoder().decode(hk.out(n)) : '';
 		};
-		const twice = (b, label, fn) => {
+		const twice = (b, label, fn, what) => {
 			b.textContent = label;
 			b.addEventListener('click', async () => {
-				if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'sure?'; return; }
+				if (b.dataset.sure !== '1') {
+					b.dataset.sure = '1'; b.textContent = 'sure?';
+					if (what) b.parentNode.after(Object.assign(document.createElement('div'), { className: 'note', textContent: what }));
+					return;
+				}
 				b.disabled = true;
 				await fn();
 				draw();
@@ -2535,12 +2663,12 @@ window.hakoAccount = {
 			const r = await relay.req('GET', '/v1/devices');
 			const rows = r.status === 200 ? r.text.split('\n').filter(Boolean).map((l) => {
 				const [id, , on, sealed] = l.split(' '), nm = named(sealed);
-				const code = nm.startsWith('code:'), parts = code ? nm.slice(5).split('\t') : [];
-				return { id, on: on === '1', named: !!nm, me: id === relay.id,
-				         label: code ? ((parts[1] || '').split('/').filter(Boolean).pop() || parts[0]) + ' on ' + parts[0]
+				const code = nm.startsWith('code:'), parts = code ? nm.slice(5).split('\t') : [], pc = nm.startsWith('computer:');
+				return { id, on: on === '1', me: id === relay.id, pc, own: pc || !nm,
+				         label: pc ? nm.slice(9) : code ? ((parts[1] || '').split('/').filter(Boolean).pop() || parts[0]) + ' on ' + parts[0]
 				              : nm.startsWith('browser:') ? nm.slice(8) : nm || 'unnamed' };
 			}) : [];
-			rows.sort((a, b) => b.me - a.me || b.on - a.on || a.label.localeCompare(b.label));
+			rows.sort((a, b) => b.me - a.me || b.pc - a.pc || b.on - a.on || a.label.localeCompare(b.label));
 			const say = document.createElement('div');
 			say.className = 'note';
 			say.textContent = r.status === 200 ? rows.length + ' on this account. removing one signs it out; a computer links again at its next :remote on.' : 'can\u2019t reach your account right now';
@@ -2549,15 +2677,16 @@ window.hakoAccount = {
 				const row = document.createElement('div');
 				row.className = 'dev';
 				row.append(Object.assign(document.createElement('span'), { className: 'nm', textContent: d.label }),
-				           Object.assign(document.createElement('span'), { className: 'sub', textContent: d.me ? 'this browser' : d.on ? 'online' : '' }));
+				           Object.assign(document.createElement('span'), { className: 'sub', textContent: d.me ? 'this browser' : d.on ? 'online' : d.pc ? 'computer' : d.own ? 'may be a computer' : '' }));
 				if (!d.me) {
 					const b = document.createElement('button');
-					twice(b, 'remove', () => revoke(d.id));
+					twice(b, 'remove', () => revoke(d.id), d.own && (d.pc ? 'this is the computer itself' : 'one with no name can be a computer itself')
+						+ ': its folders go with it, until :remote on there links it again.');
 					row.appendChild(b);
 				}
 				m.body.appendChild(row);
 			}
-			const gone = rows.filter((d) => !d.me && !d.on && d.named);
+			const gone = rows.filter((d) => !d.me && !d.on && !d.own);
 			if (gone.length) {
 				const b = document.createElement('button');
 				b.className = 'bulk';
@@ -2569,27 +2698,25 @@ window.hakoAccount = {
 		try { await relay.signIn(); await draw(); } catch (e) { m.body.textContent = e.message || String(e); }
 	},
 	async addDevice() {
-		const thin = narrow(), m = modal('add a device', thin ? 'page' : '');
+		const m = modal('add a device', 'page');
 		const say = (t) => { const n = document.createElement('div'); n.className = 'note'; n.textContent = t; m.body.appendChild(n); return n; };
 		const K = relay.acct && !REMOTE_ID ? await kvGet('k') : null;
 		/* from a phone it is a computer that is wanted: that one first, as steps */
-		if (thin) {
-			m.body.appendChild(groupLabel('a computer'));
-			const ol = document.createElement('ol');
-			ol.className = 'steps';
-			for (const t of ['on it, open a terminal in the folder you want to reach', 'run `hako`', 'then type `:remote on`', 'the first time, a page opens there and links it to your account']) {
-				const li = document.createElement('li'), w = document.createElement('span');
-				t.split('`').forEach((x, i) => { if (x) w.append(i % 2 ? Object.assign(document.createElement('code'), { textContent: x }) : x); });
-				li.append(w); ol.append(li);
-			}
-			m.body.append(ol);
-			say('each folder you share is a session under code, until :remote off there.');
+		m.body.appendChild(groupLabel('a computer'));
+		const ol = document.createElement('ol');
+		ol.className = 'steps';
+		for (const t of ['on it, open a terminal in the folder you want to reach', 'run `hako`', 'then type `:remote on`', 'the first time, a page opens there and links it to your account']) {
+			const li = document.createElement('li'), w = document.createElement('span');
+			t.split('`').forEach((x, i) => { if (x) w.append(i % 2 ? Object.assign(document.createElement('code'), { textContent: x }) : x); });
+			li.append(w); ol.append(li);
 		}
+		m.body.append(ol);
+		say('each folder you share is a session under code, until :remote off there.');
 		if (K) {
 			const secret = keySecret(), ctl = new AbortController();
 			const url = location.origin + location.pathname + '#pair=' + b64u(unhex(relay.id)) + '.' + b64u(secret.subarray(0, 16));
 			m.onclose = () => ctl.abort();
-			m.body.appendChild(groupLabel(thin ? 'another phone or browser' : 'a phone or another browser'));
+			m.body.appendChild(groupLabel('another phone or browser'));
 			say('scan this, or open the link on it, then sign in there. it works once, while this stays open.');
 			const q = qrSvg(url);
 			if (q) m.body.appendChild(q);
@@ -2602,11 +2729,7 @@ window.hakoAccount = {
 				if (q) q.remove();
 				link.remove();
 			}, (e) => { if (!ctl.signal.aborted) { status.textContent = e.message; status.style.color = 'var(--err)'; } });
-			if (!thin) m.body.appendChild(groupLabel('a computer'));
 		} else if (relay.acct && REMOTE_ID) say('to add a phone or browser, open this from chat: a code session is using this page\u2019s connection.');
-		if (!thin) for (const t of ['on your computer, in the folder you want to reach: run hako, then :remote on.',
-		                 'the first time, it opens a page to link that computer to your account. after that, each folder you share shows up under code, one session each, until :remote off.',
-		                 'or a phone or browser from your computer: in hako there, run :remote pair and scan the code.']) say(t);
 		m.foot.append(mb('close', '', m.close));
 	},
 	async open(linkTo, pairTo, switching) {
@@ -2658,7 +2781,7 @@ window.hakoAccount = {
 				say('your code sessions are sealed with your account key, which this browser does not hold. to get it: on a device that has it, open add a device and scan its code (on a computer, :remote pair in hako), or use a passkey if you made one.');
 				btn('use a passkey', async () => { try { await passkeyLogin(); signedIn(); } catch (e) { fail(e); } }, m.body);
 			} else if (!list.length) say('none open. in a terminal, run :remote on in hako to share that folder here.');
-			for (const c of list) m.body.appendChild(optionRow(c.name, c.host + (c.dir && !narrow() ? ' \u00b7 ' + c.dir : ''), '', () => {
+			for (const c of list) m.body.appendChild(optionRow(c.name, c.host, '', () => {
 				m.close(); if (c.id !== REMOTE_ID) showSession(c.id);
 			}, c.id === REMOTE_ID));
 			m.body.appendChild(optionRow('+ add a device', '', '', () => { m.close(); this.addDevice(); }));
@@ -2858,7 +2981,7 @@ function bootLocal() {
 	const worker = new Worker('hako-worker.js', { type: 'module' });
 	const ring = [];                       /* events, so a late listener sees them */
 	let listeners = [];
-	let booted = false;
+	let booted = false, stops = false;
 
 	const emit = (obj) => {
 		ring.push(obj);
@@ -2936,6 +3059,7 @@ function bootLocal() {
 		const m = ev.data || {};
 		if (m.type === 'ready') {
 			booted = true;
+			stops = !!m.stops;
 			if (m.dir) workDir = m.dir;
 			worker.postMessage({ type: 'state' });
 			restoreFolder();
@@ -2961,10 +3085,10 @@ function bootLocal() {
 		if (m.type === 'out') {
 			let obj;
 			try { obj = JSON.parse(m.line); } catch (e) { return; }
-			if (collecting) {
-				if (obj.type === 'message' && obj.role === 'system') { collecting.lines.push(obj.text || ''); return; }
-				if (obj.type === 'done') { collecting.finish(); return; }
-				return;                       /* a collected command speaks to us, not the transcript */
+			if (m.n) {                       /* a collected command speaks to us, not the transcript */
+				const c = collects.get(m.n);
+				if (c && obj.type === 'message' && obj.role === 'system') c.lines.push(obj.text || '');
+				return;
 			}
 			emit(obj);
 			if (obj.type === 'done' && askAfterTurn) {
@@ -2975,11 +3099,12 @@ function bootLocal() {
 			return;
 		}
 		if (m.type === 'log') console.debug('[hako]', m.line);
+		if (m.n && (m.type === 'done' || m.type === 'error')) { const c = collects.get(m.n); if (c) c.finish(); return; }
 		if (m.type === 'error') emit({ type: 'error', text: m.error });
 	};
 	worker.postMessage({ type: 'boot', wasmUrl: 'hako.wasm' });
 
-	const run = (lines) => worker.postMessage({ type: 'run', lines });
+	const run = (lines, n) => worker.postMessage({ type: 'run', lines, n });
 
 	/* Some routes need data only the agent has (its provider table, its model
 	   catalog). Rather than copy that into JS — where it would drift the moment
@@ -3015,14 +3140,13 @@ function bootLocal() {
 		opened();
 	});
 
-	let collecting = null;
+	/* Each by a number the worker says again with what comes of it: two are asked at once, and
+	   a turn may be at work before them, whose words are the chat's (12-30) */
+	const collects = new Map(); let collectSeq = 0;
 	const runCollect = (cmd) => new Promise((resolve) => {
-		const lines = [];
-		collecting = { lines, resolve };
-		const done = () => { collecting = null; resolve(lines); };
-		const timer = setTimeout(done, 5000);
-		collecting.finish = () => { clearTimeout(timer); done(); };
-		run([JSON.stringify({ type: 'slash', cmd })]);
+		const n = ++collectSeq, lines = [];
+		collects.set(n, { lines, finish: () => { collects.delete(n); resolve(lines); } });
+		run([JSON.stringify({ type: 'slash', cmd })], n);
 	});
 
 	/* The UI's HTTP calls, answered in-page. Same routes, same shapes. */
@@ -3042,7 +3166,7 @@ function bootLocal() {
 			caps: ['prompt', 'slash', 'input', 'events', 'models', 'providers', 'sessions',
 			       'history', 'rename', 'delete', 'mark', 'dirs', 'files', 'open', 'mkdir',
 			       'upload', 'save', 'image', 'wasm', 'allchats']
-			      .concat(window.showDirectoryPicker ? ['pickfolder'] : []),
+			      .concat(stops ? ['stop'] : [], window.showDirectoryPicker ? ['pickfolder'] : []),
 		}),
 		'/api/sessions': async (query) => {
 			if (query.get('all')) {                  /* every folder's chats, for "view all" */
@@ -3069,10 +3193,9 @@ function bootLocal() {
 			const providers = [];
 			for (const l of lines) {
 				const m = l.match(/^\s*([◎*\s]*)\s*([a-z][a-z0-9-]+)\s{2,}(.+)$/);
-				if (m) providers.push({
-					name: m[2], desc: m[3].trim(), kind: 'key',
-					saved: m[1].includes('*'), active: m[1].includes('◎'),
-				});
+				if (!m) continue;
+				const [desc, mark] = m[3].trim().split(' \u00b7 ');      /* "GPT models, billed by OpenAI · key saved" */
+				providers.push({ name: m[2], desc, kind: 'key', saved: !!mark || m[1].includes('*'), active: m[1].includes('◎') });
 			}
 			return { active: config.provider, providers };
 		},
@@ -3113,8 +3236,10 @@ function bootLocal() {
 				   headers at all. The key-paste variants have no such problem. */
 				const OAUTH_BLOCKED = {
 					anthropic: 'anthropic-api',
-					chatgpt: 'openai',
-					codex: 'openai',
+					claude: 'anthropic-api',
+					openai: 'openai-api',
+					chatgpt: 'openai-api',
+					codex: 'openai-api',
 					openrouter: 'openrouter-api',
 					copilot: null,
 					'github-models': null,
@@ -3166,7 +3291,8 @@ function bootLocal() {
 					/* Config first, then the provider switch, then whatever the user
 					   was originally trying to do — in one run, so the key is in
 					   place before the turn that needs it. */
-					worker.postMessage({ type: 'config', patch: { ai_provider: provider, ai_api_key: body } });
+					/* the rc keeps the plain name for a key, hako tells it from a sign-in by itself */
+					worker.postMessage({ type: 'config', patch: { ai_provider: provider.replace(/-api$/, ''), ai_api_key: body } });
 					emit({ type: 'message', role: 'system', text: 'key saved for ' + provider + ', on this device only' });
 					const lines = [JSON.stringify({ type: 'slash', cmd: ':provider ' + provider })];
 					if (pendingPrompt) { lines.push(JSON.stringify({ type: 'prompt', text: pendingPrompt })); pendingPrompt = null; }
@@ -3179,6 +3305,7 @@ function bootLocal() {
 			}
 			return json({ ok: true });
 		}
+		if (path === '/api/stop') { worker.postMessage({ type: 'stop' }); return json({ ok: true }); }
 		if (path === '/api/events') return sse();
 		if (path === '/api/session/delete') {
 			await ask('session-delete', { session: body });
@@ -3223,6 +3350,7 @@ function bootLocal() {
 		}
 		if (path === '/api/file') {
 			const r = await ask('file-read', { path: query.get('path') || '' });
+			if (r && r.bytes && query.get('save')) return new Response(r.bytes, { headers: { 'Content-Type': 'application/octet-stream' } });
 			if (!r || r.text === null || r.text === undefined) return new Response('', { status: 404 });
 			return new Response(r.text, { headers: { 'Content-Type': 'text/plain' } });
 		}
@@ -3279,6 +3407,7 @@ function bootLocal() {
 	const KEY_URL = {
 		gemini: 'https://aistudio.google.com/apikey',
 		openai: 'https://platform.openai.com/api-keys',
+		'openai-api': 'https://platform.openai.com/api-keys',
 		'anthropic-api': 'https://console.anthropic.com/settings/keys',
 		anthropic: 'https://console.anthropic.com/settings/keys',
 		groq: 'https://console.groq.com/keys',
@@ -3287,6 +3416,7 @@ function bootLocal() {
 		cerebras: 'https://cloud.cerebras.ai',
 		openrouter: 'https://openrouter.ai/keys',
 		nous: 'https://portal.nousresearch.com',
+		'nous-api': 'https://portal.nousresearch.com',
 		xai: 'https://console.x.ai',
 		together: 'https://api.together.ai/settings/api-keys',
 		fireworks: 'https://fireworks.ai/api-keys',
@@ -3358,7 +3488,7 @@ const keptChats = new Map();          /* REMOTE_ID|session -> DocumentFragment, 
 let showingKept = false, histAhead = null;
 const meta = $('meta'), dot = $('dot'), form = $('form');
 const input = $('input'), send = $('send'), sessionsEl = $('sessions');
-const filesEl = $('files');
+
 const tray = $('tray');
 
 /* ---------- settings: on this device only, never sent anywhere ---------- */
@@ -3449,6 +3579,7 @@ function paintTheme(name, slots) {
 	const lum = c ? [0, 2, 4].reduce((a, i, k) => a + parseInt(c[1].slice(i, i + 2), 16) * [.299, .587, .114][k], 0) : 255;
 	const de = document.documentElement;
 	if (de.setAttribute) de.setAttribute('data-tone', lum < 128 ? 'dark' : 'light');
+	de.toggleAttribute?.('data-plain', t.gold === t.bone || /^(mithraeum|washi|terminal)$/.test(name || 'mithraeum'));
 	themeShown = name || 'mithraeum';
 }
 /* ---------- backgrounds: kept in this browser, drawn from the theme's own inks ---------- */
@@ -3618,6 +3749,7 @@ function takeState(j) {
 	if ('voice_rate' in j) state.voice_rate = +j.voice_rate || 0;
 	if ('mode' in j) state.mode = j.mode || '';
 	if ('yolo' in j) state.yolo = +j.yolo || 0;
+	if ('trusted' in j) state.trusted = !!j.trusted;     /* may hako open files in this folder; an older one does not say */
 	if ('watching' in j) state.watching = +j.watching || 0;
 	if ('theme' in j || 'theme_slots' in j) { const [n, sl] = effectiveTheme(); paintTheme(n, sl); }
 	renderChrome();
@@ -3806,7 +3938,8 @@ const talk = (el) => [...el.children].some((c) => CONVERSATION.test(c.className)
 /* Markdown for the model's replies, built as DOM nodes only: nothing the model writes is
    ever parsed as HTML. Links are http(s) only. Blocks: fences, headings, lists (task boxes,
    one level of nesting), quotes, rules, tables, paragraphs with their line breaks kept. */
-const MD_INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^*\s][^*\n]*?)\*|(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])|!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g;
+const MD_INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^*\s][^*\n]*?)\*|(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])|!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)|\[([^\]\n]+)\]\(<?((?:file:\/\/)?[^()\s:<>]+\.[A-Za-z0-9]{1,8}(?::\d+|#L\d+)?)>?\)/g;
+const refable = (e) => { e.classList.add('fref'); e.tabIndex = 0; e.setAttribute('role', 'link'); };
 function mdInline(parent, text) {
 	text = text.replace(/\[(!\[[^\]\n]*\]\([^()\n]*\))\]\([^()\n]*\)/g, '$1');      /* a picture that is a link: the picture */
 	let at = 0, m;
@@ -3816,7 +3949,8 @@ function mdInline(parent, text) {
 		let start = m.index;
 		if (m[6] !== undefined) start += m[6].length;          /* the char before _x_ stays text */
 		if (start > at) parent.appendChild(document.createTextNode(text.slice(at, start)));
-		if (m[1] !== undefined) el('code', m[1], true);
+		if (m[1] !== undefined) { const c = el('code', m[1], true); if (fileRef(m[1])) refable(c); }
+		else if (m[14] !== undefined) { const a = el('span', m[13]); if (fileRef(m[14])) { a.dataset.file = m[14]; refable(a); } }
 		else if (m[2] !== undefined || m[3] !== undefined) el('strong', m[2] !== undefined ? m[2] : m[3]);
 		else if (m[4] !== undefined) el('del', m[4]);
 		else if (m[5] !== undefined) el('em', m[5]);
@@ -3841,16 +3975,16 @@ const mediaGot = new Map();                       /* path -> the bytes on their 
 const mediaKind = (type, name) => /^audio/.test(type) || (!type && /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac)([?#]|$)/i.test(name)) ? 'audio'
 	: /^video/.test(type) || (!type && /\.(mp4|webm|mov|m4v)([?#]|$)/i.test(name)) ? 'video' : 'img';
 function mediaDraw(box, name, url, type, blob) {
-	const kind = mediaKind(type, url), el = document.createElement(kind);
+	const kind = mediaKind(type, url), sound = kind === 'audio' ? playerView(name, url, () => saveMedia(name, url, blob)) : null, el = sound ? sound.audio : document.createElement(kind);
 	if (kind === 'img') { el.alt = name; el.referrerPolicy = 'no-referrer'; box.tabIndex = 0; box.setAttribute('role', 'button'); box.setAttribute('aria-label', name + ', enlarge');
 		box.onclick = () => viewMedia(name, url, blob); box.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); box.onclick(); } }; }
-	else { el.controls = true; el.preload = 'metadata'; el.setAttribute('aria-label', name); if (kind === 'video') el.playsInline = true; }
+	else if (!sound) { el.controls = true; el.preload = 'metadata'; el.setAttribute('aria-label', name); el.playsInline = true; }
 	const stick = atBottom();
 	el.addEventListener(kind === 'img' ? 'load' : 'loadedmetadata', () => { if (stick) log.scrollTop = log.scrollHeight; }, { once: true });
 	el.onerror = () => { box.onclick = box.onkeydown = null; for (const a of ['tabindex', 'role', 'aria-label']) box.removeAttribute(a); box.className = 'media note'; box.textContent = '\u25a3 ' + name + ' did not load'; };
-	box.className = 'media ' + kind; box.textContent = ''; box.appendChild(el);
-	if (kind !== 'img') box.appendChild(mb('save ' + name, 'mini', () => saveMedia(name, url, blob)));
-	el.src = url;
+	box.className = 'media ' + kind; box.textContent = ''; box.appendChild(sound || el);
+	if (kind === 'video') box.appendChild(mb('save ' + name, 'mini', () => saveMedia(name, url, blob)));
+	if (!sound) el.src = url;
 }
 const mediaSeen = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((es) => {
 	for (const e of es) if (e.isIntersecting) { mediaSeen.unobserve(e.target); e.target.hakoLoad(); }
@@ -3890,14 +4024,17 @@ function mediaEl(alt, raw) {
 let turnAt = 0, turnWrote = new Set(), turnShown = new Set();
 const MEDIA_EXT = '\\.(?:png|jpe?g|gif|webp|avif|svg|mp3|wav|m4a|ogg|flac|mp4|webm|mov)';
 const NAMED = new RegExp('`([^`\\n]+' + MEDIA_EXT + ')`|(?:^|[\\s"\'(\\[*])((?:\\.{0,2}/)?[\\w@+-][\\w@.+-]*(?:/[\\w@.+-]+)*' + MEDIA_EXT + ')(?=$|[\\s"\'),.:;!?\\]*])', 'gim');
+const namesOf = (exts) => new RegExp('`([^`\\n]+\\.(?:' + exts + '))`|(?:^|[\\s"\'(\\[*])((?:\\.{0,2}/)?[\\w@+-][\\w@.+-]*(?:/[\\w@.+-]+)*\\.(?:' + exts + '))(?=$|[\\s"\'),.:;!?\\]*])', 'gim');
+let filed = null;
 function namedMedia(el, text, at) {
 	const wasm = isWasmNow(), since = turnAt, wrote = turnWrote, shown = turnShown;
 	if (wasm ? !wrote.size : !since || !at || !caps.has('media')) return;
-	const own = (x) => x.trim().replace(/^\.\//, '');
+	filed = filed || namesOf(Object.entries(KINDS).filter(([k]) => !/^(img|audio|video)$/.test(k)).map(([, l]) => l.replace(/ /g, '|')).join('|'));
+	const own = (x) => x.trim().replace(/^\.\//, ''), plain = text.replace(/https?:\/\/\S+/g, ' ');
 	const drawn = new Set([...text.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((m) => own(m[1])));
-	const names = [...new Set([...text.replace(/https?:\/\/\S+/g, ' ').matchAll(NAMED)].map((m) => own(m[1] || m[2])))]
-		.filter((n) => !drawn.has(n) && (!wasm || wrote.has(n))).slice(0, 4);
-	if (!names.length) return;
+	const pick = (re) => [...new Set([...plain.matchAll(re)].map((m) => own(m[1] || m[2])))].filter((n) => !drawn.has(n) && (!wasm || wrote.has(n)));
+	const names = pick(NAMED).slice(0, 4), files = pick(filed).slice(0, 24);
+	if (!names.length && !files.length) return;
 	el.hakoLoad = async () => {
 		for (const n of names) {
 			if (shown.has(n)) continue;
@@ -3908,6 +4045,7 @@ function namedMedia(el, text, at) {
 			el.insertBefore(box, el.querySelector(':scope > .sayrow'));
 			mediaDraw(box, n.split('/').pop(), URL.createObjectURL(b), b.type, b);
 		}
+		if (files.length) await fileCards(el, files, (n, f) => wasm || (f.mtime >= since - 1 && f.mtime <= at + 2), shown);
 	};
 	if (mediaSeen) mediaSeen.observe(el); else el.hakoLoad();
 }
@@ -3938,6 +4076,408 @@ function viewMedia(name, url, blob) {
 	stage.appendChild(img); v.append(bar, stage); document.body.appendChild(v);
 	document.addEventListener('keydown', key, true); shut.focus({ preventScroll: true });
 }
+/* ---------- a file, open ----------
+   A file opens as what it is, at once: code as code, a table as a table, a sound with a play
+   button, a page as a page with its source one tap away (12-29, the user: "like artifacts").
+   Nothing is asked first, the folder was allowed already. Over the page on a phone, beside
+   the chat where the menu stands beside it too. */
+const KINDS = {
+	img: 'png jpg jpeg gif webp avif svg', audio: 'mp3 wav m4a aac ogg oga opus flac', video: 'mp4 webm mov m4v',
+	pdf: 'pdf', table: 'csv tsv', md: 'md markdown', html: 'html htm', text: 'txt log srt vtt',
+	code: 'js mjs cjs jsx ts tsx json jsonc css scss less py rb php pl lua r jl sh bash zsh fish ps1 bat c h cc cpp cxx hpp m mm java kt kts swift go rs zig cs dart scala hs ml ex exs erl clj lisp el vim sql toml yaml yml ini conf cfg xml plist tex bib diff patch cmake mk gradle proto graphql nix tf vue svelte asm s ipynb lock',
+	file: 'docx doc xlsx xls pptx ppt odt ods odp rtf epub pages numbers key zip tar gz tgz 7z rar dmg pkg ics vcf ttf otf woff woff2 stl obj glb blend psd ai sketch sqlite db parquet',
+};
+const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => l.split(' ').map((x) => [x, k])));
+const baseOf = (p) => p.split(/[\\/]/).pop();
+const extOf = (n) => (/\.([a-z0-9]+)$/i.exec(baseOf(n)) || ['', ''])[1].toLowerCase();
+const kindOfFile = (n) => KIND.get(extOf(n)) || (/^(makefile|dockerfile|\.[\w.-]+)$/i.test(baseOf(n)) ? 'code' : '');
+const KIND_SAY = { img: 'picture', audio: 'sound', video: 'video', pdf: 'PDF', table: 'table', md: 'page', html: 'web page', text: 'text' };
+const LANG_SAY = { js: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', py: 'Python', rb: 'Ruby', rs: 'Rust', go: 'Go', c: 'C', h: 'C header', cc: 'C++', cpp: 'C++', hpp: 'C++ header', cs: 'C#', java: 'Java', kt: 'Kotlin', swift: 'Swift', sh: 'shell script', bash: 'shell script', zsh: 'shell script', yml: 'YAML', lua: 'Lua', zig: 'Zig' };
+const kindSay = (n) => KIND_SAY[kindOfFile(n)] || LANG_SAY[extOf(n)] || extOf(n).toUpperCase() || 'file';
+const fileSay = (n, bytes) => kindSay(n) + (bytes > 0 ? ', ' + fmtSize(bytes) : '');
+
+/* Code in color, by a small reader of our own: what a line comments out, what is quoted, numbers,
+   the words a language keeps for itself, what is called. It reads tokens, it does not parse. */
+const INK = (() => {
+	const Z = '$(?![\\s\\S])', C = '//.*|/\\*[\\s\\S]*?(?:\\*/|' + Z + ')', H = '#.*', HW = '(?:^|\\s)#.*', D = '"(?:[^"\\\\\\n]|\\\\[\\s\\S])*"?', S = "'(?:[^'\\\\\\n]|\\\\[\\s\\S])*'?", B = '`(?:[^`\\\\]|\\\\[\\s\\S])*`?';
+	const T = '"""[\\s\\S]*?(?:"""|' + Z + ')|\'\'\'[\\s\\S]*?(?:\'\'\'|' + Z + ')', w = (s) => new Set(s.split(' '));
+	const c = 'if else for while do switch case default break continue return goto sizeof typedef struct union enum static const volatile extern inline register void int char short long float double signed unsigned bool true false NULL';
+	const oo = ' class new this super public private protected abstract final interface extends implements import package throw throws try catch finally null instanceof';
+	return [
+		['c h m mm', C, D + '|' + S, w(c + ' size_t ssize_t uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t self nil id'), '^[ \\t]*#[ \\t]*\\w+'],
+		['cc cpp cxx hpp', C, D + '|' + S, w(c + ' class new delete this public private protected virtual override final template typename namespace using auto nullptr try catch throw constexpr noexcept operator friend explicit mutable size_t'), '^[ \\t]*#[ \\t]*\\w+'],
+		['js mjs cjs jsx ts tsx', C, D + '|' + S + '|' + B, w('if else for while do switch case default break continue return const let var function class extends new this super import export from as async await yield try catch finally throw typeof instanceof in of delete void null undefined true false static get set interface type enum implements private public protected readonly declare')],
+		['py', H, T + '|' + D + '|' + S, w('if elif else for while break continue return def class import from as with try except finally raise pass lambda yield async await global nonlocal assert del in is not and or None True False self match case'), '@[\\w.]+'],
+		['sh bash zsh fish mk makefile dockerfile cmake', HW, D + '|' + S, w('if then else elif fi for while until do done case esac in function return exit local export set unset shift break continue echo cd source test FROM RUN COPY CMD ENTRYPOINT ENV WORKDIR EXPOSE ARG USER'), '\\$(?:\\w+|\\{[^}\\n]*\\}|[#?@*!$-])'],
+		['rb ex exs jl', H, D + '|' + S, w('if elsif else unless end for while until do begin rescue ensure return def class module require include extend attr_accessor attr_reader yield self nil true false and or not in then case when lambda proc defmodule defp fn function struct mutable using import'), '[@:][a-z_]\\w*'],
+		['go', C, D + '|' + S + '|' + B, w('if else for range switch case default break continue return func type struct interface map chan go defer select package import var const nil true false string int int64 float64 byte rune bool error fallthrough')],
+		['rs', C, 'b?' + D + "|b?'(?:[^'\\\\\\n]|\\\\[^\\n]+?)'", w('if else for while loop match break continue return fn let mut pub mod use crate self Self super impl trait struct enum type const static ref move async await dyn where as in unsafe extern true false Some None Ok Err'), "#!?\\[[^\\]\\n]*\\]|\\b\\w+!|'[a-z_]\\w*\\b"],
+		['zig', '//.*', D + '|' + S, w('if else for while switch break continue return fn const var pub struct enum union error try catch defer errdefer orelse comptime inline extern export test null undefined true false void usize bool')],
+		['swift', C, T + '|' + D, w('if else for while repeat switch case default break continue return func class struct enum protocol extension let var import init deinit self Self super guard defer do try catch throw throws async await in is as nil true false static private public internal fileprivate final override lazy weak some any where'), '[@#]\\w+'],
+		['java kt kts cs dart scala gradle php', C + '|(?:^|\\s)#(?![\\[{]).*', T + '|' + D + '|' + S, w(c + oo + ' var val fun when object data sealed override internal lateinit companion is as in using namespace async await string def trait given match echo foreach function use elseif require include'), '[@$]\\w+'],
+		['json jsonc ipynb lock', C, '"(?:[^"\\\\\\n]|\\\\.)*"(?!\\s*:)', w('true false null'), '"(?:[^"\\\\\\n]|\\\\.)*"(?=\\s*:)'],
+		['css scss less', C, D + '|' + S, new Set(), '@[\\w-]+|--[\\w-]+|[a-z-]+(?=\\s*:[^{}]*[;}])', '#[0-9a-fA-F]{3,8}\\b'],
+		['yaml yml toml ini conf cfg nix tf', HW + '|^[ \\t]*;.*', T + '|' + D + '|' + S, w('true false null yes no on off'), '^[ \\t-]*[\\w."-]+(?=\\s*[:=])|^\\s*\\[.*\\]'],
+		['sql', '--.*|/\\*[\\s\\S]*?(?:\\*/|' + Z + ')', S + '|' + D, w('select from where and or not insert into values update set delete create table index view drop alter add join left right inner outer on as group by order having limit offset union all distinct case when then else end null primary key foreign references default is in like between exists count sum avg min max'), '', '', 1],
+		['lua hs', '--\\[\\[[\\s\\S]*?\\]\\]|--.*', D + '|' + S, w('if then else elseif end for while do repeat until break return function local nil true false and or not in module import where let case of data type instance class deriving')],
+		['lisp el clj asm s', ';.*', D, w('defun defvar defn def let lambda if cond when unless setq nil t fn')],
+		['tex bib', '%.*', '', new Set(), '\\\\[A-Za-z@]+|@\\w+'],
+		['html htm xml svg plist vue svelte', '<!--[\\s\\S]*?(?:-->|' + Z + ')', '=\\s*(?:"[^"]*"|\'[^\']*\')', new Set(), '</?[\\w:-]+|/?>|&\\w+;'],
+		['md markdown', '^>.*|<!--[\\s\\S]*?(?:-->|' + Z + ')', '`[^`\\n]+`|^```[\\s\\S]*?(?:^```|$(?![\\s\\S]))', new Set(), '^#{1,6} .*|^\\s*(?:[-*+]|\\d+\\.) |\\*\\*[^*\\n]+\\*\\*'],
+		['diff patch', '^(?:diff|index|---|\\+\\+\\+|@@).*', '^\\+.*', new Set(), '', '^-.*'],
+	];
+})();
+/* the text's colored pieces, in order: [from, to, class]. A page's scripts and styles are read as what they are */
+function inkIn(name, text) {
+	const x = extOf(name) || baseOf(name).toLowerCase();
+	if (!/^(html?|vue|svelte)$/.test(x)) return inkOf(x, text);
+	const out = [], part = (lang, a, b) => { for (const [f, t, k] of inkOf(lang, text.slice(a, b))) out.push([a + f, a + t, k]); };
+	let at = 0;
+	for (const m of text.matchAll(/(<(script|style)\b[^>]*>)([\s\S]*?)(?=<\/\2|$(?![\s\S]))/gi)) {
+		const a = m.index + m[1].length, b = a + m[3].length;
+		part('xml', at, a); part(m[2].toLowerCase() === 'style' ? 'css' : 'js', a, b); at = b;
+	}
+	part('xml', at, text.length);
+	return out;
+}
+function inkOf(x, text) {
+	const L = INK.find((l) => l[0].split(' ').includes(x));
+	if (!L || /[^\n]{6000}/.test(text)) return [];
+	const [, comment, quoted, words, own, num, anyCase] = L, none = '(?!)', markup = !words.size;
+	const re = new RegExp('(' + (comment || none) + ')|(' + (quoted || none) + ')|(' + (own || none) + ')|(' + (num ? num + '|' : '') + (markup ? none : '\\b(?:0[xXbB][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\w*') + ')|' + (markup ? none + '()' : '([A-Za-z_$][\\w$]*)(?=(\\s?\\()?)'), 'gm');
+	const out = [];
+	for (let m; (m = re.exec(text));) {
+		if (!m[0]) { re.lastIndex++; continue; }
+		const k = m[1] !== undefined ? 'c' : m[2] !== undefined ? 's' : m[3] !== undefined ? 'k' : m[4] !== undefined ? 'n'
+			: words.has(anyCase ? m[5].toLowerCase() : m[5]) ? 'k' : m[6] ? 'f' : '';
+		if (k) out.push([m.index, m.index + m[0].length, k]);
+	}
+	return out;
+}
+/* a block of code in a reply, in the language its fence names */
+const FENCED = { javascript: 'js', node: 'js', typescript: 'ts', python: 'py', python3: 'py', shell: 'sh', console: 'sh', ruby: 'rb', rust: 'rs', golang: 'go', 'c++': 'cpp', 'c#': 'cs', 'objective-c': 'm', kotlin: 'kt', haskell: 'hs', markdown: 'md', make: 'mk', docker: 'dockerfile', elixir: 'ex', julia: 'jl', perl: 'rb' };
+function inkBlock(code, lang) {
+	const t = code.textContent, l = lang.toLowerCase(), ink = t.length > 60000 ? [] : inkIn('x.' + (FENCED[l] || l), t), out = [];
+	if (!ink.length) return;
+	let pos = 0;
+	for (const [a, b, k] of ink) { if (a > pos) out.push(t.slice(pos, a)); out.push(Object.assign(document.createElement('i'), { className: k, textContent: t.slice(a, b) })); pos = b; }
+	code.classList.add('ink'); code.replaceChildren(...out, t.slice(pos));
+}
+/* Code with its lines numbered. A long file is there whole as text at once, so a search finds
+   its end, and is colored where it is looked at. */
+const CODE_PIECE = 300;
+function codeView(name, text, line) {
+	text = text.replace(/\r\n?/g, '\n');
+	const box = document.createElement('div'), lines = text.split('\n'), at = [0];
+	if (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+	for (const l of lines) at.push(at[at.length - 1] + l.length + 1);
+	box.className = 'codev';
+	box.style.setProperty('--nw', String(lines.length).length + 'ch');
+	const ink = inkIn(name, text);
+	const draw = (p) => {
+		if (p.dataset.drawn) return;
+		p.dataset.drawn = '1'; p.textContent = '';
+		const from = +p.dataset.from, to = Math.min(lines.length, from + CODE_PIECE);
+		let lo = 0, hi = ink.length;                       /* the first colored piece that reaches into these lines */
+		while (lo < hi) { const mid = (lo + hi) >> 1; if (ink[mid][1] <= at[from]) lo = mid + 1; else hi = mid; }
+		for (let i = from; i < to; i++) {
+			const row = document.createElement('div'), t = document.createElement('span'), end = at[i] + lines[i].length;
+			row.className = 'cl' + (i + 1 === line ? ' here' : '');
+			let pos = at[i];
+			for (; lo < ink.length && ink[lo][0] < end; lo++) {
+				const [a, b, k] = ink[lo], s = Math.max(a, pos), e = Math.min(b, end);
+				if (s > pos) t.append(text.slice(pos, s));
+				if (e > s) t.append(Object.assign(document.createElement('i'), { className: k, textContent: text.slice(s, e) }));
+				pos = Math.max(pos, e);
+				if (b > end) break;                              /* it goes on in the next line */
+			}
+			if (pos < end) t.append(text.slice(pos, end));
+			if (!t.firstChild) t.append('\n');
+			row.append(t); p.append(row);
+		}
+	};
+	const eye = lines.length > 3 * CODE_PIECE && typeof IntersectionObserver !== 'undefined'
+		? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); draw(e.target); } }, { rootMargin: '1200px' }) : null;
+	for (let i = 0; i < lines.length; i += CODE_PIECE) {
+		const p = document.createElement('div');
+		p.className = 'cp'; p.dataset.from = i; p.style.counterReset = 'l ' + i;
+		p.textContent = lines.slice(i, i + CODE_PIECE).join('\n');
+		box.append(p);
+		if (!eye || i === 0 || (line > i && line <= i + CODE_PIECE)) draw(p); else eye.observe(p);
+	}
+	return box;
+}
+/* a table kept as text: quotes, and commas, semicolons or tabs between */
+function csvRows(text, name) {
+	const head = text.slice(0, 4000).split('\n')[0].replace(/"[^"]*"/g, ''), n = (c) => head.split(c).length;
+	const sep = /\.tsv$/i.test(name) ? '\t' : [',', ';', '\t'].sort((a, b) => n(b) - n(a))[0], rows = [];
+	let row = [], cell = '', q = false;
+	const put = () => { row.push(cell); cell = ''; }, end = () => { put(); if (row.length > 1 || row[0]) rows.push(row); row = []; };
+	for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
+		const c = text[i];
+		if (q) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += c; i++; } else q = false; }
+		else if (c === '"' && !cell) q = true;
+		else if (c === sep) put();
+		else if (c === '\n') end();
+		else if (c !== '\r') cell += c;
+	}
+	if (cell || row.length) end();
+	return rows;
+}
+function tableView(name, text) {
+	const rows = csvRows(text, name), box = document.createElement('div'), t = document.createElement('table'), head = document.createElement('thead'), body = document.createElement('tbody');
+	box.className = 'tablev';
+	if (!rows.length) return null;
+	const cols = Math.max(...rows.slice(0, 200).map((r) => r.length)), isNum = (x) => /^[\s$\u20ac\u00a3+-]*\d[\d.,\u00a0 ]*%?$/.test(x);
+	const right = Array.from({ length: cols }, (x, k) => { const v = rows.slice(1, 60).map((r) => r[k]).filter(Boolean); return v.length > 0 && v.every(isNum); });
+	const line = (r, tag) => { const tr = document.createElement('tr'); for (let k = 0; k < cols; k++) tr.append(Object.assign(document.createElement(tag), { textContent: r[k] || '', className: right[k] ? 'num' : '' })); return tr; };
+	head.append(line(rows[0], 'th'));
+	let at = 1;
+	const more = document.createElement('button');
+	const next = () => { const f = document.createDocumentFragment(); for (const to = Math.min(rows.length, at + 400); at < to; at++) f.append(line(rows[at], 'td')); body.append(f); more.hidden = at >= rows.length; more.textContent = rows.length - at + ' more rows'; };
+	more.type = 'button'; more.className = 'morerow'; more.onclick = next;
+	next();
+	t.append(head, body); box.append(t, more);
+	box.dataset.say = (rows.length - 1) + (rows.length === 2 ? ' row' : ' rows');
+	return box;
+}
+/* A sound: a button to play it, where it is, how long it is. One plays at a time. */
+let playing = null;
+const clock = (s) => !isFinite(s) ? '' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function playerView(name, url, onSave, big) {
+	const p = document.createElement('span'), a = document.createElement('audio'), b = document.createElement('button'), w = document.createElement('span'), r = document.createElement('input'), t = document.createElement('span');
+	p.className = 'player' + (big ? ' big' : '');
+	a.preload = 'metadata';
+	b.type = 'button'; b.className = 'play';
+	r.type = 'range'; r.min = 0; r.max = 1000; r.value = 0; r.className = 'seek'; r.setAttribute('aria-label', 'where in ' + name);
+	t.className = 'time'; w.className = 'pw';
+	const show = () => {
+		const on = !a.paused && !a.ended, d = isFinite(a.duration) ? a.duration : 0;
+		b.innerHTML = on ? ICO.pause : ICO.play; b.setAttribute('aria-label', (on ? 'pause ' : 'play ') + name);
+		if (d && document.activeElement !== r) r.value = Math.round(a.currentTime / d * 1000);
+		r.style.setProperty('--p', r.value / 10 + '%');
+		t.textContent = d ? (a.currentTime > 0 ? clock(a.currentTime) + ' of ' : '') + clock(d) : '';
+	};
+	b.onclick = () => { if (!a.paused) return a.pause(); if (playing && playing !== a) playing.pause(); playing = a; voice.stop(); a.play().catch(() => flashStatus('this browser does not play ' + name)); };
+	r.oninput = () => { if (isFinite(a.duration)) a.currentTime = r.value / 1000 * a.duration; r.style.setProperty('--p', r.value / 10 + '%'); };
+	for (const e of ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'durationchange']) a.addEventListener(e, show);
+	w.append(Object.assign(document.createElement('b'), { textContent: name }), r, t);
+	p.append(a, b, w);
+	if (onSave) p.append(iconBtn('save', 'save ' + name, onSave));
+	a.src = url; show();
+	p.audio = a;
+	return p;
+}
+const iconBtn = (ico, say, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ibx'; b.title = say; b.setAttribute('aria-label', say); b.innerHTML = ICO[ico]; b.addEventListener('click', fn); return b; };
+/* A web page someone's model wrote, at work: its scripts run in a frame that is its own small
+   world. It cannot read this page or its keys, nothing from the network loads and nothing goes
+   out (frame.html's own policy, and this page's frame-src), so what it was given stays in it.
+   A hako without /frame.html shows the page still, its scripts asleep. */
+const FRAME_QUIET = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri \'none\'; form-action \'none\'">';
+function frameView(name, html) {
+	const f = document.createElement('iframe');
+	f.className = 'framev'; f.title = name; f.referrerPolicy = 'no-referrer';
+	if (HAKO_WASM_MODE || caps.has('frame')) {
+		f.setAttribute('sandbox', 'allow-scripts');
+		let given = false;                       /* its words once, then only the escape key pressed inside it */
+		const hear = (e) => {
+			if (given && !f.isConnected) return window.removeEventListener('message', hear);
+			if (e.source !== f.contentWindow) return;
+			if (e.data === 'hako-frame' && !given) { given = true; f.contentWindow.postMessage(html, '*'); }
+			else if (e.data === 'hako-escape' && given) closeArt();
+		};
+		window.addEventListener('message', hear);
+		f.src = 'frame.html';
+	} else { f.setAttribute('sandbox', ''); f.srcdoc = FRAME_QUIET + html; }
+	return f;
+}
+const MIMES = { pdf: 'application/pdf', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/ogg', oga: 'audio/ogg', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+/* a file's insides, fresh: { text } or { blob }, { none } when there is no such file */
+async function fileIn(full, kind) {
+	const get = (u) => fetch(u).then((r) => (r.ok ? r : null), () => null), media = '/api/media?path=' + encodeURIComponent(full);
+	const words = async () => { const r = await get(wordsAt(full)); return !r ? null : /^(image|audio|video)\//.test(r.headers.get('Content-Type') || '') ? { blob: await r.blob() } : { text: await r.text() }; };
+	const bytes = async () => { const r = await get(wordsAt(full) + '&save=1'); return r && { blob: new Blob([await r.arrayBuffer()], { type: MIMES[extOf(full)] || 'application/octet-stream' }) }; };
+	if (kind === 'img' || kind === 'audio' || kind === 'video') {
+		const r = await get(media);
+		if (r) return { blob: await r.blob() };
+		return kind === 'img' ? (await words()) || {} : (await bytes()) || {};
+	}
+	if (kind === 'pdf') return (await bytes()) || {};
+	return (kind !== 'file' && (await words())) || {};
+}
+let art = null;                                   /* the file that is open, one at a time */
+/* room for the menu, the chat and the file: under 1360 the menu makes way while one is open */
+const tight = () => !!art && wide() && !mq('(min-width: 1360px)');
+function fitSide() { closeNav(); document.body.classList.toggle('side-off', !!settings.side_off || (!!art && !mq('(min-width: 1360px)'))); }
+function closeArt() {
+	if (!art) return false;
+	const a = art; art = null;
+	a.el.remove(); if (a.url) URL.revokeObjectURL(a.url); if (playing && !playing.isConnected) { playing.pause(); playing = null; }
+	document.removeEventListener('keydown', a.key);
+	document.body.classList.remove('art'); fitSide();
+	if (a.back && a.back.isConnected) a.back.focus({ preventScroll: true });
+	return true;
+}
+async function openFile(full, f, line) {
+	const was = art, name = f.name || baseOf(full), kind = kindOfFile(name);
+	const el = document.createElement('section'), bar = document.createElement('div'), nm = document.createElement('span'), sub = document.createElement('i'), body = document.createElement('div'), foot = document.createElement('div');
+	const me = { full, f, el, view: was && was.full === full ? was.view : '', back: was ? was.back : document.activeElement, url: '' };
+	if (was) { was.back = null; if (was.url) URL.revokeObjectURL(was.url); document.removeEventListener('keydown', was.key); }
+	el.className = 'artv'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', name);
+	bar.className = 'abar'; nm.className = 'nm'; body.className = 'abody'; foot.className = 'afoot';
+	sub.textContent = fileSay(name, f.bytes);
+	nm.append(Object.assign(document.createElement('b'), { textContent: name }), sub);
+	const shut = iconBtn('shut', 'close ' + name, closeArt), got = {};
+	const copy = copyButton('ibx', 'copy it all', () => got.text); copy.hidden = true;
+	bar.append(nm, copy, iconBtn('save', 'save ' + name, () => (got.blob ? handOver(got.blob, name) : saveOut(full, name))), shut);
+	const root = (state.dir || '').replace(/\/$/, '') + '/', rel = full.startsWith(root) ? full.slice(root.length) : full;
+	const seg = document.createElement('span'), grow = document.createElement('span'); seg.className = 'aseg'; grow.className = 'grow';
+	foot.append(seg, grow);
+	if (inBrowserStore()) foot.append(mb('delete', 'quiet', async () => {
+		if (!confirm('Delete ' + name + '? This cannot be undone.')) return;
+		const r = await post('/api/file/delete', full);
+		if (!r || !r.ok) return flashStatus('could not delete ' + name);
+		dirsSeen.delete(REMOTE_ID + '|' + full.replace(/\/[^/]*$/, '')); closeArt(); loadFiles();
+	}));
+	foot.append(mb('add to chat', 'quiet', () => { if (!wide()) closeArt(); attach(rel); }));
+	const note = (t) => Object.assign(document.createElement('div'), { className: 'note', textContent: t });
+	body.append(note('opening\u2026'));
+	el.append(bar, body, foot);
+	if (was) { el.classList.add('still'); was.el.replaceWith(el); } else document.body.append(el);
+	me.key = (e) => { if (e.key === 'Escape' && !document.querySelector('.viewer, .scrim, .pop')) { e.preventDefault(); closeArt(); } };
+	document.addEventListener('keydown', me.key);
+	art = me; document.body.classList.add('art'); fitSide();
+	el.tabIndex = -1; el.focus({ preventScroll: true });
+	/* opened by its name alone: its size and time come a moment later */
+	const facts = f.mtime === undefined ? factsOf(full) : null;
+	if (facts) facts.then((x) => { if (x && art === me && me.f === f) { me.f = x; if (sub.textContent === kindSay(name)) sub.textContent = fileSay(name, x.bytes); } });
+	/* every way to look at it, the one that says most first */
+	me.draw = async (keep) => {
+		const top = body.scrollTop, g = await fileIn(full, kind), nil = g.text === undefined && !g.blob, there = !nil ? f : me.f.mtime !== undefined ? me.f : await facts;
+		if (art !== me) return;
+		if (nil && there && there.bytes === 0) g.text = '';
+		delete got.text; delete got.blob; Object.assign(got, g);
+		if (me.url) { URL.revokeObjectURL(me.url); me.url = ''; }
+		const t = g.text, views = [];
+		if (g.blob) {
+			me.url = URL.createObjectURL(g.blob);
+			const as = kind === 'pdf' ? 'pdf' : kind === 'audio' || kind === 'video' ? kind : /^audio/.test(g.blob.type) ? 'audio' : /^video/.test(g.blob.type) ? 'video' : 'img';
+			views.push([as === 'img' ? 'picture' : as, () => {
+				if (as === 'audio') return playerView(name, me.url, null, true);
+				if (as === 'pdf') return pdfView(name, me.url, g.blob);
+				const x = document.createElement(as); x.className = 'whole';
+				if (as === 'video') { x.controls = true; x.playsInline = true; x.preload = 'metadata'; x.onplay = () => { if (playing && playing !== x) playing.pause(); playing = x; voice.stop(); }; }
+				else { x.alt = name; x.onclick = () => viewMedia(name, me.url, g.blob); }
+				x.onerror = () => x.replaceWith(note(name + ' does not show here. save it to open it elsewhere'));
+				x.src = me.url;
+				return x;
+			}]);
+			if (extOf(name) === 'svg') { got.text = await g.blob.text(); if (art !== me) return; views.push(['code', () => codeView(name, got.text)]); }
+		} else if (t !== undefined && !t.trim()) views.push(['', () => note('nothing in it yet')]);
+		else if (t !== undefined) {
+			const words = () => Object.assign(document.createElement('div'), { className: 'ftext', textContent: t });
+			if (kind === 'md') views.push(['page', () => { const d = document.createElement('div'); d.className = 'turn md'; d.append(md(t)); boxCode(d); return d; }], ['source', () => codeView(name, t, line)]);
+			else if (kind === 'html') views.push(['page', () => frameView(name, t)], ['code', () => codeView(name, t, line)]);
+			else if (kind === 'table') { const tv = tableView(name, t); if (tv) { views.push(['table', () => tv]); sub.textContent = 'table, ' + tv.dataset.say; } views.push(['text', words]); }
+			else if (kind === 'text') views.push(['', words]);
+			else views.push(['', () => codeView(name, t, line)]);
+		} else views.push(['', () => note(state.trusted === false ? NO_TRUST() + '.' : !there ? 'there is no ' + name + ' where the reply says, or hako may not open it'
+			: kind && kind !== 'file' ? 'could not read ' + name + ' just now' : 'no look inside this kind here. save it to open it elsewhere, or ask hako about it')]);
+		copy.hidden = got.text === undefined || !got.text;
+		const show = (k) => {
+			const v = views.find((x) => x[0] === k) || views[0];
+			me.view = v[0]; body.className = 'abody v-' + (v[0] || 'one'); body.replaceChildren(v[1]());
+			for (const b of seg.children) b.classList.toggle('on', b.textContent === v[0]);
+		};
+		seg.replaceChildren(...(views.length > 1 ? views.map(([k]) => mb(k, '', () => show(k))) : []));
+		show(line && views.length > 1 ? views[1][0] : me.view);
+		if (keep) body.scrollTop = top;
+		else if (line) { const h = body.querySelector('.here'); if (h) h.scrollIntoView({ block: 'center' }); }
+	};
+	await me.draw();
+}
+/* A PDF in place, where the browser can; else its own way of showing one */
+function pdfView(name, url, blob) {
+	const box = document.createElement('div');
+	box.className = 'pdfv';
+	const open = mb('open ' + name, '', () => { if (!window.open(url, '_blank')) handOver(blob, name); });
+	if (navigator.pdfViewerEnabled === false || (thumbs() && /iPhone|iPad|Macintosh/.test(navigator.userAgent))) {
+		const i = document.createElement('img');         /* WebKit draws a PDF's first page as a picture */
+		i.className = 'whole'; i.alt = name + ', its first page'; i.onclick = () => open.click(); i.onerror = () => i.remove(); i.src = url;
+		box.append(i, open);
+	} else box.append(Object.assign(document.createElement('iframe'), { className: 'framev', title: name, src: url }));
+	return box;
+}
+/* the turn is over: an open file it wrote again shows what it says now */
+async function freshArt() {
+	const a = art; if (!a) return;
+	const f = await factsOf(a.full);
+	if (!f || art !== a || (isWasmNow() ? !turnWrote.size : f.bytes === a.f.bytes && f.mtime === a.f.mtime)) return;
+	a.f = f; a.draw(true);
+}
+/* A name in a reply opens its file: `src/frost.py:12` or a link to it. Words that only look like
+   one (console.log, e.key) are left alone unless a folder stands before them */
+const PROPS = new Set('log key pages numbers obj ai s m r db lock el ml ex'.split(' '));
+const FILE_REF = /^((?:file:\/\/|~?\.{0,2}\/)?[\w@.+\- \\/]*\.([A-Za-z0-9]{1,8}))(?::(\d+)(?:[-:]\d+)?|#L(\d+)[-\w]*)?$/;
+function fileRef(text) {
+	const m = FILE_REF.exec(text.trim());
+	if (!m || !KIND.has(m[2].toLowerCase()) || /^\.\w+$/.test(m[1]) || (PROPS.has(m[2].toLowerCase()) && !/[\\/]/.test(m[1])) || /\s{2}|^[-\w]+ .*\s-/.test(m[1])) return null;
+	return { path: m[1].replace(/^file:\/\//, ''), line: +(m[3] || m[4] || 0) };
+}
+function fileAt(path, base) {
+	if (/^(\/|[A-Za-z]:[\\/])/.test(path)) return path;
+	if (/^~\//.test(path)) return (state.home || '~') + path.slice(1);
+	const out = (base || state.dir || '').split('/');
+	for (const p of path.split('/')) if (p === '..') out.pop(); else if (p && p !== '.') out.push(p);
+	return out.join('/');
+}
+const openRef = (e) => {
+	const el = e.target && e.target.closest && e.target.closest('.fref');
+	if (!el || (e.type === 'keydown' && e.key !== 'Enter')) return;
+	const r = fileRef(el.dataset.file || el.textContent);
+	if (!r) return;
+	e.preventDefault();
+	const inArt = art && el.closest('.artv'), full = fileAt(r.path, inArt ? art.full.replace(/\/[^/]*$/, '') : '');
+	openFile(full, { name: baseOf(full) }, r.line);
+};
+document.addEventListener('click', openRef);
+document.addEventListener('keydown', openRef);
+/* what a folder says of one file: { name, bytes, mtime }, null when it is not there. Names of one
+   reply share the lists they ask for; nothing is kept past that, a file may be a second old */
+async function factsOf(full, lists = new Map()) {
+	const dir = full.replace(/[\\/][^\\/]*$/, '') || '/';
+	if (!lists.has(dir)) lists.set(dir, fetch('/api/dirs?path=' + encodeURIComponent(dir)).then((r) => r.json()).catch(() => null));
+	const j = await lists.get(dir);
+	return (j && (j.files || []).find((x) => x.name === baseOf(full))) || null;
+}
+/* What a turn made that is neither words nor drawn already, in a box under its reply: a PDF, a
+   table, a page. Code and notes too while they are few: a turn that changed ten files says so itself. */
+const QUIET = new Set(['code', 'md', 'text']);
+async function fileCards(el, names, made, shown) {
+	const got = [], lists = new Map();
+	for (const n of names) {
+		const full = fileAt(n), f = await factsOf(full, lists);
+		if (f && made(n, f) && !shown.has(full) && !got.some((g) => g.full === full)) got.push({ full, f });
+	}
+	const few = got.filter((g) => QUIET.has(kindOfFile(g.f.name))).length <= 3, rows = got.filter((g) => few || !QUIET.has(kindOfFile(g.f.name)));
+	if (!rows.length || !el.isConnected) return;
+	const box = document.createElement('div'), stick = atBottom();
+	box.className = 'fgot';
+	const row = ({ full, f }) => {
+		shown.add(full);
+		const r = document.createElement('div'), b = document.createElement('button'), t = document.createElement('span');
+		r.className = 'frow'; b.type = 'button'; b.className = 'fopen'; b.setAttribute('aria-label', 'open ' + f.name + ', ' + fileSay(f.name, f.bytes));
+		t.className = 't'; t.append(Object.assign(document.createElement('b'), { textContent: f.name }), Object.assign(document.createElement('i'), { textContent: fileSay(f.name, f.bytes) }));
+		b.append(Object.assign(document.createElement('span'), { className: 'leaf', textContent: extOf(f.name).slice(0, 4).toUpperCase() }), t);
+		b.addEventListener('click', () => openFile(full, f));
+		r.append(b, iconBtn('save', 'save ' + f.name, () => saveOut(full, f.name)));
+		return r;
+	};
+	box.append(...rows.slice(0, 5).map(row));
+	if (rows.length > 5) { const m = mb('and ' + (rows.length - 5) + ' more', 'fmore', () => m.replaceWith(...rows.slice(5).map(row))); box.append(m); }
+	el.insertBefore(box, el.querySelector(':scope > .sayrow'));
+	if (stick) log.scrollTop = log.scrollHeight;
+}
 function mdLines(parent, lines) {                 /* a paragraph or a cell: inline, breaks kept */
 	lines.forEach((l, i) => { if (i) parent.appendChild(document.createElement('br')); mdInline(parent, l); });
 }
@@ -3957,7 +4497,7 @@ function md(text) {
 			for (i++; i < L.length && !L[i].trim().startsWith(f[1]); i++) body.push(L[i]);
 			const pre = document.createElement('pre'), code = document.createElement('code');
 			if (f[2]) code.className = 'lang-' + f[2];
-			code.textContent = body.join('\n'); pre.appendChild(code); out.appendChild(pre);
+			code.textContent = body.join('\n'); if (f[2]) inkBlock(code, f[2]); pre.appendChild(code); out.appendChild(pre);
 			continue;
 		}
 		if (!l.trim()) { flush(); continue; }
@@ -4068,7 +4608,7 @@ const MARKS = {
 	fireworks: 'M14.8 5l-2.80 6.79L9.19 5H7.39l3.07 7.42a1.64 1.64 0 003.03.00L16.59 5H14.8zm1.19 10.35l5.12-5.24-.69-1.66-5.59 5.73a1.66 1.66 0 00-.34 1.80 1.64 1.64 0 001.51 1.01L16 17l8-.02-.69-1.66-7.30.04h-.00zM2.88 10.10l.69-1.66 5.59 5.73c.46.47.60 1.18.34 1.80a1.64 1.64 0 01-1.51 1.01l-8-.01-.00.00.69-1.66 7.30.04-5.12-5.24z',
 };
 const HAKO_MARK = 'M850 -10Q720 50 550 143Q391 46 200 -7Q162 54 123.0 107.0Q84 160 24 227Q235 252 383.5 319.5Q532 387 631 500H84V716L844 720L939 510Q852 385 741 285Q857 241 969 228Q889 91 850 -10Z';
-const MARK_ALIAS = { chatgpt: 'openai', 'github-models': 'github', 'nous-api': 'nous', mithraeum: 'hako', 'anthropic-api': 'anthropic' };
+const MARK_ALIAS = { chatgpt: 'openai', 'github-models': 'github', 'nous-api': 'nous', mithraeum: 'hako', 'anthropic-api': 'anthropic', 'openai-api': 'openai' };
 /* A model's family, as hako names a hako after it (hkAgentBaseName): the name a reply
    wears when its hako has none of its own, and the mark of a row logged before
    replies said their provider. */
@@ -4385,11 +4925,9 @@ function modal(title, kind) {
 	const m = { scrim, box, title: h, body, foot, onclose: null };
 	m.close = () => { modalGone = Date.now(); scrim.remove(); document.removeEventListener('keydown', onKey); if (m.onclose) m.onclose(); };
 	m.close.shuts = true;
-	if (narrow()) {
-		const x = mb('close', 'x', m.close);
-		x.type = 'button'; x.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg><span class="vh">close</span>';
-		box.append(x);
-	}
+	const x = mb('close', 'x', m.close);
+	x.type = 'button'; x.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg><span class="vh">close</span>';
+	box.append(x);
 	function onKey(e) { if (e.key === 'Escape') m.close(); }
 	document.addEventListener('keydown', onKey);
 	scrim.addEventListener('click', (e) => { if (e.target === scrim) m.close(); });
@@ -4624,7 +5162,7 @@ function settle(box, ans) {
    whose rows are columns of prose — the scrape matched nothing, so the picker
    always came up empty while typing a name by hand worked fine. */
 const providersSeen = new Map();   /* REMOTE_ID -> the last /api/providers answer */
-/* hako says "Claude \u00b7 Pro or Max plan" of anthropic: a phone's rows lead with the name */
+/* hako before v0.4.11 says "Claude \u00b7 Pro or Max plan" of anthropic, and its rows lead with that; since then the name is what one types */
 function provWords(p) {
 	const [a, b] = String(p.desc || '').split(' \u00b7 ');
 	return b ? [a, b] : p.name === 'mithraeum' ? ['hako', 'models that run ' + onThis()] : [p.name, a];
@@ -4638,7 +5176,7 @@ function onThis() {
 	return c ? 'on ' + c.host : ONE_LIST ? 'on this phone' : 'on this machine';
 }
 async function openProviderPicker(onPicked, only) {
-	const thin = narrow(), m = modal(only === 'oauth' ? 'sign in' : only === 'key' ? 'API key' : 'provider', thin ? 'page' : '');
+	const m = modal(only === 'oauth' ? 'sign in' : only === 'key' ? 'API key' : 'provider', 'page');
 	/* opens on the last list (per session), the fresh one replaces it if it changed */
 	const seen = providersSeen.get(REMOTE_ID);
 	const draw = (j) => {
@@ -4656,7 +5194,7 @@ async function openProviderPicker(onPicked, only) {
 			shown += rows.length;
 			m.body.appendChild(groupLabel(label));
 			rows.forEach((p) => m.body.appendChild(optionRow(
-				thin ? provWords(p)[0] : p.name, thin ? provWords(p)[1] : p.desc, thin || (!p.saved && p.kind !== 'oauth') ? '' : p.saved ? 'ready' : 'login',
+				provWords(p)[0], provWords(p)[1], '',
 				async () => {
 					m.close();
 					state.provider = p.name; state.model = ''; renderMeta();
@@ -4692,7 +5230,9 @@ async function openProviderPicker(onPicked, only) {
    it arrives, not at the next poll, which over the relay is a round trip every 350 ms */
 let heardProvider = { name: '', at: 0 };
 async function settledOnProvider(name, ms = 12000) {
-	const want = String(name || '').replace(/-api$/, '');
+	/* since hako v0.4.11 a key goes by its own name; before, anthropic-api came back as anthropic */
+	const own = ((providersSeen.get(REMOTE_ID) || {}).providers || []).some((p) => p.name === 'openai-api');
+	const want = own ? name : String(name || '').replace(/-api$/, '');
 	const t0 = Date.now(), until = t0 + ms;
 	let asked = 0, asking = false, j = null;
 	while (Date.now() < until) {
@@ -4758,7 +5298,7 @@ function modelGroups(m, el, j, hit, title) {
 	if (!local) group(title, j.catalog || [], (id) => optionRow(id, '', '', () => { m.close(); setModel(id, false); }, id === state.model));
 	const installed = j.installed || [];
 	if (!local && !installed.length) return;
-	group(local ? 'installed' : narrow() ? onThis() : 'on this machine, switches to mithraeum', installed,
+	group(local ? 'installed' : onThis(), installed,
 		(x) => optionRow(x.id, fmtGB(x.bytes), 'ready', () => { m.close(); setModel(x.id, true); }, x.id === state.model));
 	const installedIds = new Set(installed.map((x) => x.id));
 	const found = (j.found || []).filter((x) => !installedIds.has(x.id));
@@ -4829,60 +5369,6 @@ async function openModels() {
 	draw();
 	await ask();
 }
-async function openModelPicker() {
-	if (narrow()) return openModels();
-	/* No provider means the model list is meaningless — ask the question that
-	   actually needs answering first, then come back here. */
-	if (!state.provider || state.provider === 'none') {
-		openProviderPicker(() => openModelPicker());
-		return;
-	}
-
-	const m = modal('model · ' + state.provider);
-	const local = state.provider === 'mithraeum';
-	/* It opens on the list it showed last time for this provider (on this session),
-	   then the fresh one replaces it if it changed: over the relay the list is a round
-	   trip away, and "loading…" every time was the wait (12-04, snappy) */
-	const key = REMOTE_ID + '|' + state.provider, seen = modelsSeen.get(key);
-	const draw = (j) => {
-		m.body.textContent = '';
-
-		/* The provider you are on decides what is offered first. Everything else is
-		   noise you have to scroll past. */
-		modelGroups(m, m.body, j, () => true, state.provider + ' models');
-
-		if (!m.body.children.length)
-			m.body.appendChild(Object.assign(document.createElement('div'),
-				{ className: 'note', textContent: 'no models listed for ' + state.provider + ': type one below' }));
-	};
-	if (seen) draw(seen);
-	else m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: 'loading…' }));
-
-	const inp = document.createElement('input');
-	inp.placeholder = 'or type a model id';
-	inp.autocapitalize = 'off'; inp.autocomplete = 'off'; inp.spellcheck = false;
-	inp.addEventListener('keydown', (e) => {
-		if (e.key === 'Enter' && inp.value.trim()) { m.close(); setModel(inp.value.trim(), local); }
-	});
-	inp.setAttribute('aria-label', 'model id');
-	const g = document.createElement('div'); g.className = 'grow field'; g.appendChild(inp);
-	m.foot.append(g, mb('provider', '', () => { m.close(); openProviderPicker(() => openModelPicker()); }),
-	              mb('close', '', m.close));
-
-	const q = modelsQuery();
-	try {
-		let j = await (await fetch(q)).json();
-		/* The answer says which provider it is for. If that is not the one we are
-		   on, the switch was still in flight — ask again rather than list another
-		   provider's models under this provider's heading. */
-		if (j.provider && state.provider && j.provider !== state.provider) {
-			await settledOnProvider(state.provider, 8000);
-			j = await (await fetch(q)).json();
-		}
-		modelsSeen.set(key, j);
-		if (!seen || JSON.stringify(j) !== JSON.stringify(seen)) draw(j);
-	} catch (e) { if (!seen) draw({ installed: [], found: [], known: [], catalog: [] }); }
-}
 
 /* ---------- attachments ----------
    Chips carry PATHS, not bytes: the agent already has the filesystem, so it only
@@ -4913,7 +5399,7 @@ function renderTray() {
 		rm.setAttribute('aria-label', 'remove ' + a.name.split('/').pop());
 		rm.addEventListener('click', () => { if (a.url) URL.revokeObjectURL(a.url); attached.splice(i, 1); renderTray(); });
 		chip.append(nm, rm);
-		if (narrow() && a.file) {
+		if (a.file) {
 			if (isImage(a.file)) { a.url = a.url || URL.createObjectURL(a.file); chip.classList.add('pic'); chip.style.backgroundImage = 'url("' + a.url + '")'; }
 			else nm.after(Object.assign(document.createElement('span'), { className: 'sz', textContent: fmtSize(a.file.size) }));
 		}
@@ -4974,10 +5460,12 @@ async function flushAttachments() {
 /* A file the agent wrote is only useful if it can leave. The browser's download
    is the one exit every platform has, including iOS, where it lands in Files. */
 async function saveOut(path, name) {
-	const r = await fetch(wordsAt(path));
-	if (r.ok) handOver(new Blob([await r.text()], { type: 'application/octet-stream' }), name);
-	else flashStatus('could not read ' + name);
+	/* &save=1: any file, as its bytes; a hako from before it still sends words, and no PDF */
+	const r = await fetch(wordsAt(path) + '&save=1');
+	if (r.ok) handOver(await r.blob(), name);
+	else flashStatus(state.trusted === false ? NO_TRUST() : 'could not read ' + name);
 }
+const NO_TRUST = () => 'hako may not open files in this folder yet. ' + (REMOTE_ID ? 'type :trust in hako on that computer' : 'send :trust') + ' to let it read and change them';
 /* where a file's words come from: this browser's own agent, or the hako the page talks to */
 const wordsAt = (path) => isWasmNow() ? '/api/file?path=' + encodeURIComponent(path) : '/api/media?path=' + encodeURIComponent(path) + '&text=1';
 /* On a phone a picture goes to the share sheet, which has "save image" in it */
@@ -4987,12 +5475,13 @@ async function saveMedia(name, url, blob) {
 	name = name.replace(/[\/\\:]+/g, ' ').slice(0, 80);
 	const kind = blob.type.split(';')[0].split('/')[1] || '', ext = { jpeg: 'jpg', 'svg+xml': 'svg', mpeg: 'mp3', quicktime: 'mov' }[kind] || kind;
 	if (ext && !/\.[a-z0-9]{2,4}$/i.test(name)) name += '.' + ext;
-	const file = new File([blob], name, { type: blob.type });
-	if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }))
-		return navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') handOver(blob, name); });
 	handOver(blob, name);
 }
-function handOver(blob, name) {
+/* by touch the share sheet, which can keep a file too: the app has no downloads of its own */
+function handOver(blob, name, plain) {
+	const file = new File([blob], name, { type: /\.pdf$/i.test(name) ? 'application/pdf' : blob.type });
+	if (!plain && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }))
+		return navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') handOver(blob, name, true); });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;
@@ -5028,7 +5517,8 @@ function browserNotice() {
 	m.body.appendChild(n);
 	const ok = document.createElement('button');
 	ok.textContent = 'understood';
-	ok.addEventListener('click', () => { settings.browser_notice = true; saveSettings(); m.close(); });
+	ok.addEventListener('click', m.close);
+	m.onclose = () => { settings.browser_notice = true; saveSettings(); };      /* shut at the corner is read too: it came back at every visit */
 	m.foot.appendChild(ok);
 }
 
@@ -5074,7 +5564,7 @@ async function openBrowser() {
 	   own path above it (12-10, the user: the whole path showed, which felt unsafe) */
 	/* the phone's own chat too: its folder, or the browser's workspace it sits in. In the app
 	   files went from the chat's folder up to / and home to /workspace (12-11, the user's video);
-	   another folder is the folder pill's to open */
+	   another folder is opened from files */
 	const wasm = isWasmNow(), confined = inSession || wasm;
 	const within = (d, h) => !!h && (d === h || d.startsWith(h.replace(/\/+$/, '') + '/'));
 	const floor = (inSession ? state.home || state.dir
@@ -5385,7 +5875,6 @@ async function openBrowser() {
 }
 
 /* ---------- settings ---------- */
-let settingsTab = 'look';
 /* a phone's settings begin with you: the name and picture, the account, its devices */
 function youRows(m) {
 	const go = (fn) => () => { m.close(); fn(); }, A = window.hakoAccount;
@@ -5397,28 +5886,17 @@ function youRows(m) {
 	return rows;
 }
 function openSettings() {
-	const thin = narrow(), m = modal('settings', thin ? 'page' : '');
-	m.box.classList.add('settings');      /* one height for every tab, so switching never jumps */
-	/* three tabs, so nothing needs a long scroll: how it looks, the agent, what is kept */
+	const m = modal('settings', 'page');
+	m.box.classList.add('settings');
 	const panes = { look: document.createElement('div'), hako: document.createElement('div'), data: document.createElement('div') };
-	if (thin) m.body.append(...youRows(m));
-	else {
-		m.body.appendChild(segRow([['look', 'look'], ['hako', 'hako'], ['data', 'your data']], settingsTab, (k) => {
-			settingsTab = k;
-			for (const [n, el] of Object.entries(panes)) el.hidden = n !== k;
-			m.body.scrollTop = 0;
-		}));
-		m.body.lastChild.classList.add('stabs');
-	}
-	for (const n of thin ? ['hako', 'look', 'data'] : Object.keys(panes)) { const el = panes[n]; el.className = 'spane'; el.dataset.pane = n; el.hidden = !thin && n !== settingsTab; m.body.appendChild(el); }
+	m.body.append(...youRows(m));
+	for (const n of ['hako', 'look', 'data']) { const el = panes[n]; el.className = 'spane'; el.dataset.pane = n; m.body.appendChild(el); }
 	let pane = panes.hako;
 
-	const toModel = () => { m.close(); openModelPicker(); }, toProvider = () => { m.close(); openProviderPicker(); };
-	pane.appendChild(groupLabel(thin ? 'hako' : 'model'));
-	if (thin) {
-		pane.append(factRow('model', modelShort(), toModel), factRow('provider', provNow(), toProvider));
-		if (caps.has('approve')) pane.append(factRow('mode', state.mode || (state.yolo ? 'auto' : 'ask'), () => { m.close(); openModePicker(); }));
-	} else pane.append(optionRow(state.model || '(none)', 'change', '', toModel), optionRow(state.provider || '(none)', 'provider', '', toProvider));
+	const toModel = () => { m.close(); openModels(); }, toProvider = () => { m.close(); openProviderPicker(); };
+	pane.appendChild(groupLabel('hako'));
+	pane.append(factRow('model', modelShort(), toModel), factRow('provider', provNow(), toProvider));
+	if (caps.has('approve')) pane.append(factRow('mode', state.mode || (state.yolo ? 'auto' : 'ask'), () => { m.close(); openModePicker(); }));
 
 	pane = panes.look;
 	/* Tapping through themes previews them; closing settings keeps the last one,
@@ -5455,7 +5933,7 @@ function openSettings() {
 	});
 	pane.appendChild(tiles);
 	const shown = tiles.querySelector('.sel');
-	if (thin && shown) setTimeout(() => { tiles.scrollLeft = shown.offsetLeft - tiles.offsetLeft - 22; }, 0);
+	if (shown) setTimeout(() => { tiles.scrollLeft = shown.offsetLeft - tiles.offsetLeft - 22; }, 0);
 	/* light, dark or the system's, for mithraeum and terminal (the rest have one look) */
 	pane.appendChild(groupLabel('light or dark'));
 	pane.appendChild(segRow([['auto', 'auto', 'follows this device'], ['light', 'light'], ['dark', 'dark']], settings.appearance || 'auto', (a) => {
@@ -6083,7 +6561,7 @@ function syncCodeRow() {
    are kept in many folders, every folder's, a tap on one opening it in its folder. */
 function openAllChats(e) {
 	closeNav();
-	const m = modal('all chats', narrow() ? 'page' : '');
+	const m = modal('all chats', 'page');
 	const everywhere = caps.has('allchats') && !REMOTE_ID;
 	let tab = everywhere && e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tab === 'folders' ? 'folders' : 'chats';
 	let folders = null;                         /* every folder's chats, asked for once the tab is opened */
@@ -6149,38 +6627,10 @@ function openAllChats(e) {
 	draw();
 	const g = document.createElement('div'); g.className = 'grow';
 	m.foot.append(g, mb('done', 'primary', m.close));
-	if (!narrow()) setTimeout(() => inp.focus(), 0);
+	if (!thumbs()) setTimeout(() => inp.focus(), 0);
 }
 
-/* The working folder's newest files, as cards on the landing. A tap puts the
-   file on the tray, so the next message names it. */
-async function loadFiles() {
-	if (filesOn()) showFiles(filesAt, true);
-	if (!filesEl) return;
-	try {
-		if (document.body.classList.contains('codeland')) { filesEl.textContent = ''; $('files-label').hidden = true; return; }
-		const at = REMOTE_ID;
-		const j = await (await fetch('/api/dirs?path=' + encodeURIComponent(state.dir || '.'))).json();
-		if (at !== REMOTE_ID) return;
-		let files = (j.files || []).filter((f) => f.name && f.name[0] !== '.');
-		files = files.some((f) => f.mtime) ? files.sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
-		                                   : files.sort((a, b) => a.name.localeCompare(b.name));
-		filesEl.textContent = '';
-		$('files-label').hidden = !files.length;
-		files.slice(0, 8).forEach((f) => {
-			const c = document.createElement('button');
-			c.type = 'button';
-			c.className = 'card';
-			c.title = 'add ' + f.name + ' to your message';
-			const nm = Object.assign(document.createElement('span'), { className: 'nm', textContent: f.name });
-			const sub = Object.assign(document.createElement('span'), { className: 'sub',
-				textContent: fmtSize(f.bytes || 0) + (f.mtime ? ' \u00b7 ' + when(f.mtime) : '') });
-			c.append(nm, sub);
-			c.addEventListener('click', () => attach(f.name));
-			filesEl.appendChild(c);
-		});
-	} catch (e) {}
-}
+function loadFiles() { if (filesOn()) showFiles(filesAt, true); }
 
 /* ---------- a phone's files: a screen of its own ----------
    What hako makes is a file in your folder, so what was made lately stands on top, as cards
@@ -6210,33 +6660,7 @@ async function lookIn(full, f) {
 }
 const proseOf = (name, t) => /\.html?$/i.test(name) ? (new DOMParser().parseFromString(t, 'text/html').body.textContent || '').replace(/\s*\n\s*/g, '\n').trim()
 	: /\.(md|markdown)$/i.test(name) ? t.replace(/^[#>\s]+|[*`]+/gm, '') : t;
-/* a file, open: a picture, a page of markdown or its text; then ask about it, or save it out */
-async function openFile(full, f) {
-	const m = modal(f.name);
-	m.box.classList.add('sheet');
-	const g = document.createElement('div'); g.className = 'grow';
-	const root = (state.dir || '').replace(/\/$/, '') + '/', rel = full.startsWith(root) ? full.slice(root.length) : full;
-	if (inBrowserStore()) m.foot.append(mb('delete', '', async () => {
-		if (!confirm('Delete ' + f.name + '? This cannot be undone.')) return;
-		const r = await post('/api/file/delete', full);
-		if (!r || !r.ok) return flashStatus('could not delete ' + f.name);
-		dirsSeen.delete(REMOTE_ID + '|' + full.replace(/\/[^/]*$/, '')); m.close(); loadFiles();
-	}));
-	m.foot.append(g, mb('save', '', async () => { const v = await lookIn(full, f); if (v.url) saveMedia(f.name, v.url); else saveOut(full, f.name); }),
-		mb('ask about it', 'primary', () => { m.close(); attach(rel); }));
-	const note = Object.assign(document.createElement('div'), { className: 'note', textContent: 'opening\u2026' });
-	m.body.append(note);
-	const v = await lookIn(full, f);
-	if (v.url) { const i = Object.assign(new Image(), { src: v.url, alt: f.name }); i.style.cssText = 'display:block;max-width:100%;margin:0 auto'; note.replaceWith(i); }
-	else if (v.text != null) {
-		const d = document.createElement('div');
-		if (/\.(md|markdown)$/i.test(f.name)) { d.className = 'turn md'; d.append(md(v.text)); }
-		else { d.className = 'ftext'; d.textContent = v.text; }
-		if (v.text.trim()) note.replaceWith(d); else note.textContent = 'nothing in it yet';
-	} else note.textContent = 'no look inside this kind here (' + fmtSize(f.bytes || 0) + '). hako can still work with it.';
-}
 function openFiles() {
-	if (!narrow()) return openBrowser();
 	document.body.classList.add('filespg');
 	input.placeholder = FILES_ASK;
 	$('pg-files').scrollTop = 0;
@@ -6536,6 +6960,7 @@ const esMessage = (ev) => {
 			receipt(m.use || '');
 			loadSessions();
 			loadFiles();
+			freshArt();
 			loadAgents(true);
 			flushQueued();
 			break;
@@ -6575,7 +7000,7 @@ function showSession(id) {
 	log = fresh;
 	REMOTE_ID = id;
 	noteShown();
-	closeFiles();
+	closeFiles(); closeArt();
 	if (id) carrierFor(id).att.fresh = false; else bootLocal();
 	history.replaceState(null, '', location.pathname + (id ? '#remote=' + id : ''));
 	state = JSON.parse(STATE0); caps = new Set(); pendingInput = null; sessionList = listFor.get(id) || []; listed = listFor.has(id);
@@ -6649,6 +7074,10 @@ const ICO = {
 	stop: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
 	copy: '<svg class="i" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
 	done: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg>',
+	save: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/></svg>',
+	shut: '<svg class="i" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>',
+	play: '<svg class="i" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor" stroke-width="1.2"/></svg>',
+	pause: '<svg class="i" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="6.8" y="5.5" width="3.8" height="13" rx="1"/><rect x="13.4" y="5.5" width="3.8" height="13" rx="1"/></g></svg>',
 	agents: '<svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="6" width="9" height="9" rx="1.5"/><rect x="11.5" y="9" width="9" height="9" rx="1.5"/></svg>',
 };
 const iconEl = (k) => { const t = document.createElement('template'); t.innerHTML = ICO[k]; return t.content.firstChild; };
@@ -6710,7 +7139,7 @@ function renderFrame() {
 	const row = (id, on, text) => { const r = $(id); r.hidden = !on; r.lastChild.textContent = text || ''; };
 	const L = state.limits, i = L ? limMain(L) : -1;
 	row('m-models', true, modelShort());
-	row('m-usage', !localOnly(), i >= 0 ? limPct(L.windows[i]) + '% used' : L ? L.note : '');
+	row('m-usage', !localOnly(), i >= 0 ? limWords(L.windows[i]) : L ? L.note : '');
 	row('m-devices', HAKO_WASM_MODE && !!relay.acct, new Set(codeList.map((c) => c.host)).size ? new Set(codeList.map((c) => c.host)).size + ' on' : '');
 }
 const modelShort = () => (state.model || (state.provider && state.provider !== 'none' ? state.provider : 'pick a model')).replace(/^.*\//, '').replace(/^(claude|gpt|hako)-/, '');
@@ -6719,15 +7148,18 @@ const attWord = (k) => k === 'ask' ? 'asks you' : k === 'busy' ? SPINNERS.braill
 let spinAt = 2, spinRows = 0;
 function spinList() {
 	const rows = document.querySelectorAll('aside .sess[data-att="busy"], .chooser .pick[data-att="busy"] .st');
-	if (!rows.length || !narrow()) { clearInterval(spinRows); spinRows = 0; return; }
+	if (!rows.length) { clearInterval(spinRows); spinRows = 0; return; }
 	spinAt = (spinAt + 1) % SPINNERS.braille.length;
 	for (const r of rows) if (r.dataset.st) r.dataset.st = attWord('busy'); else r.textContent = attWord('busy');
 }
-const spinSoon = () => { if (!spinRows && narrow() && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinRows = setInterval(spinList, 140); };
+const spinSoon = () => { if (!spinRows && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinRows = setInterval(spinList, 140); };
 /* ---------- plan usage: what the provider says is left ----------
    hako reads it from each reply (and the usage endpoints that exist) and sends
    the windows with the state; the headline is the fullest. Off in settings. */
 const limPct = (w) => (w.reset > 0 && w.reset * 1000 <= Date.now()) ? 0 : Math.max(0, Math.min(100, +w.pct || 0));
+/* OpenAI counts down, 100% to nothing, and hako says which windows do; pct is what is used either way */
+const limShow = (w) => w.left ? 100 - limPct(w) : limPct(w);
+const limWords = (w) => limShow(w) + (w.left ? '% left' : '% used');
 const limTone = (p) => p >= 95 ? 'full' : p >= 80 ? 'warn' : '';
 function limIn(reset) {
 	const s = Math.round(reset - Date.now() / 1000);
@@ -6760,27 +7192,27 @@ function renderUsage() {
 		el.title = el.ariaLabel = L.note + ' · tap for more';
 		return;
 	}
-	const w = L.windows[i], p = limPct(w), r = 10.5, c = 2 * Math.PI * r;
-	const t = limTone(p);
+	const w = L.windows[i], p = limShow(w), r = 10.5, c = 2 * Math.PI * r;
+	const t = limTone(limPct(w));
 	if (t) el.classList.add(t);
 	el.innerHTML = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle class="track" cx="13" cy="13" r="' + r + '"/>' +
 		'<circle class="fill" cx="13" cy="13" r="' + r + '" stroke-dasharray="' + (c * p / 100).toFixed(2) + ' ' + c.toFixed(2) + '"/></svg>';
 	el.appendChild(Object.assign(document.createElement('span'), { className: 'n', textContent: String(p) }));
 	const inT = limIn(w.reset);
-	el.title = el.ariaLabel = w.name + ': ' + p + '% used' + (inT ? ', resets in ' + inT : '') + ' · tap for every limit';
+	el.title = el.ariaLabel = w.name + ': ' + limWords(w) + (inT ? ', resets in ' + inT : '') + ' · tap for every limit';
 }
 const LIM_SAY = { day: 'today', week: 'this week', month: 'this month', req: 'requests', tok: 'tokens', 'in tok': 'tokens in', 'out tok': 'tokens out' };
 const limSay = (n) => LIM_SAY[n] || n.replace(/^(\d+)([hd])$/, (x, k, u) => k + (u === 'h' ? ' hours' : ' days')).replace(/^week (\w+)$/, 'this week, $1');
 const localOnly = () => /^(mithraeum|ollama|none|)$/.test(state.provider || '');
 function openUsage() {
-	const thin = narrow(), m = modal('usage');
+	const m = modal('usage');
 	let asking = false, why = '';
 	const draw = () => {
 		m.body.textContent = '';
 		const Lnow = state.limits;
 		if (!Lnow) {
-			m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: asking ? 'asking ' + (thin ? provNow() : state.provider || 'the provider') + '\u2026'
-				: localOnly() ? 'a model on your own machine has no limit to show' : why || 'nothing yet: the numbers come with the next reply, where ' + (thin ? provNow() : state.provider || 'the provider') + ' sends them' }));
+			m.body.appendChild(Object.assign(document.createElement('div'), { className: 'note', textContent: asking ? 'asking ' + provNow() + '\u2026'
+				: localOnly() ? 'a model on your own machine has no limit to show' : why || 'nothing yet: the numbers come with the next reply, where ' + provNow() + ' sends them' }));
 			return;
 		}
 		const head = limMain(Lnow);
@@ -6788,17 +7220,17 @@ function openUsage() {
 		g.className = 'lim';
 		const order = Lnow.windows.map((w, k) => k).sort((a, b) => (a === head ? -1 : b === head ? 1 : limPct(Lnow.windows[b]) - limPct(Lnow.windows[a])));
 		for (const k of order) {
-			const w = Lnow.windows[k], p = limPct(w), inT = limIn(w.reset);
-			const nm = Object.assign(document.createElement('span'), { className: 'nm' + (k === head ? ' head' : ''), textContent: thin ? limSay(w.name) : w.name });
+			const w = Lnow.windows[k], inT = limIn(w.reset);
+			const nm = Object.assign(document.createElement('span'), { className: 'nm' + (k === head ? ' head' : ''), textContent: limSay(w.name) });
 			const bar = document.createElement('span');
 			bar.className = 'bar';
 			const fill = document.createElement('i');
-			fill.style.width = p + '%';
-			const t = limTone(p);
+			fill.style.width = limShow(w) + '%';
+			const t = limTone(limPct(w));
 			if (t) fill.className = t;
 			bar.appendChild(fill);
 			const pc = Object.assign(document.createElement('span'), { className: 'pc' }), bit = (t, c, x) => pc.append(Object.assign(document.createElement(t), { className: c, textContent: x }));
-			bit('b', '', p + '%');
+			bit('b', '', limShow(w) + (w.left ? '% left' : '%'));
 			if (inT) { bit('span', 'sep', ' · '); bit('span', 'in', inT); }
 			pc.title = inT ? 'resets in ' + inT : '';
 			const lw = Object.assign(document.createElement('div'), { className: 'lw' });
@@ -6808,7 +7240,7 @@ function openUsage() {
 		m.body.appendChild(g);
 		const bits = [];
 		if (Lnow.note) bits.push(Lnow.note);
-		bits.push('from ' + (thin ? provNow() : state.provider || 'the provider') + (asking ? ', asking again\u2026' : Lnow.at ? ', ' + agoText(Lnow.at) : '') + (why ? '. ' + why : ''));
+		bits.push('from ' + provNow() + (asking ? ', asking again\u2026' : Lnow.at ? ', ' + agoText(Lnow.at) : '') + (why ? '. ' + why : ''));
 		m.body.appendChild(Object.assign(document.createElement('div'), { className: 'limnote', textContent: bits.join(' · ') }));
 	};
 	limShown = () => { why = ''; draw(); };
@@ -6822,7 +7254,7 @@ function openUsage() {
 		let told = false;
 		asking = refresh.disabled = true; why = ''; draw();
 		quiet.said = (t) => {
-			const own = /^limits:\s+(?:not (?:known|renewed): ([^]+)|none reported|.*% used$)/.exec(t);
+			const own = /^limits:\s+(?:not (?:known|renewed): ([^]+)|none reported|.*% (?:used|left)$)/.exec(t);
 			if (!own && !(t && state.limits && t === state.limits.note)) return false;
 			told = true; why = own && own[1] || '';
 			if (!asking && m.box.isConnected) draw();
@@ -6903,55 +7335,20 @@ function renderInd() {
 		el.appendChild(b);
 	}
 }
-/* under the composer: the folder, the model, the mode. Each opens its picker. */
-function pill(ico, text, title, fn, off) {
-	const b = document.createElement('button');
-	b.type = 'button';
-	b.className = 'pill';
-	b.title = title || text;
-	if (ico) b.appendChild(iconEl(ico));
-	b.appendChild(Object.assign(document.createElement('span'), { textContent: text }));
-	if (fn) b.addEventListener('click', fn); else b.disabled = !!off;
-	return b;
-}
+/* in the composer: the model and the mode. Each opens its picker. */
 function renderPills() {
-	const el = $('pills');
-	if (!el) return;
-	el.textContent = '';
-	if ($('cmodel')) $('cmodel').hidden = true;
-	$('cmode').hidden = $('ctarget').hidden = true;
-	if (codeLanding()) {
-		const c = codeTarget();
-		if (c) {
-			const ct = $('ctarget');
-			ct.hidden = false; ct.title = 'typing here goes to this session: tap to pick another'; ct.textContent = '';
-			ct.append(iconEl('folder'), Object.assign(document.createElement('span'), { textContent: (c.base || c.name) + ' on ' + c.host }), iconEl('down'));
-			const fp = pill('folder', c.base || c.name, 'typing here goes to this session: tap to pick another', () => pickCodeTarget(fp));
-			el.append(pill('device', c.host, c.host), fp);
-		}
-		return;
-	}
-	const folder = state.folder || (state.dir ? state.dir.split('/').filter(Boolean).pop() : '') || '';
-	el.appendChild(pill('folder', folder || 'no folder', state.dir || 'pick a folder', () => { closeNav(); openBrowser(); }));
+	$('cmodel').hidden = true;
+	$('cmode').hidden = true;
+	if (codeLanding()) return;
 	const mname = state.model || (state.provider && state.provider !== 'none' ? state.provider : 'pick a model');
-	const mp = pill('model', mname, (state.provider || 'no provider') + (state.model ? ' / ' + state.model : ''), () => openModelPicker());
-	mp.classList.add('p-model');
-	el.appendChild(mp);
 	const cm = $('cmodel');
-	if (cm) {
-		cm.hidden = false;
-		cm.title = mp.title;
-		cm.textContent = '';
-		cm.appendChild(Object.assign(document.createElement('span'), { className: 'nm', textContent: modelShort() }));   /* short: the row is a thumb wide */
-		cm.setAttribute('aria-label', 'model: ' + mname);
-	}
-	if (agentsNow.agents.length > 1) {
-		const names = agentsNow.agents.map((a) => a.name + (a.state === 'busy' ? ' (working)' : '')).join(', ');
-		el.appendChild(pill('agents', agentsNow.agents.length + ' hakos', 'on this session: ' + names, openAgents));
-	}
+	cm.hidden = false;
+	cm.title = (state.provider || 'no provider') + (state.model ? ' / ' + state.model : '');
+	cm.textContent = '';
+	cm.appendChild(Object.assign(document.createElement('span'), { className: 'nm', textContent: modelShort() }));   /* short: the row is a thumb wide */
+	cm.setAttribute('aria-label', 'model: ' + mname);
 	if (caps.has('approve')) {
 		const mode = state.mode || (state.yolo ? 'auto' : 'ask');
-		el.appendChild(pill('mode', mode, 'ask: every tool asks first · plan: no changes · auto: tools run without asking', openModePicker));
 		const cm = $('cmode');
 		cm.hidden = false; cm.textContent = ''; cm.setAttribute('aria-label', 'mode: ' + mode);
 		$('cmodel').classList.toggle('long', modelShort().length > 14);
@@ -7022,18 +7419,13 @@ if (REMOTE_ID) waiting();
 /* code, before a session is open: the sessions open on your computers, each its chat over
    its folder and computer, with its mark. A tap opens it (12-10, the user: a tap on one
    did "literally nothing": it only moved a check mark to say where typing would go).
-   Typing here still goes to one: the last one shown, named in the box and its pills,
-   and the folder pill changes it. */
+   A question asked on its files goes to the last one shown. */
 function codeTarget() {
 	if (!codeList.some((c) => c.id === codePick)) {
 		let last = ''; try { last = localStorage.getItem(LAST_CODE) || ''; } catch (e) {}
-		codePick = (codeList.find((c) => c.id === last) || codeList.find((c) => c.id === settings.code_pick) || codeList[0] || {}).id || '';
+		codePick = (codeList.find((c) => c.id === last) || codeList[0] || {}).id || '';
 	}
 	return codeList.find((c) => c.id === codePick) || null;
-}
-function pickCodeTarget(anchor) {
-	popMenu(anchor, codeList.map((c) => [codeLabel(c.id, c.name, c.base, c.host).nm + ' \u00b7 ' + (c.base || c.name),
-		() => { codePick = c.id; settings.code_pick = c.id; saveSettings(); renderChooser(); renderPills(); input.focus(); }]));
 }
 function renderChooser() {
 	const el = $('chooser');
@@ -7059,7 +7451,7 @@ function renderChooser() {
 		const txt = Object.assign(document.createElement('span'), { className: 'txt' });
 		txt.append(Object.assign(document.createElement('span'), { className: 'nm' + (L.quiet ? ' quiet' : ''), textContent: L.nm }),
 			Object.assign(document.createElement('span'), { className: 'sub', textContent: L.sub }));
-		if (narrow()) {      /* the folder, then what it asks or said last; the computer is the heading */
+		{                    /* the folder, then what it asks or said last; the computer is the heading */
 			const said = a ? (a.asks.size ? a.ask : a.last) : '';
 			txt.lastChild.textContent = (c.base || c.name) + (said ? ' \u00b7 ' + said : '');
 			if (L.quiet) txt.firstChild.textContent = c.name;
@@ -7449,7 +7841,7 @@ function addSay(el, text) {
    that sends no table gets no menu, and the line works as it always did. */
 /* ---------- the hakos on this session ----------
    A core with caps "agents" lists every hako on the session it shares (each with
-   its own model). @ completes the live ones; the pill shows who is there. */
+   its own model). @ completes the live ones; the header shows who is there. */
 async function loadAgents(force) {
 	if (!caps.has('agents')) { agentsNow = { me: '', route: '', agents: [] }; return; }
 	if (!force && Date.now() - agentsAt < 2000) return;
@@ -7546,14 +7938,19 @@ function syncInput() {
 }
 
 /* ---------- the menu panel: folds away, comes back (ctrl+b), remembered here ---------- */
-function narrow() { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }
+const mq = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+function wide() { return mq('(min-width: 1024px)'); }         /* the menu stands beside the page */
+function thumbs() { return mq('(pointer: coarse)'); }          /* a field that takes focus brings the keyboard up */
 function setSide(off) {
 	settings.side_off = !!off;
 	saveSettings();
-	document.body.classList.toggle('side-off', !!off);
+	fitSide();
 }
+window.addEventListener('resize', () => { if (art) fitSide(); });
+/* the header's button: beside the page where it has room, over it where not */
+function showMenu() { if (wide() && !tight()) setSide(false); else document.body.classList.add('nav'); refreshLocal(); }
 function toggleSide() {
-	if (narrow()) document.body.classList.toggle('nav');
+	if (!wide() || tight()) document.body.classList.toggle('nav');
 	else setSide(!document.body.classList.contains('side-off'));
 }
 document.body.classList.toggle('side-off', !!settings.side_off);
@@ -7568,7 +7965,7 @@ function applySearch() {
 /* ---------- input ---------- */
 const UNSAFE = /^[:/](models?|providers?|theme|login(\s+api)?)\s*$/i;
 const CLEARING = /^[:/](clear|sessions?\s+clear|session\s+new)\b/i;
-const DESK_CHATS = /^[:/](sessions\s+clear|session\s+new|resume|join)\b/i;   /* what hako refuses a device in a chat a terminal shares */
+const DESK_CHATS = /^[:/](clear|sessions\s+clear|session\s+new|resume|join)\b/i;   /* what hako refuses a device in a chat a terminal shares */
 
 form.addEventListener('submit', (e) => {
 	e.preventDefault();
@@ -7603,7 +8000,7 @@ function sendText(text) {
 	if (UNSAFE.test(text)) {
 		const which = text.replace(/^[:/]/, '').trim().toLowerCase().replace(/\s+/g, ' ');
 		if (which === 'theme') openSettings();
-		else if (which.startsWith('model')) openModelPicker();
+		else if (which.startsWith('model')) openModels();
 		else if (which === 'login') openProviderPicker(null, 'oauth');
 		else if (which === 'login api') openProviderPicker(null, 'key');
 		else openProviderPicker();
@@ -7621,7 +8018,7 @@ function sendText(text) {
 	}
 	if (text.startsWith(':') || text.startsWith('/')) {
 		/* starting over brings the greeting back, not the command that did it */
-		if (DESK_CHATS.test(text) && deskOnly()) { add('turn system', '', DESK_ONLY); }
+		if (DESK_CHATS.test(text) && deskOnly()) { add('turn system', '', DESK_ONLY); setBusy(false); }
 		else if (CLEARING.test(text)) { wantSlide = false; clearLog(); quietSlash(text); post('/api/reset', ''); setBusy(false); state.session_name = ''; renderChrome(); }
 		else post('/api/slash', text);
 	} else {
@@ -7689,8 +8086,8 @@ input.addEventListener('keydown', (e) => {
 input.addEventListener('input', () => { if (input.value !== menuShut) menuShut = null; syncInput(); });
 input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) cmdmenu.hidden = true; }, 120));
 
-$('burger').addEventListener('click', () => { if (narrow()) document.body.classList.toggle('nav'); else setSide(false); refreshLocal(); });
-$('btn-side').addEventListener('click', () => { if (narrow()) closeNav(); else setSide(true); });
+$('burger').addEventListener('click', showMenu);
+$('btn-side').addEventListener('click', () => { if (wide() && !tight()) setSide(true); else closeNav(); });
 $('btn-dir').addEventListener('click', () => { closeNav(); openBrowser(); });
 /* a tap on the place you are in goes to its start: chat to the greeting, code to its list */
 $('tab-chat').addEventListener('click', () => {
@@ -7703,26 +8100,25 @@ function goCode() { closeNav(); closeFiles(); if (REMOTE_ID && window.hakoAccoun
 $('tab-code').addEventListener('click', () => { if (filesOn() && REMOTE_ID) { closeFiles(); return; } goCode(); });
 $('tab-files').addEventListener('click', () => { closeNav(); if (filesOn()) showFiles(''); else openFiles(); });
 /* back: from a code session to code's list, from a chat to the list of chats, the menu */
-$('back').addEventListener('click', () => { if (REMOTE_ID && !$('modes').hidden) goCode(); else { document.body.classList.add('nav'); refreshLocal(); } });
+$('back').addEventListener('click', () => { if (REMOTE_ID && !$('modes').hidden) goCode(); else showMenu(); });
 $('more').addEventListener('click', (e) => { e.stopPropagation(); openChatMenu($('more')); });
 $('newsess').addEventListener('click', newSession);
 $('pgfind').addEventListener('click', togglePgq);
 $('cmode').addEventListener('click', openModePicker);
-$('ctarget').addEventListener('click', (e) => { e.stopPropagation(); pickCodeTarget($('ctarget')); });
 /* the folder: whatever its row under the box does (in the app its own folder menu) */
-for (const w of document.querySelectorAll('.where')) w.addEventListener('click', () => { const p = $('pills').firstChild; if (p) p.click(); });
-$('m-models').addEventListener('click', () => { closeNav(); openModelPicker(); });
+for (const w of document.querySelectorAll('.where')) w.addEventListener('click', () => { if (!codeLanding()) { closeNav(); openBrowser(); } });
+$('m-models').addEventListener('click', () => { closeNav(); openModels(); });
 $('m-usage').addEventListener('click', () => { closeNav(); openUsage(); });
 $('m-devices').addEventListener('click', () => { closeNav(); window.hakoAccount.devices(); });
 /* a chat or a session picked in the menu, or a new one, is what shows next */
-$('side').addEventListener('click', (e) => { if (e.target?.closest('.sessions .sess, #btn-new')) closeFiles(); }, true);
+$('side').addEventListener('click', (e) => { if (e.target?.closest('.sessions .sess, #btn-new')) { closeFiles(); closeArt(); } }, true);
 $('btn-search').addEventListener('click', () => {
 	const box = $('searchbox');
 	box.hidden = !box.hidden;
 	if (box.hidden) { $('search').value = ''; renderSessions(); }
 	else $('search').focus();
 });
-$('search').addEventListener('blur', () => { if (narrow() && !$('search').value) $('searchbox').hidden = true; });
+$('search').addEventListener('blur', () => { if (!$('search').value) $('searchbox').hidden = true; });
 $('search').addEventListener('input', renderSessions);
 $('btn-all').addEventListener('click', openAllChats);
 $('search').addEventListener('keydown', (e) => {
@@ -7745,7 +8141,7 @@ devicePicker.addEventListener('change', () => {
 });
 document.body.appendChild(devicePicker);
 $('attach').addEventListener('click', () => devicePicker.click());
-$('cmodel').addEventListener('click', () => openModelPicker());
+$('cmodel').addEventListener('click', () => openModels());
 /* A pasted screenshot or a dropped file lands on the tray like a picked one.
    Pasted images are all called image.png, so each gets its own name. */
 input.addEventListener('paste', (e) => {
@@ -7764,11 +8160,11 @@ document.addEventListener('drop', (e) => {
 renderUser();
 $('btn-new').addEventListener('click', () => {
 	closeNav();
-	if (codeLanding()) { if (narrow()) newSession(); else input.focus(); return; }
+	if (codeLanding()) { newSession(); return; }
 	if (deskOnly()) { add('turn system', '', DESK_ONLY); return; }
 	voice.stop(); clearLog(); quietSlash(':session new'); post('/api/reset', '');
 	state.session_name = ''; renderChrome();
-	if (!narrow()) input.focus();
+	if (!thumbs()) input.focus();
 });
 /* The drawer's scrim is body's own ::after, so a tap that lands on body is a tap
    outside the drawer. */
@@ -7940,7 +8336,7 @@ if (window.visualViewport) {
 	window.addEventListener('resize', sync);
 	window.addEventListener('scroll', pan, { passive: true });
 	/* A swipe that starts outside anything that scrolls would move the page itself. */
-	const SCROLLS = '#log, .pg, .recents, .modal .body, .cmdmenu, .below, textarea, .tool.result, .hello';
+	const SCROLLS = '#log, .pg, .recents, .abody, .modal .body, .cmdmenu, textarea, .tool.result, .hello';
 	document.addEventListener('touchmove', (e) => {
 		const t = e.target && e.target.closest ? e.target.closest(SCROLLS) : null;
 		if (!t && document.body.classList.contains('kb')) e.preventDefault();

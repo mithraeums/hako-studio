@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
+<!-- Where a web page from your folder runs when it is opened (index.html, frameView): a sandboxed
+     frame with this policy. Its own scripts and styles work; it loads nothing, sends nothing, and
+     cannot see the page around it. It gets its words once, from that page.
+     Only in a sandbox, where it has no address of its own: anyone may put this file in a frame, and
+     what they hand it must never run as this site. -->
+<script>
+if (window.origin === 'null') {
+	for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection']) try { delete window[k]; } catch (e) {}     /* the one way out a policy does not cover */
+	addEventListener('message', function take(e) {
+		if (e.source !== parent || typeof e.data !== 'string') return;
+		removeEventListener('message', take);
+		document.open(); document.write(e.data); document.close();
+		addEventListener('keydown', function (k) { if (k.key === 'Escape') parent.postMessage('hako-escape', '*'); });
+	});
+	parent.postMessage('hako-frame', '*');
+}
+</script></head><body></body></html>

@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -713,6 +714,30 @@ int main(int argc, char **argv) {
 	ck(dev_sign_in(&A) == 0 && !strcmp(A.acct, acct1), "after a restart: the account");
 	ck(dev_sign_in(&E) == 0 && !strcmp(E.acct, acct1), "after a restart: the bound computer");
 	ck(dev_sign_in(&B) == 0 && pk_login(&B, &P, 0, out, sizeof out) == 200, "after a restart: passkey login");
+
+	/* a store that is there and cannot be read is not an empty one: the relay started with
+	   no accounts, and the next change wrote that over everybody's (12-28) */
+	relay_stop();
+	{
+		char store[300], kept[300], cmd[700];
+		snprintf(store, sizeof store, "%s/store", dir);
+		snprintf(kept, sizeof kept, "%s/kept", dir);
+		ck(rename(store, kept) == 0, "a store set aside");
+		for (int i = 0; i < 2; i++) {              /* it cannot be opened; it opens and cannot be read */
+			ck((i ? mkdir(store, 0700) : symlink("store", store)) == 0, "a store that cannot be read");
+			snprintf(cmd, sizeof cmd, "%s -p %d -d %s 2>&1 & p=$!; (sleep 2; kill $p 2>/dev/null) & wait $p; echo \"exit $?\"", relay_bin, port, dir);
+			FILE *p = popen(cmd, "r");
+			char said[600] = "";
+			size_t n = p ? fread(said, 1, sizeof said - 1, p) : 0;
+			said[n] = '\0';
+			if (p) pclose(p);
+			ck(strstr(said, "exit 1") && strstr(said, "/store: "), i ? "a store it cannot read ends the relay, and it says which" : "a store it cannot open ends the relay, and it says which");
+			ck((i ? rmdir(store) : unlink(store)) == 0, "and nothing was written in its place");
+		}
+		ck(rename(kept, store) == 0, "the store back");
+	}
+	relay_start();
+	ck(dev_sign_in(&A) == 0 && !strcmp(A.acct, acct1), "with the store back, the account is there");
 
 	/* a full account is not "another account": the browser has to say which */
 	{

@@ -65,7 +65,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define RELAY_VERSION "0.0.3"
+#define RELAY_VERSION "0.0.4"
 #define MAX_DEV    4096
 #define MAX_CHAL   512
 #define MAX_IP     1024
@@ -371,15 +371,17 @@ static void copy_field(char *dst, size_t cap, const char *src) {
 	snprintf(dst, cap, "%s", src);
 }
 
-static void store_load(void) {
+/* 0, also when there is none yet; -1 for one that is there and cannot be read whole: taken for
+   an empty one, the next change would write that over every account. */
+static int store_load(void) {
 	char path[600];
 	snprintf(path, sizeof path, "%s/store", data_dir);
 	FILE *f = fopen(path, "r");
-	if (!f) return;
+	if (!f) return errno == ENOENT ? 0 : -1;
 	char *line = NULL;
 	size_t cap = 0;
 	int na = 0, nc = 0, nl = 0, nb = 0, nx = 0;
-	while (getline(&line, &cap, f) > 0) {
+	while (errno = 0, getline(&line, &cap, f) > 0) {
 		line[strcspn(line, "\r\n")] = '\0';
 		char *save = NULL, *k = strtok_r(line, " ", &save);
 		char *f1 = strtok_r(NULL, " ", &save), *f2 = strtok_r(NULL, " ", &save);
@@ -401,8 +403,11 @@ static void store_load(void) {
 			copy_field(b->name, sizeof b->name, f3);
 		} else if (!strcmp(k, "x") && nx < MAX_SPENT) copy_field(spent[nx++], 65, f1);
 	}
+	int why = feof(f) ? 0 : errno ? errno : EIO;                      /* it ended before its end: a failed read, no memory */
 	free(line);
 	fclose(f);
+	errno = why;
+	return why ? -1 : 0;
 }
 
 /* The account a device key is bound to, into out ("" if none). */
@@ -1766,7 +1771,7 @@ int main(int argc, char **argv) {
 			if (s->id[0]) { strcat(sso_on, sso_on[0] ? " " : ", sign-in by "); strcat(sso_on, s->name); }
 		}
 	}
-	store_load();
+	if (store_load()) { fprintf(stderr, "relay: cannot read %s/store: %s. not starting: the accounts in it would be lost\n", data_dir, strerror(errno)); return 1; }
 	signal(SIGPIPE, SIG_IGN);
 	int srv = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
 	setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);

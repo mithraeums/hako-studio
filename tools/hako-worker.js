@@ -1,10 +1,8 @@
 // hako studio — the worker that runs the agent.
 //
-// Why a worker at all: hako.c blocks. It calls hk_http_fetch and waits. On the
-// main thread that would freeze the page and the seam could only return
-// promises, which C cannot read. Inside a worker both halves have synchronous
-// forms — OPFS createSyncAccessHandle for files, synchronous XMLHttpRequest for
-// HTTP — so the C loop runs unmodified and the page stays responsive.
+// Why a worker at all: hako.c works through a turn in one go, and on the main
+// thread the page would stand still for it. It pauses only where it waits, for a
+// provider or a sleep (hako-glue.js, pause), and there this worker hears the page.
 //
 // Why one instance per turn: the alternative is keeping the module alive and
 // blocking its stdin between turns, which needs SharedArrayBuffer + Atomics.wait
@@ -55,7 +53,9 @@ async function boot(wasmUrl) {
 	/* The page has no other way to learn where the agent is working, and a page
 	   pointed at the wrong directory shows an empty file list beside a file the
 	   agent just wrote. */
-	return { ok: true, dir: workDir, folder: folder ? workDir : '' };
+	/* a hako that asks whether it was stopped can be: before v0.4.11 it would run on */
+	const stops = WebAssembly.Module.imports(wasmModule).some((i) => i.name === 'hkjs_http_stopped');
+	return { ok: true, dir: workDir, folder: folder ? workDir : '', stops };
 }
 
 /* Where work goes when the platform offers no directory API. On this device
@@ -118,8 +118,8 @@ let agentVersion = '';
 
 // Run the agent once with a scripted stdin, streaming its stdout back as it goes.
 // silent: a run the page asked for as bookkeeping (a chat opened or begun), its
-// output kept from the page entirely.
-function runTurn(lines, onLine, silent) {
+// output kept from the page entirely. of: the message that asked for it, for a stop.
+async function runTurn(lines, onLine, silent, of) {
 	noteFolder();
 	let quiet = false;      /* the resume is bookkeeping, not conversation */
 	if (sessionId) {
@@ -142,6 +142,7 @@ function runTurn(lines, onLine, silent) {
 	const imports = hakoImports({
 		memory,
 		storage,
+		stopped: !!(of && of.stopped),          /* before it began */
 		log: (fd, line) => {
 			if (fd === 1 && line.indexOf('"type":"init"') >= 0) {
 				/* The agent's own state is the truth about provider and model;
@@ -211,8 +212,9 @@ function runTurn(lines, onLine, silent) {
 	Object.defineProperty(memory, 'buffer', { get: () => instance.exports.memory.buffer });
 	imports.setMalloc(instance.exports.malloc);
 
+	if (of) of.stop = imports.stop;
 	try {
-		instance.exports._start();
+		await imports.run(instance.exports);
 	} catch (e) {
 		if (!(e instanceof HakoExit)) throw e;
 	}
@@ -288,8 +290,23 @@ function safeConfig() {
 	};
 }
 
-self.onmessage = async (ev) => {
+/* One thing at a time, in the order the page asked, as when a turn blocked all of this: two
+   agents over one store would write over each other. A stop goes ahead, to every run it was
+   said to, and so does a look at files or chats while a run waits for its model. */
+const LOOKS = ['dirs', 'file-read', 'sessions', 'sessions-all', 'history'], runs = new Set();
+let last = Promise.resolve();
+self.onmessage = (ev) => {
 	const msg = ev.data || {};
+	if (msg.type === 'stop') {
+		for (const r of runs) { r.stopped = true; if (r.stop) r.stop(); }
+		return;
+	}
+	if (LOOKS.includes(msg.type) && [...runs].some((r) => r.stop)) return handle(msg);
+	if (msg.type === 'run') runs.add(msg);
+	return last = last.then(() => handle(msg)).finally(() => runs.delete(msg));
+};
+
+async function handle(msg) {
 	try {
 		if (msg.type === 'boot') {
 			const info = await boot(msg.wasmUrl || 'hako.wasm');
@@ -392,8 +409,8 @@ self.onmessage = async (ev) => {
 			   then names this chat, and every later run (a reload too) starts in it.
 			   Forgetting the id here alone left the state on the old chat, which each
 			   fresh instance resumed: a new chat went on in the old one (12-05, the app) */
-			if (msg.session) { sessionId = msg.session; runTurn([], null, true); }
-			else runTurn([JSON.stringify({ type: 'slash', cmd: ':session new' })], null, true);
+			if (msg.session) { sessionId = msg.session; await runTurn([], null, true); }
+			else await runTurn([JSON.stringify({ type: 'slash', cmd: ':session new' })], null, true);
 			await storage.flush();
 			self.postMessage({ type: 'sessions', id: msg.id, sessions: [], session: sessionId || '' });
 			return;
@@ -478,11 +495,11 @@ self.onmessage = async (ev) => {
 			// Whatever the core prints on stdout is the JSONL protocol; stderr is
 			// diagnostics. Pass both up and let the page decide.
 			let over = !msg.lines.some((l) => l.startsWith('{"type":"prompt"'));
-			runTurn(msg.lines, (fd, line) => {
+			await runTurn(msg.lines, (fd, line) => {
 				if (fd === 1 && /^\{"type":"(done|error)"/.test(line)) over = true;
-				if (fd === 1) self.postMessage({ type: 'out', line });
+				if (fd === 1) self.postMessage({ type: 'out', line, n: msg.n });
 				else self.postMessage({ type: 'log', line });
-			});
+			}, false, msg);
 			/* the prompt that named an image kept its own copy; another run (a key
 			   still being pasted, a header refresh) leaves it waiting */
 			const said = msg.lines.join('\n');
@@ -493,13 +510,13 @@ self.onmessage = async (ev) => {
 			if (!over) self.postMessage({ type: 'error', error: said.length > 4000
 				? 'that message was too long for the hako in this page: up to 4,000 characters at a time, or put it in a file'
 				: 'hako ended without an answer. try once more' });
-			self.postMessage({ type: 'done' });
+			self.postMessage({ type: 'done', n: msg.n });
 			return;
 		}
 	} catch (e) {
 		/* Name the operation: "unknown transient reason" alone is unactionable. */
 		console.error(e && e.stack || e);
-		self.postMessage({ type: 'error',
+		self.postMessage({ type: 'error', n: msg.n,
 			error: (msg.type || 'worker') + ': ' + String(e && e.message || e) });
 	}
-};
+}

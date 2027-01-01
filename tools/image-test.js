@@ -46,7 +46,7 @@ store.http = (req) => {
 store.mkdirp('/workspace');
 store.write('/hako/.hakorc', 'ai_provider=openai\nai_api_key=sk-test\nai_model=gpt-4o\n', false);
 
-function turn(lines) {
+async function turn(lines) {
 	const out = [];
 	const memory = { buffer: new ArrayBuffer(0) };
 	const imports = hakoImports({ memory, storage: store, log: (fd, l) => out.push(l) });
@@ -86,7 +86,7 @@ function turn(lines) {
 	});
 	Object.defineProperty(memory, 'buffer', { get: () => inst.exports.memory.buffer });
 	imports.setMalloc(inst.exports.malloc);
-	try { inst.exports._start(); } catch (e) { if (!(e instanceof HakoExit)) throw e; }
+	try { await imports.run(inst.exports); } catch (e) { if (!(e instanceof HakoExit)) throw e; }
 	return out;
 }
 
@@ -95,7 +95,7 @@ const staged = '/hako/.hako/inbox/test.png';
 store.mkdirp('/hako/.hako/inbox');
 store.write(staged, png, false);
 
-const out = turn([JSON.stringify({ type: 'prompt', text: 'what is this ' + staged })]);
+const out = await turn([JSON.stringify({ type: 'prompt', text: 'what is this ' + staged })]);
 const body = sent.find((b) => b.includes('what is this')) || '';
 check(body.includes('data:image/png;base64,' + b64), 'the provider gets the image, byte for byte');
 check(!body.includes(staged), 'the prompt carries [image #N], not the staged path');

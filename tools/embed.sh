@@ -14,15 +14,16 @@ set -e
 csp() {
 	command -v openssl >/dev/null 2>&1 || { echo "embed: --csp needs openssl" >&2; return 1; }
 	n=$(grep -c '^<script>$' "$1") || { echo "embed: no <script> in $1" >&2; return 1; }
-	grep -q 'http-equiv="Content-Security-Policy" content="' "$1" || { echo "embed: no policy in $1" >&2; return 1; }
+	grep -q '^[[:space:]]*<meta http-equiv="Content-Security-Policy" content="' "$1" || { echo "embed: no policy in $1" >&2; return 1; }
 	src=; i=1
 	while [ "$i" -le "$n" ]; do
 		h=$(LC_ALL=C awk -v k="$i" '$0 == "<script>" { on = (++s == k); if (on) printf "\n"; next } $0 == "</script>" { if (on) exit; next } on' "$1" \
 			| openssl dgst -sha256 -binary | openssl base64 -A)
 		src="$src'sha256-$h' "; i=$((i + 1))
 	done
-	LC_ALL=C sed -e "s|script-src [^;]*; worker-src [^;]*; ||" \
-		-e "s|\(http-equiv=\"Content-Security-Policy\" content=\"\)|\1script-src $src'wasm-unsafe-eval'; worker-src 'self'; |" "$1" > "$1.csp" && mv "$1.csp" "$1"
+	# the page's own policy only: its scripts carry another one as text, for the frame a web page is shown in
+	LC_ALL=C sed -e "/^[[:space:]]*<meta http-equiv=/s|script-src [^;]*; worker-src [^;]*; ||" \
+		-e "/^[[:space:]]*<meta http-equiv=/s|\(http-equiv=\"Content-Security-Policy\" content=\"\)|\1script-src $src'wasm-unsafe-eval'; worker-src 'self'; |" "$1" > "$1.csp" && mv "$1.csp" "$1"
 }
 if [ "$1" = --csp ]; then csp "$2"; exit; fi
 
@@ -73,6 +74,15 @@ gzip -9 -n -c "$GZ.html" > "$GZ"
 		printf '#define HAKO_WEB_HAVE_ICON 1\n'
 		printf 'static const unsigned char HAKO_WEB_ICON[] = {\n'
 		emit_bytes "$ICON"
+		printf '0 };\n'
+	fi
+
+	# where a web page of the folder runs when it is opened (index.html, frameView)
+	FRAME=$(dirname "$0")/frame.html
+	if [ -f "$FRAME" ]; then
+		printf '\n#define HAKO_WEB_HAVE_FRAME 1\n'
+		printf 'static const unsigned char HAKO_WEB_FRAME[] = {\n'
+		emit_bytes "$FRAME"
 		printf '0 };\n'
 	fi
 } > "$DST"

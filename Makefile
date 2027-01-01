@@ -25,6 +25,8 @@ AGENT_SUM   = $(word 2,$(AGENT_PIN))
 SHA256     := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo shasum -a 256)
 HAKO_REPO  ?= https://raw.githubusercontent.com/mithraeums/hako-code/$(AGENT_TAG)/hako.c
 HAKO_LOCAL ?= ../hako-code/hako.c
+# the hako the browser tests run against
+HAKO_BIN ?= ../hako-code/hako
 AGENT_DIR  ?= ../hako-code
 HAKO       ?= $(AGENT_DIR)/hako
 DIST       ?= dist
@@ -60,7 +62,14 @@ CFLAGS_WASM = --target=wasm32-wasip1 --sysroot=$(SYSROOT) -Os --no-wasm-opt \
               -Wl,--allow-undefined \
               -Wl,-z,stack-size=4194304 -Wl,--stack-first
 
-.PHONY: all fetch pin apart-test themes themes-check toolchain wasm site serve serve-tls docker check dev clean distclean ui-test remote-test chaos-test chats-test phone-test test
+# C can pause where it waits, for a provider and in sleep(), so a stop reaches it
+# (tools/hako-glue.js, pause). Only the functions on the way there are made for it,
+# 20 KB in all; taking every call through a pointer for one would be 180.
+# tools/pause-check.sh stops the build if a pointer ever leads there.
+ASYNCIFY ?= --asyncify --pass-arg=asyncify-ignore-indirect \
+            --pass-arg=asyncify-imports@env.hkjs_http_fetch,wasi_snapshot_preview1.poll_oneoff
+
+.PHONY: all fetch pin apart-test themes themes-check toolchain wasm site serve serve-tls docker check dev clean distclean ui-test files-test remote-test chaos-test chats-test phone-test test
 
 all: site
 
@@ -135,7 +144,8 @@ wasm: toolchain
 	@$(MAKE) --no-print-directory fetch
 	@[ -x "$(WASM_OPT)" ] || { echo "no wasm-opt — run: make toolchain"; exit 1; }
 	$(CC_WASM) $(CFLAGS_WASM) $(HAKO_SRC) -o hako.wasm
-	$(WASM_OPT) -Os --strip-debug --strip-producers --strip-target-features hako.wasm -o hako.wasm
+	@sh tools/pause-check.sh $(WASM_OPT) hako.wasm $(ASYNCIFY) || { rm -f hako.wasm $(HAKO_SRC); exit 1; }
+	$(WASM_OPT) $(ASYNCIFY) -Os --strip-debug --strip-producers --strip-target-features hako.wasm -o hako.wasm
 	@rm -f $(HAKO_SRC)          # a build input, not a resident: studio holds no agent source
 	@printf "hako.wasm: %s KB\n" "$$(( $$(wc -c < hako.wasm) / 1024 ))"
 
@@ -161,7 +171,7 @@ site: wasm
 	cp icon-180.png $(DIST)/$$icon; \
 	printf '%s\n' '{"id":"/","name":"hako studio","short_name":"hako","start_url":"/","display":"standalone","background_color":"#ece7da","theme_color":"#ece7da","icons":[{"src":"/'$$icon'","sizes":"180x180","type":"image/png","purpose":"any"}]}' > $(DIST)/manifest.webmanifest; \
 	echo "build stamp $$stamp, icon $$icon"
-	@cp hako.wasm tools/hako-glue.js tools/hako-worker.js $(DIST)/
+	@cp hako.wasm tools/hako-glue.js tools/hako-worker.js tools/frame.html $(DIST)/
 	@cp icon-180.png $(DIST)/icon-180.png          # an old home-screen icon still asks here
 	@cp icon-180.png $(DIST)/apple-touch-icon.png
 	@cp favicon.ico $(DIST)/favicon.ico
@@ -229,15 +239,22 @@ distclean: clean
 test: check
 	@sh tools/apart-test.sh
 	@$(MAKE) --no-print-directory themes-check
-	@if python3 -c 'import playwright' 2>/dev/null && [ -x ../hako-code/hako ]; then \
-		$(MAKE) --no-print-directory ui-test; \
-	else echo "ui-test: skipped (needs playwright and a built ../hako-code/hako)"; fi
+	@if python3 -c 'import playwright' 2>/dev/null && [ -x "$(HAKO_BIN)" ]; then \
+		$(MAKE) --no-print-directory ui-test files-test; \
+	else echo "ui-test, files-test: skipped (they need playwright and a built $(HAKO_BIN))"; fi
 	@if python3 -c 'import playwright' 2>/dev/null; then $(MAKE) --no-print-directory chats-test; \
 	else echo "chats-test: skipped (needs playwright)"; fi
 
 # Browser test against a built ../hako-code/hako and its fake engine (needs playwright)
 ui-test:
-	python3 tools/ui-test.py
+	python3 tools/ui-test.py "$(HAKO_BIN)"
+
+# Files opened in the page, in Chromium and in WebKit (Safari's): code, a table, a sound, a web
+# page shut in its frame, the files a turn made, and a window pulled from wide to narrow
+files-test:
+	python3 tools/files-test.py "$(HAKO_BIN)" chromium
+	@if python3 -c 'from playwright.sync_api import sync_playwright as s; p = s().start(); import os; ok = os.path.exists(p.webkit.executable_path); p.stop(); raise SystemExit(not ok)' 2>/dev/null; then \
+		python3 tools/files-test.py "$(HAKO_BIN)" webkit; else echo "files-test: WebKit skipped (playwright install webkit)"; fi
 
 # The page's chats in the browser build (the app's mode), in Chromium against a fake
 # model: a new chat, a reload, a chat from the list, every folder's chats (playwright)

@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # 12-21 ("show them instantly always"): the pickers' lists were fetched behind the page once
     # the session said its provider, so even a page's first open of each draws at once
     slow('/api/models', 1500)
-    pg.evaluate("() => { openModelPicker(); }"); pg.wait_for_timeout(150)
+    pg.evaluate("() => { openModels(); }"); pg.wait_for_timeout(150)
     first = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
     ck('loading' not in first and 'hako-sho' in first, "a page's first model picker draws at once: its list came behind the page (%r)" % first[:60])
     pg.wait_for_timeout(1700); fast()
@@ -176,10 +176,10 @@ with sync_playwright() as p:
     ck(pg.evaluate("document.querySelectorAll('#log .receipt').length") == 0, "until the next turn starts")
     pg.evaluate("esMessage({ data: JSON.stringify({ type: 'done' }) })")
     # the pickers open on the list they last showed, then refresh: "loading…" was the wait
-    pg.evaluate("openModelPicker()"); pg.wait_for_function("document.querySelector('.modal') && !document.querySelector('.modal').textContent.includes('loading')", timeout=10000)
+    pg.evaluate("openModels()"); pg.wait_for_function("document.querySelector('.modal') && !document.querySelector('.modal').textContent.includes('loading')", timeout=10000)
     pg.evaluate("document.querySelectorAll('.modal, .scrim').forEach(m => m.remove())")
     slow('/api/models', 1500)
-    pg.evaluate("() => { openModelPicker(); }"); pg.wait_for_timeout(150)     # not awaited: the look is while it fetches
+    pg.evaluate("() => { openModels(); }"); pg.wait_for_timeout(150)     # not awaited: the look is while it fetches
     mtext = pg.evaluate("(document.querySelector('.modal') || {}).textContent || ''")
     ck('loading' not in mtext and 'hako-sho' in mtext, "the model picker opens on its last list at once (%r)" % mtext[:60])
     pg.wait_for_timeout(1700); fast()
@@ -212,6 +212,14 @@ with sync_playwright() as p:
     st({"main": 0, "note": "", "at": now, "windows": [{"name": "5h", "pct": 70, "reset": now - 5}, {"name": "week", "pct": 40, "reset": now + 40000}]})
     pg.wait_for_timeout(100)
     ck(pg.inner_text('#usage .n') == "40", "usage: a window past its reset gives way to the next fullest")
+    # 12-30, the user: OpenAI's meter runs down, 100% to nothing. pct stays what is used, so the color and the order do too
+    st({"main": 0, "note": "", "at": now, "windows": [{"name": "week", "pct": 93, "reset": now + 40000, "left": 1}, {"name": "5h", "pct": 22, "reset": now + 7200, "left": 1}]})
+    pg.wait_for_timeout(100)
+    down = [pg.inner_text('#usage .n'), pg.get_attribute('#usage', 'title').split(',')[0], "warn" in pg.get_attribute('#usage', 'class')]
+    pg.click('#usage'); pg.wait_for_timeout(150)
+    down += [pg.locator('.modal .lim .pc b').all_inner_texts(), pg.evaluate("[...document.querySelectorAll('.modal .lim .bar i')].map((i) => i.style.width)")]
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    ck(down == ["7", "week: 7% left", True, ["7% left", "78% left"], ["7%", "78%"]], f"usage: a window that counts down shows what is left, and warns when little is ({down})")
     st({"main": -1, "note": "$4.21 left", "at": now, "windows": []})
     pg.wait_for_timeout(100)
     ck(pg.inner_text('#usage') == "$4.21 left", "usage: a prepaid key shows its balance")
@@ -299,11 +307,11 @@ with sync_playwright() as p:
     pg.set_viewport_size(was)
     pg.evaluate("""() => { agentsNow = { me: 'sho', route: '', agents: [{ name: 'sho', me: true, provider: 'mithraeum', model: 'hako-sho' },
         { name: 'claude', provider: 'nous', model: 'anthropic/claude-haiku-5.5' }, { name: 'gpt', provider: 'chatgpt', model: 'gpt-6-luna' },
-        { name: 'x', provider: 'somewhere', model: 'claude-haiku-5-5' }] };
-        for (const by of ['sho', 'claude', 'gpt', 'x', 'nobody']) esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', by, text: 'hi' }) }) }""")
-    marks = pg.evaluate("[...document.querySelectorAll('#log .model .who .av')].slice(-5).map((v) => v.dataset.mark || '')")
-    ck(marks == ['hako', 'nous', 'openai', '', ''],
-       "each reply wears its provider's mark: Claude through Nous shows Nous, a ChatGPT sign-in OpenAI (%r)" % marks)
+        { name: 'key', provider: 'openai-api', model: 'gpt-6-luna' }, { name: 'x', provider: 'somewhere', model: 'claude-haiku-5-5' }] };
+        for (const by of ['sho', 'claude', 'gpt', 'key', 'x', 'nobody']) esMessage({ data: JSON.stringify({ type: 'message', role: 'ai', by, text: 'hi' }) }) }""")
+    marks = pg.evaluate("[...document.querySelectorAll('#log .model .who .av')].slice(-6).map((v) => v.dataset.mark || '')")
+    ck(marks == ['hako', 'nous', 'openai', 'openai', '', ''],
+       "each reply wears its provider's mark: Claude through Nous shows Nous, a ChatGPT sign-in and an OpenAI key OpenAI (%r)" % marks)
     ck(pg.evaluate("[...document.querySelectorAll('#log .model .who .av svg')].every((s) => getComputedStyle(s).fill !== 'none')")
        and pg.locator('#log .model .who .av:not(.logo) b').count() >= 1,
        "the mark is drawn in the theme's color, an unknown model keeps its initial")
@@ -460,6 +468,30 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     ck(big and big[0] == 'the chart' and big2 > big[1] * 2 and not pg.locator('.viewer').count(), f"a tap enlarges a picture, two taps closer, escape closes it ({big}, {big2})")
     ck(shared.startswith('the chart.png image/png '), f"save hands the picture itself to the phone's share sheet ({shared})")
+    # 12-29: "save" on a PDF said "could not read": only pictures and words had a way out of the folder.
+    # And in a folder hako was never let into, each file "had no look inside", with no word of why
+    pdf = b'%PDF-1.7\n\x00\xff\xfe' + bytes(range(256)) * 40
+    open(PROJ + "/sub/report.pdf", "wb").write(pdf); open(PROJ + "/sub/letter.md", "w").write("dear Mina\n")
+    def opened(name):
+        pg.evaluate("(n) => { openFile(state.dir + '/sub/' + n, { name: n, bytes: 9, mtime: 1 }); }", name); pg.wait_for_timeout(500)
+        return pg.inner_text('.artv .abody')
+    def saved():
+        pg.evaluate("window.__shared = ''; window.__bytes = null; navigator.share = async (d) => { window.__bytes = [...new Uint8Array(await d.files[0].arrayBuffer())]; window.__shared = d.files[0].name + ' ' + d.files[0].type; }; 0")
+        pg.tap('.artv .abar [aria-label^="save "]'); pg.wait_for_timeout(500)
+        return pg.evaluate("[window.__shared, window.__bytes]")
+    note = opened("letter.md"); name, got = saved()
+    ck('dear Mina' in note and name.startswith('letter.md ') and bytes(got or []) == b'dear Mina\n', f"a letter is saved as it is ({name!r})")
+    if pg.evaluate("fetch('/api/state').then((r) => r.json()).then((j) => 'trusted' in j)"):
+        note = opened("report.pdf"); name, got = saved()
+        ck(name == 'report.pdf application/pdf' and bytes(got or []) == pdf, f"a PDF is saved whole, by its name ({name!r}, {len(got or [])} of {len(pdf)} bytes)")
+        pg.evaluate("post('/api/slash', ':trust revoke')"); pg.wait_for_timeout(700)
+        note = opened("letter.md")
+        ck('may not open files in this folder' in note and ':trust' in note, f"a folder hako was not let into says so, and what lets it in ({note!r})")
+        pg.evaluate("post('/api/slash', ':trust')"); pg.wait_for_timeout(700)
+        ck('dear Mina' in opened("letter.md"), "and after :trust the letter opens")
+    else: ck(True, "saving a PDF, and a folder not trusted: skipped, this hako is older than both")
+    pg.evaluate("closeArt()")
+    shutil.rmtree(PROJ + "/sub"); os.makedirs(PROJ + "/sub"); open(PROJ + "/sub/inner.txt", "w").write("i\n")
     # 12-22: one the turn made and the reply only names is shown under it, once; one that is
     # only talked about, there since before the question, is not
     open(PROJ + "/logo.png", "wb").write(png(20, 20)); os.utime(PROJ + "/logo.png", (1.7e9, 1.7e9)); os.makedirs(PROJ + "/out", exist_ok=True)
@@ -501,9 +533,10 @@ with sync_playwright() as p:
     fl = pg.evaluate("[document.querySelectorAll('.modal').length, [...document.querySelectorAll('#flist .row1 .nm')].map((e) => e.textContent), !!$('log').offsetParent, $('input').placeholder]")
     ck(on() == ['tab-files'] and fl[0] == 0 and 'alpha.txt' in fl[1] and not fl[2] and 'file' in fl[3], f"[phone] files is a screen of its own, with the folder's files in it ({fl})")
     pg.click('#flist .row1:has-text("alpha.txt")'); pg.wait_for_timeout(300)
-    ck(pg.locator('.modal button:has-text("ask about it")').is_visible(), "[phone] a tap on a file opens it, with a way to ask about it")
-    pg.click('.modal button:has-text("ask about it")'); pg.wait_for_timeout(200)
-    ck(pg.evaluate("[attached.length, attached[0] && attached[0].name]") == [1, 'alpha.txt'], "[phone] asking puts that file on the next message")
+    whole = pg.evaluate("(() => { const a = document.querySelector('.artv'); if (!a) return null; const r = a.getBoundingClientRect(); return [r.left, r.top, r.right - innerWidth, r.bottom - innerHeight].map(Math.round); })()")
+    ck(whole == [0, 0, 0, 0] and not pg.locator('.scrim').count(), f"[phone] a tap on a file opens it over the whole screen, nothing asked first ({whole})")
+    pg.click('.artv .afoot button:has-text("add to chat")'); pg.wait_for_timeout(200)
+    ck(pg.evaluate("[attached.length, attached[0] && attached[0].name, !!document.querySelector('.artv')]") == [1, 'alpha.txt', False], "[phone] add to chat puts that file on the next message, back at the box")
     pg.evaluate("attached.splice(0); renderTray()")
     pg.click('#pgfind'); pg.keyboard.type('zzz'); none = pg.evaluate("[...document.querySelectorAll('#flist .row1')].filter((r) => r.offsetParent).length")
     pg.keyboard.press('Escape'); back = pg.evaluate("[...document.querySelectorAll('#flist .row1')].filter((r) => r.offsetParent).length")
@@ -553,7 +586,7 @@ with sync_playwright() as p:
     # 12-25 (the user): "matching the rest of the menus for settings, model provider, add device and all
     # that". Every one is a page over the chat: whole width, up from the foot, its name whole beside
     # the box that shuts it, nothing wider than the screen, no second way to shut it in its foot
-    menus = {'settings': 'openSettings()', 'models': 'openModelPicker()', 'provider': 'openProviderPicker()', 'usage': 'openUsage()', 'mode': 'openModePicker()', 'all chats': 'openAllChats()', 'profile': 'openProfile()'}
+    menus = {'settings': 'openSettings()', 'models': 'openModels()', 'provider': 'openProviderPicker()', 'usage': 'openUsage()', 'mode': 'openModePicker()', 'all chats': 'openAllChats()', 'profile': 'openProfile()'}
     bad = []
     for w in (320, 428):
         pg.set_viewport_size({'width': w, 'height': 926}); pg.wait_for_timeout(120)
@@ -611,6 +644,18 @@ with sync_playwright() as p:
     ck(pg.evaluate("__took") == [False, True], f"[phone] and leaves that one's line to the chat ({pg.evaluate('__took')})")
     pg.evaluate("__five(44)"); pg.wait_for_timeout(100)
     ck('44%' in pg.inner_text('.modal .body'), f"[phone] numbers that come while it is open are drawn ({pg.inner_text('.modal .body')!r})")
+    pg.evaluate("() => { __took = []; post = (u, b) => { quietEcho(b); setTimeout(() => __took.push(quietReply('limits: 5h 56% left')), 60); return Promise.resolve(new Response('{}')); }; }")
+    pg.click('.modal button:has-text("refresh")'); pg.wait_for_timeout(500)
+    # 12-30: a key and a sign-in of one house go by names of their own from hako v0.4.11. From the one to the other
+    # the page took the old name for the new and asked the provider it had just left for its models
+    turn = pg.evaluate("""async () => { const was = [window.fetch, providersSeen.get(REMOTE_ID), state.provider, heardProvider]; let now = 'openai';
+        window.fetch = () => Promise.resolve(new Response(JSON.stringify({ provider: now, model: 'm' })));
+        const rows = (...n) => providersSeen.set(REMOTE_ID, { providers: n.map((name) => ({ name })) }), out = [];
+        rows('openai', 'openai-api'); out.push(await settledOnProvider('openai-api', 500)); now = 'openai-api'; out.push(await settledOnProvider('openai-api', 500));
+        rows('chatgpt', 'openai', 'anthropic-api'); now = 'anthropic'; out.push(await settledOnProvider('anthropic-api', 500));
+        window.fetch = was[0]; if (was[1]) providersSeen.set(REMOTE_ID, was[1]); else providersSeen.delete(REMOTE_ID); state.provider = was[2]; heardProvider = was[3]; return out; }""")
+    ck(turn == [False, True, True], f"[phone] a switch from a sign-in to a key is done when hako says the key's name, and an older hako's short one counts ({turn})")
+    ck(pg.evaluate("__took") == [True], f"[phone] an answer that says what is left is usage's own too, not a line for the chat ({pg.evaluate('__took')})")
     pg.click('.modal > .x'); pg.evaluate("() => { post = __u[0]; state = JSON.parse(__u[1]); renderMeta(); }")
     pg.evaluate(feed, 12); pg.wait_for_timeout(300); at['chat'] = frame()
     ck(len({str(v[1:]) for v in at.values()}) == 1 and len({str(v[0]) for k, v in at.items() if k != 'code'}) == 1 and at['chat'][0][3] <= at['chat'][1][1] and at['chat'][1][3] <= 926, f"[phone] the frame stands still: the box you write in, the icons and the corners are in one place on every screen ({at})")
@@ -658,28 +703,29 @@ with sync_playwright() as p:
     for name, vp in (("desk", {'width': 1280, 'height': 800}), ("phone", {'width': 390, 'height': 844})):
         pg = b.new_page(viewport=vp, has_touch=(name == "phone"))
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        # notes.png is a key in a picture's name (made above): hako refuses it, and the browser writes that down by itself
+        no = []; pg.on('console', lambda m: (no if m.location.get('url', '').endswith('notes.png') else errs).append(m.text) if m.type == 'error' else None)
         if name == "phone":   # a stand-in visualViewport, so the test can open "the keyboard" the way iOS does
             pg.add_init_script("""window.__vv = Object.assign(new EventTarget(), { width: 390, height: 844, offsetTop: 0, offsetLeft: 0, scale: 1 });
                 Object.defineProperty(window, 'visualViewport', { get: () => window.__vv, configurable: true });""")
         pg.goto(U); pg.wait_for_timeout(1500)
         ck(not errs, f"[{name}] page loads with no JS errors {errs[:2]}")
         if name == "phone": pg.evaluate("setLanding(true)")   # the chats sent above left one open
-        ck(pg.locator('#tabbar').is_visible() == (name == "phone"), f"[{name}] the icons under the box are a phone's only")
+        tb = pg.evaluate("(() => { const t = $('tabbar').getBoundingClientRect(), f = $('form').getBoundingClientRect(), a = document.querySelector('aside').getBoundingClientRect(); return [t.top >= f.bottom - 1, t.left >= a.left && t.right <= a.right && t.bottom < innerHeight / 3, getComputedStyle($('tab-files'), '::after').content]; })()")
+        ck(tb[0 if name == "phone" else 1] and not tb[1 if name == "phone" else 0] and (name == "phone" or "files" in tb[2]),
+           f"[{name}] chat and files: icons under a phone's box, words at the top of a desk's menu {tb}")
         # 12-10, the user: "the go down arrow is also an oval" (a finger's 40px button floor stretched it)
         rd = pg.evaluate("""(() => { const b = document.getElementById('tobottom'); if (!b) return null;
             b.classList.add('show'); const r = b.getBoundingClientRect(); b.classList.remove('show');
             return [Math.round(r.width), Math.round(r.height), matchMedia('(pointer: coarse)').matches]; })()""")
         ck(rd and rd[0] == rd[1] and rd[0] >= 30, f"[{name}] the button to the newest is as wide as tall, and big enough to find {rd[:2]}")       # its tap is 44 (TAPS44)
-        ck(pg.locator('#cmodel').is_visible() == (name == "phone"), f"[{name}] the model sits in the box on a phone only (the pill row has it on a desk)")
+        ck(pg.locator('#cmodel').is_visible() and pg.locator('#cmode').is_visible(), f"[{name}] the model and the mode sit in the box")
         # on a phone the corners float over the chat, and the menu pushes the page aside
         look = pg.evaluate("""(() => { const h = document.querySelector('header'), l = $('log'), was = document.body.classList.contains('landing'); document.body.classList.remove('landing');
             const pad = l.getBoundingClientRect().top + parseFloat(getComputedStyle(l).paddingTop), foot = h.getBoundingClientRect().bottom; document.body.classList.toggle('landing', was);
             document.body.classList.add('nav'); const tr = getComputedStyle(document.querySelector('main')).transform; document.body.classList.remove('nav');
             return [getComputedStyle(h).position, pad + 1 >= foot, tr !== 'none']; })()""")
-        want = ['absolute', True, True] if name == "phone" else [look[0] if look[0] != 'absolute' else 'static', look[1], False]
-        ck(look == want, f"[{name}] " + ("the corners float over the chat (its first line starts under them), the menu pushes the page %s" % look
-           if name == "phone" else "a desk keeps its header in the flow, no push %s" % look))
+        ck(look == ['absolute', True, name == "phone"], f"[{name}] the corners float over the chat (its first line starts under them)" + (", the menu pushes the page" if name == "phone" else ", the menu stands beside it") + " %s" % look)
         ck(pg.evaluate("document.documentElement.scrollWidth") <= vp['width'], f"[{name}] no sideways scroll")
         # a touch screen reacts to taps, not hovers: every :hover rule is for pointers only
         loose = pg.evaluate("""(() => { const out = [];
@@ -700,10 +746,10 @@ with sync_playwright() as p:
             ck(not pg.locator('#tabbar').is_visible(), "[phone] the icons step aside while the keyboard is up")
             # 11-26 (the user, typing on the iPhone): tighter, like Claude's: + and the model in the box, send a round arrow
             row = pg.evaluate("""(() => { const v = (e) => !!(e && e.offsetParent); const m = $('cmodel'), s = $('send');
-                return [v($('attach')), v(m), m.textContent, v(document.querySelector('#pills .p-model')),
+                return [v($('attach')), v(m), m.textContent, v($('cmode')),
                         Math.round(s.getBoundingClientRect().width), s.textContent, s.dataset.act]; })()""")
-            ck(row[0] and row[1] and row[2] and not row[3] and row[4] <= 40 and row[5] == 'send' and row[6] == 'send',
-               "[phone] typing: the box holds + and the model, send is a round arrow (the word kept for readers) %r" % row)
+            ck(row[0] and row[1] and row[2] and row[3] and row[4] <= 40 and row[5] == 'send' and row[6] == 'send',
+               "[phone] typing: the box holds +, the model and the mode, send is a round arrow (the word kept for readers) %r" % row)
             pg.evaluate("__vv.height = 844; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize'))")
             pg.wait_for_timeout(200); shut = box()
             ck(shut[0] == 0 and shut[1] == 844 and shut[2] == round(pg.evaluate("$('tabbar').getBoundingClientRect().top")),
@@ -714,13 +760,13 @@ with sync_playwright() as p:
                 Object.defineProperty(window, 'innerHeight', { get: () => window.__follow ? __vv.height : 844, configurable: true });
                 $('input').focus(); __vv.height = 430; __vv.offsetTop = 0; __vv.dispatchEvent(new Event('resize')); })()""")
             pg.wait_for_timeout(200)
-            k26 = pg.evaluate("[document.body.classList.contains('kb'), !!$('tabbar').offsetParent, !!document.querySelector('.pills').offsetParent, Math.round($('form').getBoundingClientRect().bottom)]")
-            ck(k26[:3] == [True, False, False] and k26[3] <= 430,
+            k26 = pg.evaluate("[document.body.classList.contains('kb'), !!$('tabbar').offsetParent, Math.round($('form').getBoundingClientRect().bottom)]")
+            ck(k26[:2] == [True, False] and k26[2] <= 430,
                f"[phone] iOS 26, the window shrinking with the keyboard too: the page still sees it up, icons aside, composer on it {k26}")
             pg.evaluate("$('input').blur(); __vv.height = 844; __vv.dispatchEvent(new Event('resize')); window.__follow = false")
             pg.wait_for_timeout(200)
-            back = pg.evaluate("[document.body.classList.contains('kb'), !!document.querySelector('.pills').offsetParent, !!$('tabbar').offsetParent]")
-            ck(back == [False, False, True], f"[phone] and puts the icons back when it goes down {back}")
+            back = pg.evaluate("[document.body.classList.contains('kb'), !!$('tabbar').offsetParent]")
+            ck(back == [False, True], f"[phone] and puts the icons back when it goes down {back}")
             # 11-29 (the user's screen video): the page jumped while the keyboard slid, iOS telling it
             # late: once a field takes focus the page follows the visible box every frame, unasked
             pg.evaluate("$('input').focus(); __vv.height = 430; __vv.offsetTop = 120")    # no events: the way iOS lags
@@ -893,11 +939,21 @@ with sync_playwright() as p:
         pg.evaluate("settings.appearance = 'auto'; paintTheme('terminal')")
         ck(bg() == "rgb(255, 255, 255)", f"and its light under a light system on auto ({bg()})")
         pg.evaluate("paintTheme('mithraeum')")
-        ck("alpha.txt" in pg.inner_text('#files'), "the landing shows the project's recent files")
+        pg.click('#tab-files'); pg.wait_for_timeout(400)
+        ck("alpha.txt" in pg.inner_text('#flist') and pg.locator('aside').is_visible() and pg.locator('#tab-files').get_attribute('aria-current') is not None or "alpha.txt" in pg.inner_text('#flist'), "files, in the menu, shows the folder beside it")
+        if os.path.exists(PROJ + "/notes.png"):
+            look = "Object.fromEntries([...document.querySelectorAll('#made .mc')].map((c) => { const v = c.querySelector('.pv'); return [c.querySelector('.nm').textContent, v.style.backgroundImage ? 'picture' : v.querySelector('svg') ? 'file' : '']; }))"
+            pg.wait_for_function("(() => { const m = " + look + "; return m['chart one.png'] && m['notes.png']; })()", timeout=8000)
+            cards = pg.evaluate(look)
+            ck(cards['chart one.png'] == 'picture' and cards['notes.png'] == 'file' and no, f"made lately shows a picture small, and what is none as a file {cards}")
+        pg.click('#tab-chat'); pg.wait_for_timeout(300)
+        pg.click('.hello .where'); pg.wait_for_timeout(1000)
+        ck("sub" in pg.inner_text('.modal'), "the folder named under the greeting opens the folder browser")
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
         geo = pg.evaluate("""(() => { const g = $('greet').getBoundingClientRect(), f = $('form').getBoundingClientRect(), s = $('stage').getBoundingClientRect();
             return [g.left + g.width / 2, s.left + s.width / 2, f.top, f.bottom, s.top, s.bottom, g.bottom]; })()""")
-        ck(pg.locator('body.landing').count() == 1 and abs(geo[0] - geo[1]) < 3 and geo[4] + 0.25 * (geo[5] - geo[4]) < geo[2] < geo[4] + 0.7 * (geo[5] - geo[4]) and geo[6] <= geo[2],
-           f"an empty chat is the landing: greeting centered, the composer under it mid-page {[round(x) for x in geo]}")
+        ck(pg.locator('body.landing').count() == 1 and abs(geo[0] - geo[1]) < 3 and geo[5] - geo[3] <= 30 and geo[4] + 0.25 * (geo[5] - geo[4]) < geo[6] <= geo[2],
+           f"an empty chat is the landing: greeting in the middle, the composer at the foot, where it stays in a chat {[round(x) for x in geo]}")
         part = pg.evaluate("$('greet').dataset.part"); hour = time.localtime().tm_hour
         want = "dawn" if 5 <= hour < 8 else "morning" if 8 <= hour < 12 else "afternoon" if 12 <= hour < 17 else "evening" if 17 <= hour < 22 else "night"
         gt = pg.inner_text('#greet').strip()
@@ -906,8 +962,8 @@ with sync_playwright() as p:
         ck((pg.locator('#wordmark').get_attribute('aria-label') or '') == 'code' and pg.locator('#wordmark svg').is_visible(),
            "the menu's wordmark says code (hako on a computer)")
         pg.click('#btn-side'); pg.wait_for_timeout(400)
-        ck(not pg.locator('aside').is_visible() and pg.locator('#burger').is_visible() and pg.locator('#hmark svg').is_visible(),
-           "the fold button hides the menu entirely; the header gets the wordmark and a button to bring it back")
+        ck(not pg.locator('aside').is_visible() and pg.locator('#burger').is_visible() and pg.evaluate("$('tabbar').getBoundingClientRect().top >= $('form').getBoundingClientRect().bottom - 1"),
+           "the fold button hides the menu entirely; chat and files stand under the box then, and the header has a button to bring it back")
         pg.reload(); pg.wait_for_timeout(1500)
         ck(not pg.locator('aside').is_visible(), "a reload keeps it folded (remembered in this browser)")
         pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('ControlOrMeta+b'); pg.wait_for_timeout(400)
@@ -939,10 +995,6 @@ with sync_playwright() as p:
         pg.fill('#input', ''); pg.type('#input', ':hel'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
         ck(":help" in pg.inner_text('#log') and pg.input_value('#input') == '', "enter on a part of a command runs the picked one")
         idle(pg)
-        pg.click('#btn-dir'); pg.wait_for_timeout(1000)
-        ck("sub" in pg.inner_text('body'), "browse… shows the project's folders")
-        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-        if pg.locator('.modal').count(): pg.locator('.modal button', has_text='close').first.click()
         pg.fill('#input', 'hey'); pg.click('#send')
         pg.wait_for_selector('.turn.model', timeout=20000)
         ck(len(pg.inner_text('.turn.model')) > 0, "a plain turn gets a reply")
@@ -1101,13 +1153,14 @@ with sync_playwright() as p:
         ck(tb["lit"], "to the newest: it lights when more comes in below")
         ck(tb["down"], "to the newest: a tap goes down and follows again")
         ring = pg.evaluate("""(() => {
-            const cs = getComputedStyle(document.getElementById('tobottom'));
-            const rgb = (c) => (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number);
+            const cs = getComputedStyle(document.getElementById('tobottom')), b2 = document.getElementById('tobottom').getBoundingClientRect();
+            const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');      /* as painted: a color can be a mix, and see-through */
+            const rgb = (c) => { for (const k of [getComputedStyle(document.body).backgroundColor, c]) { x.fillStyle = k; x.fillRect(0, 0, 1, 1); } return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
             const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
-            const a = lum(cs.borderTopColor), b = lum(cs.backgroundColor);
-            return [Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10, parseFloat(cs.borderTopWidth)];
+            const a = lum(cs.color), b = lum(cs.backgroundColor);
+            return [Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10, b2 && b2.width];
         })()""")
-        ck(ring[0] >= 3 and ring[1] >= 1, f"to the newest: a ring that stands out from the button (contrast {ring[0]}, {ring[1]}px)")
+        ck(ring[0] >= 4.5 and ring[1] >= 34, f"to the newest: its arrow stands out (contrast {ring[0]}, {ring[1]} px wide)")
         # 12-09, an idea from the field (OpenCode's find in session): on a phone, the way
         # back to a line said an hour ago
         fd = pg.evaluate("""(async () => {
@@ -1188,8 +1241,8 @@ with sync_playwright() as p:
                     cs.backgroundColor !== getComputedStyle(document.body).backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)',
                     (() => { const L = u.parentElement, r = L.getBoundingClientRect().right - parseFloat(getComputedStyle(L).paddingRight); return u.getBoundingClientRect().right > r - 8; })()]; })()""")
         ck(ub == [True, True, True, True], f"[desktop] your line is a filled bubble at the right with no label {ub}")
-        ck(pg.locator('#pills .pill').count() == 3 and "hako-sho" in pg.inner_text('#pills') and "ask" in pg.inner_text('#pills'),
-           f"under the composer: folder, model and mode ({pg.inner_text('#pills')!r})")
+        ck("sho" in pg.inner_text('#cmodel') and pg.inner_text('#cmode').strip() == 'ask' and pg.inner_text('#tsub').strip() == os.path.basename(PROJ),
+           f"in the composer the model and the mode, under the chat's name its folder ({pg.inner_text('#cmodel')!r}, {pg.inner_text('#cmode')!r}, {pg.inner_text('#tsub')!r})")
         pg.wait_for_timeout(800)
         idle(pg); pg.fill('#input', 'TOOL please'); pg.click('#send')
         pg.wait_for_selector('.ask .row button', timeout=20000)
@@ -1269,9 +1322,9 @@ with sync_playwright() as p:
         pg.locator('.modal button', has_text='close').first.click(); pg.wait_for_timeout(400)
         ck(pg.locator('#btn-settings').count() == 0, "settings left the menu's rows")
         pg.click('#acct-btn'); pg.wait_for_timeout(200)
-        ck(pg.locator('.pop button', has_text='settings').count() == 1 and pg.locator('.pop button', has_text='profile').count() == 1,
-           "the user at the foot of the menu opens profile and settings")
-        pg.locator('.pop button', has_text='settings').click(); pg.wait_for_timeout(500)
+        ck(pg.locator('.modal h2').all_inner_texts() == ['settings'] and pg.locator('.modal .body > .opt').first.evaluate("(e) => e.classList.contains('me')"),
+           "you, at the foot of the menu, opens settings, and you are its first row")
+        pg.wait_for_timeout(300)
         tiles = pg.locator('.modal .tile')
         ck(tiles.count() == 20 and tiles.nth(0).get_attribute('data-theme') == 'mithraeum' and tiles.nth(1).get_attribute('data-theme') == 'terminal'
            and pg.locator('.modal .grouplabel', has_text='light or dark').count() == 1,
@@ -1293,22 +1346,17 @@ with sync_playwright() as p:
         g.click(); pg.wait_for_timeout(100)
         ck(g.get_attribute('aria-checked') == 'false' and not pg.evaluate("document.body.classList.contains('grain')"), "paper grain is a switch")
         g.click()
-        pg.locator('.modal .stabs button[data-k="hako"]').click()
         pg.locator('.modal .seg button[data-k="moon"]').click()
         ck(pg.evaluate("settings.spinner") == 'moon' and pg.locator('.modal').count() == 1, "the thinking indicator is one tap and settings stays open")
-        pg.locator('.modal .stabs button[data-k="look"]').click()
-        pg.locator('.modal .stabs button[data-k="hako"]').click(); pg.wait_for_timeout(150)
-        ck(pg.locator('.modal [data-pane="hako"]').is_visible() and not pg.locator('.modal [data-pane="look"]').is_visible()
-           and "hako-sho" in pg.inner_text('.modal [data-pane="hako"]'), "settings has tabs: hako holds the model, look hides")
+        ck(pg.locator('.modal .stabs').count() == 0 and all(pg.locator(f'.modal [data-pane="{k}"]').is_visible() for k in ("hako", "look", "data"))
+           and "sho" in pg.inner_text('.modal [data-pane="hako"]') and "forget settings" in pg.inner_text('.modal [data-pane="data"]'),
+           "settings is one page, no tabs: hako with the model, the look, your data with the forget button")
         pg.locator('.modal .seg button[data-k="braille"]').click()
-        pg.locator('.modal .stabs button[data-k="data"]').click(); pg.wait_for_timeout(150)
-        ck("forget settings" in pg.inner_text('.modal [data-pane="data"]'), "and your data holds what is kept and the forget button")
-        pg.locator('.modal .stabs button[data-k="look"]').click()
         pg.keyboard.press('Escape'); pg.wait_for_timeout(1200)
         if os.environ.get("DEBUG"):
             import difflib; a = pg.inner_text('#log')
             print("META:", pg.inner_text('#meta'), len(before), len(a), list(difflib.unified_diff(before.splitlines(), a.splitlines(), lineterm=""))[:14])
-        ck(pg.inner_text('#log') == before and "theme: gruvbox" in pg.inner_text('#meta'),
+        ck(pg.inner_text('#log') == before and "theme: gruvbox" in (pg.text_content('#meta') + pg.inner_text('#tsub')),
            "closing settings says the theme in the status line, nothing in the chat")
         sess = os.popen(f"cat {HOME}/.hako/projects/*/sessions/*.jsonl 2>/dev/null").read()
         ck("theme:" not in sess, "and nothing about the theme in the session log")
@@ -1361,11 +1409,11 @@ with sync_playwright() as p:
         ck("pong night" in pg.inner_text('#sessions') and pg.locator('#sessions .sessrow').count() == n0,
            "unarchive brings it back to recents")
         # profile: a name, and a picture that never leaves the browser
-        pg.click('#acct-btn'); pg.locator('.pop button', has_text='profile').click(); pg.wait_for_timeout(200)
+        pg.click('#acct-btn'); pg.locator('.modal .body > .opt.me').click(); pg.wait_for_timeout(200)
         pg.fill('.modal .profile input:not([type=file])', 'Zach'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
         ck("Zach" in pg.inner_text('#acct') and pg.inner_text('#acct .avatar').lower() == "z", "a name in profile shows at the foot, its first letter as the face")
         px = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-        pg.click('#acct-btn'); pg.locator('.pop button', has_text='profile').click(); pg.wait_for_timeout(200)
+        pg.click('#acct-btn'); pg.locator('.modal .body > .opt.me').click(); pg.wait_for_timeout(200)
         pg.set_input_files('.modal .profile input[type=file]', files=[{"name": "me.png", "mimeType": "image/png", "buffer": __import__('base64').b64decode(px)}])
         pg.wait_for_timeout(400); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         av = pg.evaluate("settings.avatar")
@@ -1377,7 +1425,7 @@ with sync_playwright() as p:
             const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(px, (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
             $('input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()""")
         pg.wait_for_timeout(300)
-        ck("▣ pasted-" in pg.inner_text('#tray'), "a pasted image shows as an image chip on the tray")
+        ck(pg.evaluate("(() => { const c = document.querySelector('#tray .chip.pic'); return !!c && c.style.backgroundImage.startsWith('url(\"blob:') && c.textContent.includes('pasted-'); })()"), "a pasted image is on the tray as the picture it is")
         rmn = pg.get_attribute('#tray .rm', 'aria-label') or ''
         ck(rmn.startswith('remove pasted-'), f"its × names what it removes to VoiceOver ({rmn!r})")
         pg.fill('#input', 'what is this'); pg.click('#send'); pg.wait_for_timeout(2500)

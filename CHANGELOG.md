@@ -4,6 +4,34 @@ All notable changes to hako studio (the browser workspace). Format: [Keep a Chan
 The page ships two ways: hosted at hako.mithraeum.studio (built from the hako-code release `agent.pin` names) and
 embedded in `hako --serve`. The agent itself is hako-code; its changes are in that repo's CHANGELOG.
 
+## [v0.2.9] - 2027-01-01
+
+### added
+- a file opens as what it is, with nothing asked first: code in color with its lines numbered, a table as a table, notes as a page, a sound with a play button, a video, a PDF, a drawing. On a computer it stands beside the chat, on a phone and an iPad held upright it takes the screen. Copy, save and close at the top, its source or its text a tap away at the foot
+- a web page a reply made is at work when you open it (on the hosted page now, over `hako --serve` from the first hako release that carries this page): its own scripts and styles run in a frame that sees neither the page around it nor your keys, loads nothing and sends nothing
+- the files a turn made stand under its reply, each to open or to save. A name in a reply opens its file, `src/frost.py:12` at that line, and a link to a file does too
+- code in a reply is in color, in the language its block names
+- a file that is open and written again shows what it says now
+- a reply can be stopped in the browser's own chats, and in the app (with hako v0.4.11): the button says stop while one is on its way, where it showed three dots until all of it had come. What came so far stays, in whole lines, and the model knows what it had said when you go on. Nothing it asked for after that is run, and a line that waited goes out
+- your devices names a computer as a computer (with hako v0.4.11). Each has a line of its own there, beside one for every folder, and it said only "unnamed", so it was easily taken off. Before one goes the page says that its folders go with it, and "remove offline" leaves it alone
+
+### changed
+- one look at every width. The computer and the iPad have what the phone got in v0.2.8: no bars, the box you write in at one place, menus as pages, settings in one piece. From 1024 wide the menu stands beside the chat, with chat, code and files at its top; under that it is the drawer a phone has. A window pulled narrow or wide no longer jumps from one look to another
+- "ask about it" on a file is "add to chat"
+- the names to sign in with are hako's new ones (hako v0.4.11): `openai` is the ChatGPT sign-in and `openai-api` a key, as with `anthropic` and `nous`. The lists show the name one types, with what it is beside it
+- usage counts down where the provider does: a ChatGPT sign-in says what is left, 100% to nothing, as OpenAI shows it (with hako v0.4.11). The others say what is used
+
+### fixed
+- a provider that says nothing no longer holds the browser's own chats, or the app, for as long as the network does: a call ends at the limit hako has for it, six seconds for usage (with hako v0.4.11). A reply cut off on the way keeps what had come, with the reason after it. All of it was lost
+- any file in a folder can be saved from the page, a PDF or a table too (on a computer with hako v0.4.11). It said that it could not read it: only pictures, sound, video and text had a way out. By touch every file goes to the share sheet, as a picture did
+- a file in a folder hako was not let into yet says that, and that `:trust` lets it in (with hako v0.4.11). It said there was no look inside that kind of file
+- waiting for a sign-in in the browser's own chats takes no more of the processor
+- the files and the list of chats can be looked at while a reply is on its way there
+- relay v0.0.4: it does not start when the file with the accounts is there and cannot be read, and says so. It took that for an empty one, and the next change would have written it over every account. It has not happened
+- in the browser's own chats and in the app the models page has its list. It asked for the models and the providers at once, one answer took the other's place, and the page stood empty. Opened while a reply was on its way it took the reply for its answer, so the reply was lost
+- a new chat asked for from a phone, in a chat its terminal shares, is refused at once: the page went on as if it waited for an answer. `:clear` is refused there too, since it begins a new chat with hako v0.4.11
+- the note that says where hako runs, on a first visit, is read once it is shut, at its corner too. It came back every time
+
 ## [v0.2.8] - 2026-12-27
 
 ### changed

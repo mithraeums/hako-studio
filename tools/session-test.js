@@ -27,7 +27,7 @@ const storage = {
 	list: (p) => [...files.keys()].filter((f) => f.startsWith(p + '/')),
 };
 
-function turn(lines) {
+async function turn(lines) {
 	const out = [];
 	const memory = { buffer: new ArrayBuffer(0) };
 	const imports = hakoImports({ memory, storage, log: (fd, l) => { if (fd === 1) out.push(l); } });
@@ -67,18 +67,18 @@ function turn(lines) {
 	});
 	Object.defineProperty(memory, 'buffer', { get: () => inst.exports.memory.buffer });
 	imports.setMalloc(inst.exports.malloc);
-	try { inst.exports._start(); } catch (e) { if (!(e instanceof HakoExit)) throw e; }
+	try { await imports.run(inst.exports); } catch (e) { if (!(e instanceof HakoExit)) throw e; }
 	return out;
 }
 
 const S = (lines) => (lines.join('\n').match(/"session":"([^"]+)"/) || [])[1];
 
-const first = turn([JSON.stringify({ type: 'slash', cmd: ':session' })]);
+const first = await turn([JSON.stringify({ type: 'slash', cmd: ':session' })]);
 const id = S(first);
 if (!id) { console.log(first.join('\n')); throw new Error('FAIL: no session id in init'); }
 
 // Turn two does what the worker does: resume, then work.
-const second = turn([
+const second = await turn([
 	JSON.stringify({ type: 'slash', cmd: ':resume ' + id }),
 	JSON.stringify({ type: 'slash', cmd: ':session' }),
 ]);
@@ -93,7 +93,7 @@ if (!said.includes('resumed')) throw new Error('FAIL: turn two reports a new ses
 // A reload restarts the worker with no session id. The agent must pick its own
 // session back up from state, or every refresh silently starts a blank
 // conversation and the model answers with no memory of anything.
-const third = turn([JSON.stringify({ type: 'slash', cmd: ':session' })]);
+const third = await turn([JSON.stringify({ type: 'slash', cmd: ':session' })]);
 const said3 = third.join('\n');
 if (!said3.includes('"session":"' + id + '"')) {
 	console.log(said3);

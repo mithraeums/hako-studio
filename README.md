@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.8-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.8"/>
+  <img src="https://img.shields.io/badge/version-v0.2.9-ece7da?style=flat-square&labelColor=14130f" alt="v0.2.9"/>
   <img src="https://img.shields.io/badge/license-GPL--3.0-ece7da?style=flat-square&labelColor=14130f" alt="GPL-3.0"/>
   <img src="https://img.shields.io/badge/UI-single%20file-ece7da?style=flat-square&labelColor=14130f" alt="single file UI"/>
   <img src="https://img.shields.io/badge/deps-none-ece7da?style=flat-square&labelColor=14130f" alt="no dependencies"/>
@@ -139,6 +139,11 @@
   system asks for reduced motion.
 - **What a turn costs.** The thinking line counts calls, tokens up and down and the price as they
   come in, and the total stays under the reply until the next turn.
+- **Files open as what they are.** Code in color with its lines numbered, a table as a table, notes
+  as a page, a sound with a play button, a PDF, a drawing. On a computer the file stands beside the
+  chat, on a phone it takes the screen. What a turn made stands under its reply, to open or to save,
+  and a name in a reply opens its file, `src/frost.py:12` at that line. A web page runs in a frame
+  of its own that sees neither your chats nor your keys and reaches no network.
 - **Pictures, sound and video.** `![a chart](chart.png)` in a reply shows the file from the
   project: tap a picture to see it whole, save it or share it; audio and video get a player. A
   picture on the web says which site it is from and loads when you tap it, never by itself, since
@@ -159,8 +164,9 @@
   begins another beside the one in your terminal, in the same folder; `:remote off` ends both.
   Every byte is sealed in the tab (Noise, by `hako.wasm`) and opened only by your computer; the
   relay in between routes ciphertext and keeps no chats. Details below.
-- **Works on a phone.** No bars: a box to write in, which holds +, the model, the mode and send, with
-  chat, code and files as icons under it; every menu a page of its own; touch targets,
+- **One look, from a phone to a desk.** No bars: a box to write in, which holds +, the model, the
+  mode and send, with chat, code and files as icons under it, and every menu a page of its own. From
+  1024px wide the menu stands beside the chat with chat, code and files at its top. Touch targets,
   keyboard-aware layout, add-to-home-screen.
   Serve it from the machine you are sitting at and drive it from the couch, or open the hosted
   page and let the agent run on the phone itself. On a home screen it keeps the chats of your last
@@ -332,13 +338,13 @@ and says what to do.
 | Area | What it does |
 |---|---|
 | **menu** | HAKO or CODE at the top with the chat/code switch; new, search, files, settings; your recent sessions; the account row at the foot. Fold it away with the button or cmd/ctrl+b; it remembers |
-| **landing** | a greeting for the time of day, the composer under it and the newest files in the folder; the composer moves down once the chat starts. Code shows your code sessions to pick from |
-| **composer** | type `:` or `/` for the command menu (↑↓, tab, enter; esc closes only the menu). Chips under it show the folder, the model and the mode; lines typed mid-turn wait over it with `send now` and `×` |
+| **landing** | a greeting for the time of day, and the box to write in at the foot, where it stays. Code shows your code sessions to pick from |
+| **composer** | type `:` or `/` for the command menu (↑↓, tab, enter; esc closes only the menu). It holds the model and the mode; lines typed mid-turn wait over it with `send now` and `×` |
 | **work row** | one per turn's tool calls: `worked · N steps`, failures counted, folded until you open it |
 | **session row** | open it with its whole transcript; `✎` renames it (a code session's name reaches the terminal too); `×` deletes it |
 | **approval box** | what the tool is given, and for an edit the lines it changes; `allow once` · `deny` · `always`; answered boxes stay settled across a reload |
 | **find** | the magnifier in the header, or ctrl/cmd+f: counts the matches in this chat, starts at the newest and steps back; copy under each reply takes it whole |
-| **files** | browse folders and files; tap one to put it in your message; **add from device** uploads from the phone's Files/Photos into the open project |
+| **files** | browse folders and files; tap one to open it, **add to chat** puts it in your message; **add from device** uploads from the phone's Files/Photos into the open project |
 | **settings** | theme · background · paper grain · read aloud · thinking indicator · extra folders to search for model weights · forget local settings |
 
 Uploads land in the open project under a sanitized basename, never overwrite (collisions become
@@ -353,10 +359,10 @@ Commands are the CLI's: `:` runs hako itself (`:trust`, `:usage`, `:sessions`, `
 the model's own questions arrive as a choice box: tap an option and the agent carries on.
 
 On a desktop Enter sends and Shift+Enter adds a line; on a touch device Enter is a newline and
-`send` sends. While a turn is running that button becomes `stop`, or `queue` once you type:
-a command (`:mode`, `:model`) still goes at once. Under 720px the menu is a
-drawer, and the UI asks the agent what it supports before offering it, so an older `hako` simply
-shows fewer buttons.
+`send` sends. While a turn is running that button becomes `stop`, or `queue` once you type
+(in the browser's own chats too, with hako v0.4.11): a command (`:mode`, `:model`) still goes at
+once. Under 1024px the menu is a drawer, and the UI asks the agent what it supports before offering
+it, so an older `hako` simply shows fewer buttons.
 
 <p align="center"><sub><b>—— IV ——</b></sub></p>
 

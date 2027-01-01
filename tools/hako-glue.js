@@ -54,7 +54,7 @@ function shift({ files, times, dirs, dirty, gone, key }, from, to, copy) {
 	return true;
 }
 
-export function hakoImports({ memory, storage, log }) {
+export function hakoImports({ memory, storage, log, stopped = false }) {
 	const dec = new TextDecoder();
 	const enc = new TextEncoder();
 	const view = () => new DataView(memory.buffer);
@@ -78,6 +78,36 @@ export function hakoImports({ memory, storage, log }) {
 		return ptr;
 	};
 	const writeStr = (s) => writeBytes(enc.encode(s));
+
+	/* ---- waiting ----
+	   C asks for a reply, or sleeps, and wants the answer on its next line. The build is made
+	   to pause at those two calls (wasm-opt --asyncify, see the Makefile): the call starts the
+	   work and C's stack is folded away, the worker goes on hearing messages, a stop among
+	   them, and run() unfolds the stack again with the answer. It blocked in a synchronous
+	   request before, and nothing could reach it until all of a reply had come (12-28). */
+	const FOLD = 65536;                  /* room for the folded stack; more would trap, not spill */
+	let mod = null, fold = 0, waiting = null, came, halt = null;
+	const pause = (start, give) => {
+		if (mod.asyncify_get_state() === 2) { mod.asyncify_stop_rewind(); return give(came); }
+		fold = fold || malloc(FOLD);
+		halt = new AbortController();
+		waiting = start(halt.signal);
+		const dv = view();
+		dv.setUint32(fold, fold + 8, true);
+		dv.setUint32(fold + 4, fold + FOLD, true);
+		mod.asyncify_start_unwind(fold);
+		return 0;
+	};
+	const run = async (exports) => {
+		mod = exports;
+		for (mod._start(); waiting; mod._start()) {
+			mod.asyncify_stop_unwind();
+			came = await waiting;
+			waiting = halt = null;
+			mod.asyncify_start_rewind(fold);
+		}
+	};
+	const stop = () => { stopped = true; if (halt) halt.abort(); };
 
 	// ---- WASI: only what a browser can honestly provide ---------------------
 	const ERRNO_OK = 0, ERRNO_BADF = 8, ERRNO_NOSYS = 52;
@@ -165,29 +195,34 @@ export function hakoImports({ memory, storage, log }) {
 		proc_exit: (code) => { throw new HakoExit(code); },
 		sched_yield: () => ERRNO_OK,
 		/* sleep(). Device-code logins poll on it, and answering ENOSYS turns that
-		   poll into a hot loop hammering the token endpoint. There is no way to
-		   yield a worker without SharedArrayBuffer, so this spins — bounded, and
-		   only ever reached while waiting on a person. */
-		poll_oneoff(inPtr, outPtr, n, nevents) {
-			const dv = view();
-			let until = 0;
+		   poll into a hot loop hammering the token endpoint. A stop ends it. */
+		poll_oneoff: (inPtr, outPtr, n, nevents) => pause((signal) => {
+			const dv = view(), ids = [];
+			let ms = 0;
 			for (let i = 0; i < n; i++) {
 				const sub = inPtr + i * 48;
+				ids.push(dv.getBigUint64(sub, true));
 				if (dv.getUint8(sub + 8) !== 0) continue;      /* clock subscriptions only */
-				const ns = Number(dv.getBigUint64(sub + 24, true));
-				until = Math.max(until, Math.min(ns / 1e6, 30000));
+				ms = Math.max(ms, Math.min(Number(dv.getBigUint64(sub + 24, true)) / 1e6, 30000));
 			}
-			const end = Date.now() + until;
-			while (Date.now() < end) { /* wait */ }
-			for (let i = 0; i < n; i++) {
-				const ev = outPtr + i * 32;
-				dv.setBigUint64(ev, dv.getBigUint64(inPtr + i * 48, true), true);
+			/* asked again to answer, C passes whatever is at hand: what it said the first time counts */
+			return new Promise((done) => {
+				const over = () => done({ outPtr, nevents, ids });
+				if (stopped) return over();
+				setTimeout(over, ms);
+				signal.addEventListener('abort', over);
+			});
+		}, (said) => {
+			const dv = view();
+			said.ids.forEach((id, i) => {
+				const ev = said.outPtr + i * 32;
+				dv.setBigUint64(ev, id, true);
 				dv.setUint16(ev + 8, 0, true);
 				dv.setUint8(ev + 10, 0);
-			}
-			dv.setUint32(nevents, n, true);
+			});
+			dv.setUint32(said.nevents, said.ids.length, true);
 			return ERRNO_OK;
-		},
+		}),
 		// The rest of what wasi-libc references. Answering ENOSYS is honest: this
 		// build's files go through hkjs_fs_*, so nothing should reach these.
 		fd_fdstat_set_flags: () => ERRNO_OK,
@@ -212,14 +247,11 @@ export function hakoImports({ memory, storage, log }) {
 	};
 
 	// ---- the seam -----------------------------------------------------------
-	// C blocks, so these must return values, not promises. That rules out the
-	// main thread — and rules Asyncify unnecessary: inside a Web Worker the
-	// platform already offers synchronous versions of both halves. OPFS has
-	// createSyncAccessHandle() for files, and XMLHttpRequest is still allowed to
-	// be synchronous off the main thread. The worker blocks; the page does not.
+	// C wants values, not promises. Files are in memory or a loopback call away,
+	// so they answer at once; a request to a provider pauses C (above).
 	let replyHeaders = '';   /* the last reply's, for the plan limits they carry */
 	const env = {
-		hkjs_http_fetch(methodPtr, urlPtr, headersPtr, bodyPtr, stream) {
+		hkjs_http_fetch: (methodPtr, urlPtr, headersPtr, bodyPtr, stream, timeout) => pause(async (signal) => {
 			// The key is the user's and goes straight to the provider: no server
 			// of ours is in the path, by design.
 			const req = {
@@ -227,12 +259,14 @@ export function hakoImports({ memory, storage, log }) {
 				url: readStr(urlPtr),
 				headers: parseHeaders(readStr(headersPtr)),
 				body: readStr(bodyPtr),
-				stream,
+				stream, timeout, signal,          /* a hako before v0.4.11 names no timeout: none */
 			};
-			const text = storage.http(req);
+			const text = stopped ? '' : await storage.http(req);
 			replyHeaders = req.replyHeaders || '';
-			return text === null ? 0 : writeStr(text);
-		},
+			return text;
+		}, (text) => text === null ? 0 : writeStr(text)),
+		/* the user stopped this run: hako keeps what came and calls nothing more */
+		hkjs_http_stopped: () => stopped ? 1 : 0,
 		/* only what the provider's CORS exposes: often nothing, and then no ring */
 		hkjs_http_headers: () => writeStr(replyHeaders),
 		hkjs_fs_read(pathPtr, outPtrPtr, outLenPtr) {
@@ -291,7 +325,30 @@ export function hakoImports({ memory, storage, log }) {
 		},
 	};
 
-	return { wasi_snapshot_preview1: wasi, env, setMalloc };
+	return { wasi_snapshot_preview1: wasi, env, setMalloc, run, stop };
+}
+
+/* One call to a provider, and what came of it: to its end, to hako's own limit for it
+   (req.timeout, in seconds) or to a stop (req.signal). The headers a reply came with go to
+   req.replyHeaders. `url` and `init` are the request as it leaves here. */
+export async function askOut(req, url, init) {
+	const end = new AbortController(), cut = () => end.abort();
+	if (req.signal) req.signal.addEventListener('abort', cut);
+	let text = '', late = false;
+	const timer = req.timeout > 0 ? setTimeout(() => { late = true; cut(); }, req.timeout * 1000) : 0;
+	try {
+		const r = await fetch(url, { ...init, signal: end.signal });
+		req.replyHeaders = [...r.headers].map(([k, v]) => k + ': ' + v).join('\r\n');
+		const from = r.body.getReader(), dec = new TextDecoder();
+		for (let p; !(p = await from.read()).done;) text += dec.decode(p.value, { stream: true });
+		return text + dec.decode();
+	} catch (e) {
+		if (req.signal && req.signal.aborted) return req.stream ? text.slice(0, text.lastIndexOf('\n') + 1) : '';      /* whole lines: half of one is half a JSON */
+		// A network error must not read as an empty response — that
+		// ambiguity cost real debugging time on the native side.
+		const no = JSON.stringify({ error: { message: late ? 'no answer within ' + req.timeout + (req.timeout === 1 ? ' second' : ' seconds') : String(e?.message || e) } });
+		return req.stream && /^data:/m.test(text) ? text + '\n\ndata: ' + no + '\n\n' : no;      /* cut off on the way: hako keeps the part */
+	} finally { clearTimeout(timer); }
 }
 
 export class HakoExit extends Error {
@@ -529,23 +586,8 @@ export async function opfsStorage() {
 	}
 
 	return {
-		// Synchronous XHR: legal off the main thread, and the only way to hand a
-		// blocking C loop an HTTP response without rewriting the loop.
-		http(req) {
-			const { method, url, headers, body } = req;
-			try {
-				const x = new XMLHttpRequest();
-				x.open(method || 'GET', url, false);
-				for (const k in headers) x.setRequestHeader(k, headers[k]);
-				x.send(body || null);
-				req.replyHeaders = x.getAllResponseHeaders();
-				return x.responseText;
-			} catch (e) {
-				// A network error must not read as an empty response — that
-				// ambiguity cost real debugging time on the native side.
-				return JSON.stringify({ error: { message: String(e?.message || e) } });
-			}
-		},
+		http: (req) => askOut(req, req.url, { method: req.method || 'GET', headers: req.headers,
+			body: req.body && req.method !== 'GET' ? req.body : undefined }),
 		read: (p) => (files.has(key(p)) ? files.get(key(p)) : null),
 		write(p, data, append) {
 			const k = key(p);

@@ -33,7 +33,10 @@ WORK = [("write_file", {"path": "notes.md", "content": '# notes\n\nhello "there"
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12"/></svg>'
 class Model(http.server.BaseHTTPRequestHandler):
     """the provider: says "noted" to everything, and keeps what it was sent. Asked to DRAW it
-    writes a file, then names it; asked to WORK it calls each file tool in turn"""
+    writes a file, then names it; asked to WORK it calls each file tool in turn. Asked to HANG
+    it says so much of its reply (all of it, with HANG 0: nothing at all) and goes silent; `left`
+    counts the callers that hung up on it. Asked for it SLOW it thinks for two seconds first"""
+    left = 0
     def log_message(self, *a): pass
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -49,6 +52,13 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.cors(); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         sent = json.loads(asked[-1])["messages"]; last = sent[-1]
         say = {"content": "noted"}
+        if last["role"] == "user" and "SLOW" in str(last["content"]): time.sleep(2)
+        if last["role"] == "user" and "HANG" in str(last["content"]):
+            if "HANG 0" not in last["content"]: self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": "The first half of it"}}]}).encode() + b'\n\ndata: {"choices":[{"delta":{"content":" and a torn')
+            self.wfile.flush(); self.connection.settimeout(30)
+            try: self.connection.recv(1); Model.left += 1          # the page's end closed: nothing else comes on it
+            except OSError: pass
+            return
         at = max([i for i, m in enumerate(sent) if m["role"] == "user" and "WORK" in str(m["content"])], default=-1)
         done = sum(1 for m in sent[at:] if m["role"] == "tool") if at >= 0 and (last["role"] == "tool" or at == len(sent) - 1) else len(WORK)
         if last["role"] == "user" and "DRAW" in str(last["content"]):
@@ -133,10 +143,46 @@ try:
                 const before = await rows(), m = await get('/api/models'), pr = await get('/api/providers'), after = await rows();
                 return [m.catalog.length, pr.providers.length > 5, after.length - before.length, after.filter((r) => /^resumed: /.test(r.content || '')).length]; }""")
             ck(seen == [121, True, 0, 0], "the picker has all of a provider's 121 models, and looking leaves nothing in the chat %s" % seen)
+            # 12-30: a phone's models page asks for both at once. The second question took the first one's place, and the page stood
+            # empty; opened while a reply was on its way, the question took the reply for its answer, and the page went on thinking
+            both = """async () => { const [m, p] = await Promise.all(['/api/models', '/api/providers'].map(async (u) => (await fetch(u)).json())); return [m.catalog.length, p.providers.length > 5]; }"""
+            got = pg.evaluate(both); ck(got == [121, True], "models and providers, asked for at once, both come %s" % got)
+            n = pg.locator('#log .turn.model').count()
+            pg.fill('#input', "take it SLOW"); pg.keyboard.press('Enter'); pg.wait_for_timeout(600)
+            got = pg.evaluate(both)
+            try: pg.wait_for_function("() => !busy", timeout=6000)
+            except Exception: pass
+            stuck, new = pg.evaluate("busy"), pg.locator('#log .turn.model').all_inner_texts()[n:]
+            if stuck: pg.evaluate("setBusy(false)")
+            ck(got == [121, True] and not stuck and "noted" in " ".join(new), "asked for while a reply is on its way, they come, and so does the reply (%s, still busy: %s, %r)" % (got, stuck, new))
         else:                                  # an older one reads no line over 4 KB: said, not thought about for good
             pg.fill('#input', "long " * 1500); pg.keyboard.press('Enter')
             pg.wait_for_selector('#log .turn.error', timeout=20000)
             ck("too long" in pg.inner_text('#log .turn.error') and not pg.evaluate("() => busy"), "with hako %s a line of 7 KB is refused in words" % at)
+
+        # 12-28: the button showed three dots until all of a reply had come, and a provider that
+        # went silent held the page for as long as the network did. A stop, by the button, from hako v0.4.11
+        if pg.evaluate("caps.has('stop')"):
+            def hang(line, more=""):
+                n, left = pg.locator('#log .turn.model').count(), Model.left
+                pg.fill('#input', line); pg.keyboard.press('Enter'); pg.wait_for_timeout(900)
+                label = pg.inner_text('#send').strip()
+                if more: pg.fill('#input', more); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+                t = time.time(); pg.click('#send')
+                pg.wait_for_function("(m) => m ? [...document.querySelectorAll('#log .turn.user')].some((e) => e.textContent.includes(m)) && !busy : !busy", arg=more, timeout=20000)
+                took = time.time() - t; pg.wait_for_timeout(500)
+                return label, took, " | ".join(pg.locator('#log .turn').all_inner_texts()[-4:]), Model.left - left
+            label, took, seen, left = hang("HANG halfway")
+            ck(label == 'stop' and took < 2, "a reply can be stopped by its button (%r, %.1f s)" % (label, took))
+            ck("The first half of it" in seen and "torn" not in seen and left == 1, "what had come stays, and the provider is hung up on (%r, %d)" % (seen, left))
+            say("and after it")
+            sent = json.loads(asked[-1])["messages"]
+            ck(sent[-1]["content"] == "and after it" and any("The first half of it" in str(m["content"]) for m in sent if m["role"] == "assistant"), "the next message works, and the model knows what it had said")
+            label, took, seen, left = hang("HANG 0")
+            ck(took < 2 and "interrupted" in seen and not re.search("rror|network|key", seen.split("HANG 0")[-1]), "one that had said nothing yet is stopped too, and told as a stop (%.1f s, %r)" % (took, seen))
+            label, took, seen, left = hang("HANG again", more="a line meanwhile")
+            ck("a line meanwhile" in seen and "noted" in seen and took < 6, "a line that waited is sent once the reply is stopped (%.1f s, %r)" % (took, seen))
+        else: ck(pg.evaluate("(() => { setBusy(true); const t = $('send').textContent; setBusy(false); return t; })()") == '\u2026', "no stop button with a hako that cannot be stopped (before v0.4.11)")
 
         # another folder, as the folder picker opens one, then every folder's chats
         pg.evaluate("() => post('/api/open', '/workspace/other-place')"); pg.wait_for_timeout(2000)
@@ -200,6 +246,16 @@ try:
             const im = [...document.querySelectorAll('#log .media img')].pop();
             return [r.status, r.headers.get('content-type'), n.status, im ? im.alt + ' ' + im.naturalWidth : 'none']; }''')
         ck(svg == [200, 'image/svg+xml', 404, 'logo.svg 24'], f"a drawing the turn wrote in the browser's own folder shows under its reply ({svg})")
+        # 12-29: "save" on a PDF in the browser's own folder said "could not read"
+        pdf = b'%PDF-1.7\n\x00\xff\xfe' + bytes(range(256)) * 40
+        try:
+            with pg.expect_download(timeout=8000) as d:
+                pg.evaluate('''async (b) => {      // the way in for a picture keeps any bytes as they are
+                    const r = await (await fetch('/api/image', { method: 'POST', body: new Blob([new Uint8Array(b)], { type: 'image/png' }) })).json();
+                    await saveOut(r.marker, 'report.pdf'); }''', list(pdf))
+            name, got = d.value.suggested_filename, open(d.value.path(), 'rb').read()
+        except Exception as e: name, got = str(e)[:80], b''
+        ck(name == 'report.pdf' and got == pdf, f"a PDF in the browser's own folder is saved whole ({name}, {len(got)} of {len(pdf)} bytes)")
         # 12-22: the page's own agent can write a file and never could read one back (hako's read_file
         # asked the system for it, and a browser has none), nor its project's notes, nor its memory
         if at and tuple(at) >= (0, 4, 9):
@@ -279,6 +335,18 @@ try:
         nv.fill('.modal input', ''); nv.press('.modal input', 'Enter'); nv.wait_for_timeout(500)
         nv.fill('#input', ':login nous'); nv.press('#input', 'Enter'); nv.wait_for_timeout(1500)
         ck("Get one here: https://portal.nousresearch.com" in nv.inner_text('#log'), "and hako says it when one signs in (%r)" % nv.inner_text('#log')[-160:])
+        # 12-30: openai is the ChatGPT sign-in now, which a web page cannot finish, and openai-api the key
+        while nv.locator('.modal').count(): nv.locator('.modal > .x').last.click(); nv.wait_for_timeout(500)
+        nv.fill('#input', ':login openai'); nv.press('#input', 'Enter'); nv.wait_for_timeout(900)
+        ck(nv.locator('.modal input').count() == 0 and "`:login openai-api` takes an API key" in nv.inner_text('#log'), "openai is a sign-in, and the page names where a key goes (%r)" % nv.inner_text('#log')[-200:])
+        nv.fill('#input', ':login openai-api'); nv.press('#input', 'Enter'); nv.wait_for_timeout(900)
+        ck("Get one here: https://platform.openai.com/api-keys" in nv.inner_text('#log') and nv.locator('.modal input').count() == 1, "and there it asks for one (%r)" % nv.inner_text('#log')[-160:])
+        # hako says "key saved" behind the row's words: the row counts as saved, and its words stay its words
+        left = []; nv.route(lambda u: not u.startswith("http://127.0.0.1:"), lambda r: (left.append(r.request.url), r.abort()))
+        nv.fill('.modal input', 'sk-FAKE-chats-test'); nv.press('.modal input', 'Enter'); nv.wait_for_timeout(2500)
+        row = nv.evaluate("async () => { const j = await (await fetch('/api/providers')).json(); providersSeen.set(REMOTE_ID, j); return [j.providers.find((p) => p.name === 'openai-api'), provNow(), state.provider]; }")
+        if tuple(at) >= (0, 4, 11):
+            ck(row[0]["saved"] and row[0]["active"] and "\u00b7" not in row[0]["desc"] and row[1:] == ["openai-api"] * 2, "the key pasted, its row is saved and the one in use, by its own name %s" % row)
         b.close()
 except Exception as e:
     ck(False, "the run stopped: " + str(e).split("\n")[0])
